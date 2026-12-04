@@ -16,7 +16,7 @@ const Index = () => {
         <title>AzkaSmart - Build Your Smart Home in Minutes with AI | Egypt</title>
         <meta
           name="description"
-          content="Egypt's 1st AI Smart Home Platform. Get personalized smart home plans, buy devices, and book professional installation. Cash on delivery. Official warranty."
+          content="Egypt's 1st AI Smart Home Platform. Get personalized smart home plans, buy devices, and book professional installation. Card payment via XPay & InstaPay. Official warranty."
         />
       </Helmet>
       <Layout>

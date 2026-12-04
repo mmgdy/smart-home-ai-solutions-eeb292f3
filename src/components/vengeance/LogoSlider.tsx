@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { cn } from '@/lib/utils';
 import { useMotionPreferences } from '@/hooks/useMotionPreferences';
+import { useInViewActive } from '@/hooks/useInViewActive';
 
 export interface LogoSliderProps {
   logos: React.ReactNode[];
@@ -25,6 +26,7 @@ export const LogoSlider = ({
   pauseOnHover = true,
 }: LogoSliderProps) => {
   const { reducedMotion } = useMotionPreferences();
+  const { ref, inView } = useInViewActive<HTMLDivElement>('60px', false);
 
   if (logos.length === 0) return null;
 
@@ -42,6 +44,7 @@ export const LogoSlider = ({
 
   return (
     <div
+      ref={ref}
       dir="ltr"
       className={cn(
         'azka-logo-slider relative w-full overflow-hidden py-2',
@@ -67,6 +70,7 @@ export const LogoSlider = ({
         className={cn(
           'azka-logo-slider__track flex w-max items-center',
           direction === 'right' && 'azka-logo-slider__track--reverse',
+          !inView && '[animation-play-state:paused]',
         )}
       >
         {[0, 1].map((loopIdx) => (

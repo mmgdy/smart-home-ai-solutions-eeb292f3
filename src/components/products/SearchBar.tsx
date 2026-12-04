@@ -109,7 +109,7 @@ export function SearchBar({ value, onChange, className }: SearchBarProps) {
           type="button"
           onClick={() => { setLocalValue(''); onChange(''); }}
           aria-label="Clear search"
-          className="absolute end-3 top-1/2 -translate-y-1/2 text-foreground/65 hover:text-foreground"
+          className="absolute end-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] lg:min-h-[32px] lg:min-w-[32px] flex items-center justify-center rounded-lg text-foreground/65 hover:text-foreground"
         >
           <X className="h-4 w-4" />
         </button>
@@ -122,7 +122,7 @@ export function SearchBar({ value, onChange, className }: SearchBarProps) {
               key={item.id}
               to={`/products/${item.slug}`}
               onClick={() => setFocused(false)}
-              className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-primary/10 transition-colors"
+              className="flex items-center gap-3 min-h-[48px] px-3.5 py-2.5 hover:bg-primary/10 transition-colors"
             >
               {item.image_url ? (
                 <img

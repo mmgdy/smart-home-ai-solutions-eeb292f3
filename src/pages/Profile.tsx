@@ -16,7 +16,7 @@ import { useQuery } from '@tanstack/react-query';
 const Profile = () => {
   const navigate = useNavigate();
   const { user, loading, signOut } = useAuth();
-  const { language } = useLanguage();
+  const { language, formatPrice, isRTL } = useLanguage();
 
   useEffect(() => {
     if (!loading && !user) {
@@ -106,7 +106,7 @@ const Profile = () => {
                   </div>
                 )}
               </div>
-              <Button variant="outline" onClick={handleSignOut} className="gap-2">
+              <Button variant="outline" onClick={handleSignOut} className="min-h-[44px] gap-2">
                 <LogOut className="h-4 w-4" />
                 {labels.signOut}
               </Button>
@@ -211,9 +211,13 @@ const Profile = () => {
                           {new Date(order.created_at).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US')}
                         </p>
                       </div>
-                      <div className="text-right">
-                        <p className="text-sm font-semibold text-foreground">
-                          {order.total.toLocaleString()} {language === 'ar' ? 'ج.م' : 'EGP'}
+                      <div className="text-end">
+                        <p
+                          dir={isRTL ? 'rtl' : 'ltr'}
+                          style={{ unicodeBidi: 'isolate' }}
+                          className="text-sm font-semibold text-foreground tabular-nums"
+                        >
+                          {formatPrice(order.total)}
                         </p>
                         <span className={`text-xs px-2 py-0.5 rounded-full ${
                           order.status === 'delivered' ? 'bg-green-100 text-green-700' :

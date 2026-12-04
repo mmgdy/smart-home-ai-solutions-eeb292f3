@@ -111,7 +111,7 @@ export function CompatibilityCheck({ items: propItems, className }: Compatibilit
           type="button"
           onClick={run}
           disabled={loading}
-          className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 shrink-0 disabled:opacity-50"
+          className="min-h-[44px] min-w-[44px] px-2.5 rounded-lg text-xs text-muted-foreground hover:text-foreground inline-flex items-center justify-center gap-1 shrink-0 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           {language === 'ar' ? 'إعادة الفحص' : 'Re-check'}
@@ -189,7 +189,7 @@ export function CompatibilityCheck({ items: propItems, className }: Compatibilit
                         type="button"
                         size="sm"
                         variant="secondary"
-                        className="h-7 gap-1 text-xs"
+                        className="min-h-[44px] min-w-[44px] px-3 gap-1 text-xs"
                         onClick={() => addSuggestion(s)}
                       >
                         <Plus className="h-3 w-3" />

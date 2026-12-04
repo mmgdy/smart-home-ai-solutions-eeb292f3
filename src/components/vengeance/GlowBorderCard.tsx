@@ -1,6 +1,7 @@
 import React from 'react';
 import { cn } from '@/lib/utils';
 import { useMotionPreferences } from '@/hooks/useMotionPreferences';
+import { useInViewActive } from '@/hooks/useInViewActive';
 
 export interface GlowBorderCardProps extends React.HTMLAttributes<HTMLDivElement> {
   children?: React.ReactNode;
@@ -51,6 +52,7 @@ export const GlowBorderCard = React.forwardRef<HTMLDivElement, GlowBorderCardPro
     ref,
   ) => {
     const { reducedMotion } = useMotionPreferences();
+    const { ref: inViewRef, inView } = useInViewActive<HTMLDivElement>('40px', false);
     const colors = gradientColors || colorPresets[colorPreset] || colorPresets.azka;
 
     const colorVars: Record<string, string> = {};
@@ -58,11 +60,20 @@ export const GlowBorderCard = React.forwardRef<HTMLDivElement, GlowBorderCardPro
       colorVars[`--glow-color-${i + 1}`] = colors[i % colors.length];
     }
 
-    const isPaused = paused || reducedMotion;
+    const isPaused = paused || reducedMotion || !inView;
+
+    const setRefs = (node: HTMLDivElement | null) => {
+      inViewRef.current = node;
+      if (typeof ref === 'function') {
+        ref(node);
+      } else if (ref) {
+        ref.current = node;
+      }
+    };
 
     return (
       <div
-        ref={ref}
+        ref={setRefs}
         className={cn(
           'relative overflow-hidden isolate rounded-2xl',
           'bg-card/85 backdrop-blur-xl border border-border/60 shadow-xl',

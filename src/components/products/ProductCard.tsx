@@ -177,21 +177,39 @@ export function ProductCard({ product, className }: ProductCardProps) {
             <div className="flex-1" />
           )}
 
-          {/* Price Hierarchy */}
-          <div className="flex items-baseline gap-2.5 flex-wrap">
-            <span className="font-display text-base sm:text-lg font-bold text-foreground">
-              {formatPrice(product.price)}
-            </span>
-            {discount > 0 && product.original_price && (
-              <span className="text-xs sm:text-sm font-medium azka-old-price">
-                {formatPrice(product.original_price)}
+          {/* Price, Stock & Shipping Unit */}
+          <div className="space-y-1.5 rounded-xl bg-background/45 border border-border/50 px-2.5 py-2">
+            <div className="flex items-baseline gap-2 flex-wrap">
+              <span
+                dir={isRTL ? 'rtl' : 'ltr'}
+                style={{ unicodeBidi: 'isolate' }}
+                className="font-display text-base sm:text-lg font-bold text-foreground tabular-nums"
+              >
+                {formatPrice(product.price)}
               </span>
-            )}
-            {isOutOfStock && (
-              <span className="rounded-full bg-destructive/15 border border-destructive/30 px-2 py-0.5 text-[11px] font-semibold text-destructive">
-                {t('outOfStock')}
+              {discount > 0 && product.original_price && (
+                <span
+                  dir={isRTL ? 'rtl' : 'ltr'}
+                  style={{ unicodeBidi: 'isolate' }}
+                  className="text-xs sm:text-sm font-medium azka-old-price"
+                >
+                  {formatPrice(product.original_price)}
+                </span>
+              )}
+              {discount > 0 && (
+                <span className="rounded-full bg-destructive/15 border border-destructive/30 px-1.5 py-0.5 text-[10px] font-bold text-destructive tabular-nums">
+                  -{discount}%
+                </span>
+              )}
+            </div>
+            <div className="flex items-center justify-between gap-2 text-[11px] leading-tight">
+              <span className={cn('font-semibold', isOutOfStock ? 'text-destructive' : 'text-success')}>
+                {isOutOfStock ? t('outOfStock') : t('inStock')}
               </span>
-            )}
+              <span className="text-muted-foreground truncate">
+                {isRTL ? 'الشحن عند الدفع' : 'Shipping at checkout'}
+              </span>
+            </div>
           </div>
 
           {/* Quantity + CTA */}

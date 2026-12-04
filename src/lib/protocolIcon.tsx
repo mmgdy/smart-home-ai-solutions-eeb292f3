@@ -95,6 +95,16 @@ const MATCHERS: Array<{ pattern: RegExp; token: ProtocolToken }> = [
     },
   },
   {
+    pattern: /\bethernet|lan|rj45\b/i,
+    token: {
+      name: 'Ethernet',
+      icon: Network,
+      bg: 'bg-cyan-700/90',
+      fg: 'text-white',
+      description: 'Wired Ethernet / LAN',
+    },
+  },
+  {
     pattern: /\bknx\b/i,
     token: {
       name: 'KNX',

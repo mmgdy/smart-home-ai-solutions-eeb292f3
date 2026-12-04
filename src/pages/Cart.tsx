@@ -1,6 +1,10 @@
 import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { Trash2, Plus, Minus, ShoppingBag, ArrowRight, ArrowLeft, Wrench } from 'lucide-react';
+import { Trash2, Plus, Minus, ShoppingBag, Wrench } from 'lucide-react';
+import ArrowNarrowRightIcon from '@/components/icons/arrow-narrow-right-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
+import { StateCard } from '@/components/ui/state-card';
+import { cn } from '@/lib/utils';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/hooks/useCart';
@@ -15,7 +19,7 @@ const Cart = () => {
   const total = getTotal();
   const isBundleOrder = Boolean(activeBundleId);
   const regularInstallFee = total > 0 ? Math.max(1500, Math.round(total * 0.20)) : 0;
-  const NextArrow = isRTL ? ArrowLeft : ArrowRight;
+  const { iconRef: checkoutArrowRef, triggerProps: checkoutTrigger } = useAnimatedIconTrigger();
 
   if (items.length === 0) {
     return (
@@ -24,32 +28,14 @@ const Cart = () => {
           <title>{`${t('cart') || 'Cart'} | AzkaSmart`}</title>
         </Helmet>
         <Layout>
-          <div className="container pt-28 pb-20 text-center">
-            <div className="mx-auto max-w-md rounded-3xl azka-glass p-8 sm:p-10">
-              <div className="azka-gradient-ring mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-primary/10">
-                <ShoppingBag className="h-9 w-9 text-primary" />
-              </div>
-              <h1 className="mb-3 font-display text-2xl font-bold text-foreground">
-                {t('yourCartEmpty')}
-              </h1>
-              <p className="mb-8 text-sm text-muted-foreground">
-                {t('cartEmptyDesc')}
-              </p>
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-                <Link to="/products" className="w-full sm:w-auto">
-                  <Button className="w-full sm:w-auto h-11 gap-2 rounded-full px-6 bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] font-semibold border-0">
-                    {t('browseProducts')}
-                    <NextArrow className="h-4 w-4" />
-                  </Button>
-                </Link>
-                <Link to="/bundles" className="w-full sm:w-auto">
-                  <Button variant="outline" className="w-full sm:w-auto h-11 gap-2 rounded-full px-6">
-                    {isRTL ? 'الباقات المميزة' : 'Featured Bundles'}
-                    <NextArrow className="h-4 w-4" />
-                  </Button>
-                </Link>
-              </div>
-            </div>
+          <div className="container pt-28 pb-20 max-w-2xl">
+            <StateCard
+              variant="empty"
+              title={t('yourCartEmpty')}
+              description={t('cartEmptyDesc')}
+              browseTo="/products"
+              browseLabel={t('browseProducts')}
+            />
           </div>
         </Layout>
       </>
@@ -148,7 +134,11 @@ const Cart = () => {
                         </div>
 
                         {/* Price */}
-                        <span className="font-display text-base sm:text-lg font-semibold text-foreground">
+                        <span
+                          dir={isRTL ? 'rtl' : 'ltr'}
+                          style={{ unicodeBidi: 'isolate' }}
+                          className="font-display text-base sm:text-lg font-semibold text-foreground tabular-nums"
+                        >
                           {formatPrice(item.product.price * item.quantity)}
                         </span>
                       </div>
@@ -209,10 +199,10 @@ const Cart = () => {
                 </div>
               </div>
 
-              <Link to="/checkout">
-                <Button className="mt-6 w-full h-12 rounded-full gap-2 bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 font-semibold border-0 shadow-[0_10px_30px_-10px_rgba(45,212,191,0.55)]" size="lg">
+              <Link to="/checkout" className="mt-6 block w-full" {...checkoutTrigger}>
+                <Button className="w-full h-12 rounded-full gap-2 bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 font-semibold border-0 shadow-[0_10px_30px_-10px_rgba(45,212,191,0.55)]" size="lg">
                   {t('proceedToCheckout')}
-                  <NextArrow className="h-4 w-4" />
+                  <ArrowNarrowRightIcon ref={checkoutArrowRef} size={16} strokeWidth={2} className={cn(isRTL && 'rotate-180')} />
                 </Button>
               </Link>
 

@@ -11,7 +11,8 @@
                     "typecheck":  "tsc --noEmit",
                     "preview":  "vite preview",
                     "test:ai":  "node scripts/test-ai-services.cjs",
-                    "feed:google":  "node scripts/generate-google-merchant-feed.cjs"
+                    "feed:google":  "node scripts/generate-google-merchant-feed.cjs",
+                    "sitemap:generate":  "node scripts/generate-sitemap.cjs"
                 },
     "dependencies":  {
                          "@hookform/resolvers":  "^3.10.0",

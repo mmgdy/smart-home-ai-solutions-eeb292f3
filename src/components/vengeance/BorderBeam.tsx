@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import { useMotionPreferences } from '@/hooks/useMotionPreferences';
+import { useInViewActive } from '@/hooks/useInViewActive';
 
 export interface BorderBeamProps {
   className?: string;
@@ -27,10 +28,12 @@ export function BorderBeam({
   delay = 0,
 }: BorderBeamProps) {
   const { reducedMotion } = useMotionPreferences();
+  const { ref, inView } = useInViewActive<HTMLDivElement>('40px', false);
   if (reducedMotion) return null;
 
   return (
     <div
+      ref={ref}
       aria-hidden="true"
       style={
         {
@@ -47,6 +50,7 @@ export function BorderBeam({
         'pointer-events-none absolute inset-0 rounded-[inherit] [border:calc(var(--border-width)*1px)_solid_transparent]',
         '![mask-clip:padding-box,border-box] ![mask-composite:intersect] [mask:linear-gradient(transparent,transparent),linear-gradient(white,white)]',
         'after:absolute after:aspect-square after:w-[calc(var(--size)*1px)] after:[animation:border-beam_calc(var(--duration)*1s)_infinite_linear] after:[animation-delay:calc(var(--delay)*1s)] after:[background:linear-gradient(to_left,var(--color-from),var(--color-to),transparent)] after:[offset-anchor:calc(var(--anchor)*1%)_50%] after:[offset-path:rect(0_auto_auto_0_round_calc(var(--size)*1px))]',
+        !inView && 'after:[animation-play-state:paused]',
         className,
       )}
     />

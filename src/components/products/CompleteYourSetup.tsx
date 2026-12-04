@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Minus, Plus, ShoppingCart, Layers, ArrowRight, ArrowLeft } from 'lucide-react';
+import { Minus, Plus, ArrowRight, ArrowLeft } from 'lucide-react';
+import LayersIcon from '@/components/icons/layers-icon';
+import ShoppingCartIcon from '@/components/icons/shopping-cart-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -51,6 +54,7 @@ export function CompleteYourSetup({ mainProduct, mainQuantity }: CompleteYourSet
   const { isRTL, formatPrice } = useLanguage();
   const addItem = useCart((state) => state.addItem);
   const { toast } = useToast();
+  const { iconRef: setupCartRef, triggerProps: setupCartTrigger } = useAnimatedIconTrigger();
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
   const [qtyMap, setQtyMap] = useState<Record<string, number>>({});
   const [justAdded, setJustAdded] = useState(false);
@@ -186,7 +190,7 @@ export function CompleteYourSetup({ mainProduct, mainQuantity }: CompleteYourSet
             id="complete-your-setup-heading"
             className="font-display text-lg sm:text-xl font-bold text-foreground flex items-center gap-2"
           >
-            <Layers className="h-5 w-5 text-primary shrink-0" />
+            <LayersIcon size={20} strokeWidth={2} className="text-primary" />
             <span>{isRTL ? 'أكمل منظومتك' : 'Complete your setup'}</span>
           </h2>
           <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
@@ -279,11 +283,11 @@ export function CompleteYourSetup({ mainProduct, mainQuantity }: CompleteYourSet
                 <div className="text-xs text-muted-foreground sm:hidden">
                   {formatPrice(Number(p.price) * qty)}
                 </div>
-                <div className="flex h-10 sm:h-9 items-center rounded-full border border-border bg-card shrink-0">
+                <div className="flex h-11 lg:h-9 items-center rounded-full border border-border bg-card shrink-0">
                   <button
                     type="button"
                     aria-label={isRTL ? `تقليل كمية ${p.name}` : `Decrease quantity for ${p.name}`}
-                    className="grid h-10 w-9 sm:h-9 sm:w-8 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
+                    className="grid h-11 w-11 lg:h-9 lg:w-8 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                     disabled={!item.available || qty <= 1}
                     onClick={() => updateItemQty(p.id, p.stock, qty - 1)}
                   >
@@ -298,7 +302,7 @@ export function CompleteYourSetup({ mainProduct, mainQuantity }: CompleteYourSet
                   <button
                     type="button"
                     aria-label={isRTL ? `زيادة كمية ${p.name}` : `Increase quantity for ${p.name}`}
-                    className="grid h-10 w-9 sm:h-9 sm:w-8 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
+                    className="grid h-11 w-11 lg:h-9 lg:w-8 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                     disabled={!item.available || qty >= (p.stock || 1)}
                     onClick={() => updateItemQty(p.id, p.stock, qty + 1)}
                   >
@@ -346,11 +350,12 @@ export function CompleteYourSetup({ mainProduct, mainQuantity }: CompleteYourSet
           <Button
             type="button"
             data-testid="add-selected-dependents-btn"
+            {...setupCartTrigger}
             className="w-full sm:w-auto h-11 rounded-full px-6 gap-2 glow-primary font-semibold"
             disabled={(mainProduct.stock ?? 0) <= 0 || tickedItems.length === 0}
             onClick={handleAddSelected}
           >
-            <ShoppingCart className="h-4 w-4 shrink-0" />
+            <ShoppingCartIcon ref={setupCartRef} size={16} strokeWidth={2} />
             <span>{isRTL ? 'أضف المختار للسلة' : 'Add selected to cart'}</span>
           </Button>
         </div>

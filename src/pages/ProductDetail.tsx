@@ -3,9 +3,18 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
 import { 
-  ArrowLeft, ArrowRight, ShoppingCart, Loader2, Check, Shield, Truck, 
-  Award, CreditCard, Maximize2, X, ChevronLeft, ChevronRight, Minus, Plus, Play, Zap 
+  ArrowRight, Loader2, Award, CreditCard, Maximize2, X, ChevronLeft, ChevronRight, Minus, Plus, Play, Zap 
 } from 'lucide-react';
+import ArrowNarrowLeftIcon from '@/components/icons/arrow-narrow-left-icon';
+import ShoppingCartIcon from '@/components/icons/shopping-cart-icon';
+import CheckedIcon from '@/components/icons/checked-icon';
+import ShieldCheck from '@/components/icons/shield-check';
+import TruckElectricIcon from '@/components/icons/truck-electric-icon';
+import WifiIcon from '@/components/icons/wifi-icon';
+import BluetoothConnectedIcon from '@/components/icons/bluetooth-connected-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
+import { StateCard } from '@/components/ui/state-card';
+import { useSiteInfo } from '@/hooks/useSiteInfo';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { supabase } from '@/integrations/supabase/client';
@@ -279,8 +288,13 @@ const ProductDetail = () => {
   const addItem = useCart((state) => state.addItem);
   const { toast } = useToast();
   const { t, formatPrice, isRTL } = useLanguage();
+  const { get: getInfo } = useSiteInfo();
+  const { iconRef: backArrowRef, triggerProps: backTrigger } = useAnimatedIconTrigger();
+  const { iconRef: addCartRef, triggerProps: addCartTrigger } = useAnimatedIconTrigger();
+  const { iconRef: stickyCartRef, triggerProps: stickyCartTrigger } = useAnimatedIconTrigger();
+  const { iconRef: deliveryTruckRef, triggerProps: deliveryTrigger } = useAnimatedIconTrigger();
 
-  const { data: master, isLoading } = useQuery({
+  const { data: master, isLoading, isError, refetch } = useQuery({
     queryKey: ['product', slug],
     queryFn: async () => {
       try {
@@ -538,10 +552,15 @@ const ProductDetail = () => {
   if (!master || !activeProduct) {
     return (
       <Layout>
-        <div className="container pt-28 pb-20 text-center">
-          <h1 className="mb-4 font-display text-2xl font-bold">{t('productNotFound')}</h1>
-          <p className="mb-8 text-muted-foreground">{t('productNotFoundDesc')}</p>
-          <Link to="/products"><Button>{t('backToProducts')}</Button></Link>
+        <div className="container pt-28 pb-20 max-w-2xl">
+          <StateCard
+            variant={isError ? 'error' : 'empty'}
+            title={isError ? (isRTL ? 'تعذر تحميل المنتج' : 'Could not load product') : t('productNotFound')}
+            description={isError ? (isRTL ? 'حدث خطأ أثناء جلب بيانات المنتج. أعد المحاولة أو تصفح المنتجات.' : 'An error occurred loading this product. Retry or browse the catalog.') : t('productNotFoundDesc')}
+            onRetry={isError ? () => refetch() : undefined}
+            browseTo="/products"
+            browseLabel={t('backToProducts')}
+          />
         </div>
       </Layout>
     );
@@ -556,15 +575,26 @@ const ProductDetail = () => {
   const discount = hasDiscount
     ? Math.round(((product.original_price! - product.price) / product.original_price!) * 100)
     : 0;
-  const BackArrow = isRTL ? ArrowRight : ArrowLeft;
 
   const displayBrand = normalizeBrand(product.brand);
   const warrantyBadgeLabel = getProductWarrantyBadgeLabel(product, isRTL);
   const trustBadges = [
-    { icon: CreditCard, label: isRTL ? 'دفع آمن بالبطاقة' : 'Secure Card Payment' },
-    { icon: Shield, label: warrantyBadgeLabel },
-    { icon: Award, label: isRTL ? 'منتج أصلي' : 'Genuine Product' },
+    { icon: CreditCard, animated: false, label: isRTL ? 'دفع آمن بالبطاقة وإنستاباي' : 'Secure Card & InstaPay' },
+    { icon: ShieldCheck, animated: true, label: warrantyBadgeLabel },
+    { icon: Award, animated: false, label: isRTL ? 'منتج أصلي' : 'Genuine Product' },
   ];
+
+  const shippingFlat = Number(getInfo('service_prices', 'shipping_flat', '200')) || 0;
+  const shippingThreshold = Number(getInfo('service_prices', 'shipping_free_threshold', '50000')) || 0;
+  const canonicalUrl = `https://azkasmart.com/products/${encodeURIComponent(product.slug)}`;
+  const rawMainImage = validImages[0] && validImages[0] !== productPlaceholder
+    ? validImages[0]
+    : (product.image_url?.trim() || '');
+  const primaryMetaImage = rawMainImage
+    ? (rawMainImage.startsWith('http') ? rawMainImage : `https://azkasmart.com${rawMainImage.startsWith('/') ? '' : '/'}${rawMainImage}`)
+    : undefined;
+  const rawWa = (getInfo('contact', 'whatsapp', '201501896456') || '201501896456').replace(/\D/g, '');
+  const waPhone = rawWa.startsWith('0') ? '2' + rawWa : (rawWa || '201501896456');
 
   const formattedSpecs = getFormattedSpecifications(product);
   const hasArabicDescription = isRTL && Boolean(product.description_ar && product.description_ar.trim().length > 0);
@@ -583,12 +613,16 @@ const ProductDetail = () => {
         {product.seo_keywords && product.seo_keywords.length > 0 && (
           <meta name="keywords" content={product.seo_keywords.join(", ")} />
         )}
-        <link rel="canonical" href={`https://azkasmart.com/product/${product.slug}`} />
+        <link rel="canonical" href={canonicalUrl} />
         {/* Open Graph */}
         <meta property="og:type" content="product" />
+        <meta property="og:url" content={canonicalUrl} />
         <meta property="og:title" content={product.seo_title || product.name} />
         <meta property="og:description" content={product.seo_description || plainDescriptionText || `Buy ${product.name} at AzkaSmart`} />
-        {product.image_url && <meta property="og:image" content={product.image_url} />}
+        {primaryMetaImage && <meta property="og:image" content={primaryMetaImage} />}
+        <meta property="product:price:amount" content={String(product.price)} />
+        <meta property="product:price:currency" content="EGP" />
+        <meta property="product:availability" content={product.stock > 0 ? 'in stock' : 'out of stock'} />
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         {/* Product structured data */}
@@ -597,13 +631,15 @@ const ProductDetail = () => {
           "@type": "Product",
           name: product.name,
           description: product.seo_description || plainDescriptionText || undefined,
-          image: product.image_url || undefined,
-          brand: product.brand ? { "@type": "Brand", name: product.brand } : undefined,
+          image: primaryMetaImage || undefined,
+          brand: displayBrand ? { "@type": "Brand", name: displayBrand } : undefined,
           sku: (product as any).sku || product.id,
           offers: {
             "@type": "Offer",
+            url: canonicalUrl,
             priceCurrency: "EGP",
-            price: product.price,
+            price: Number(product.price),
+            itemCondition: "https://schema.org/NewCondition",
             availability: product.stock > 0
               ? "https://schema.org/InStock"
               : "https://schema.org/OutOfStock",
@@ -612,8 +648,12 @@ const ProductDetail = () => {
       </Helmet>
       <Layout>
         <div className="container py-6 md:py-12 pt-20 md:pt-24 pb-28 lg:pb-12">
-          <Link to="/products" className="mb-4 md:mb-8 inline-flex items-center gap-2 min-h-[44px] lg:min-h-0 text-sm text-muted-foreground hover:text-foreground transition-colors">
-            <BackArrow className="h-4 w-4" />
+          <Link
+            to="/products"
+            {...backTrigger}
+            className="mb-4 md:mb-8 inline-flex items-center gap-2 min-h-[44px] lg:min-h-[32px] text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <ArrowNarrowLeftIcon ref={backArrowRef} size={16} strokeWidth={2} className={cn(isRTL && 'rotate-180')} />
             {t('backToProducts')}
           </Link>
 
@@ -819,7 +859,7 @@ const ProductDetail = () => {
                   <Link
                     to={`/products?category=${encodeURIComponent(product.category.slug)}`}
                     data-testid="product-category-label"
-                    className="inline-flex h-7 items-center rounded-full border border-border bg-card/80 px-2.5 text-xs font-medium text-foreground/85 hover:border-primary/50 hover:text-primary transition-colors"
+                    className="inline-flex min-h-[44px] lg:min-h-0 lg:h-7 items-center rounded-full border border-border bg-card/80 px-3 lg:px-2.5 text-xs font-medium text-foreground/85 hover:border-primary/50 hover:text-primary transition-colors"
                   >
                     {product.category.name}
                   </Link>
@@ -832,13 +872,21 @@ const ProductDetail = () => {
                     key={name}
                     title={description}
                     aria-label={description}
+                    dir="ltr"
+                    style={{ unicodeBidi: 'isolate' }}
                     className={cn(
                       'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs lg:text-[11px] font-medium',
                       bg,
                       fg
                     )}
                   >
-                    <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />
+                    {name === 'Wi-Fi' ? (
+                      <WifiIcon size={14} strokeWidth={2.2} />
+                    ) : name === 'Bluetooth' ? (
+                      <BluetoothConnectedIcon size={14} strokeWidth={2.2} />
+                    ) : (
+                      <Icon className="h-3.5 w-3.5" strokeWidth={2.25} />
+                    )}
                     <span className="leading-none">{name}</span>
                   </span>
                 ))}
@@ -855,35 +903,61 @@ const ProductDetail = () => {
                 {isolateBidiUnits(product.name)}
               </h1>
 
-              {/* Purchase Block — always above long description on both mobile & desktop */}
+              {/* Purchase Block — Price, discount, stock, and shipping clarity as one unit */}
               <div
                 data-testid="product-purchase-card"
                 className="order-1 lg:order-1 azka-glass rounded-2xl p-4 sm:p-5 mb-5"
               >
-                {/* Price */}
-                <div className="mb-3 flex items-baseline gap-3 flex-wrap">
-                  <span className="font-display text-2xl sm:text-3xl font-bold text-foreground" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                    {formatPrice(product.price)}
-                  </span>
-                  {discount > 0 && product.original_price && (
-                    <span className="text-base sm:text-lg azka-old-price" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
-                      {formatPrice(product.original_price)}
+                {/* Cohesive Price + Stock + Shipping Unit */}
+                <div className="mb-4 space-y-2 pb-3.5 border-b border-border/60">
+                  <div className="flex items-baseline gap-3 flex-wrap">
+                    <span
+                      className="font-display text-2xl sm:text-3xl font-bold text-foreground tabular-nums"
+                      dir={isRTL ? 'rtl' : 'ltr'}
+                      style={{ unicodeBidi: 'isolate' }}
+                    >
+                      {formatPrice(product.price)}
                     </span>
-                  )}
-                </div>
+                    {discount > 0 && product.original_price && (
+                      <span
+                        className="text-base sm:text-lg azka-old-price"
+                        dir={isRTL ? 'rtl' : 'ltr'}
+                        style={{ unicodeBidi: 'isolate' }}
+                      >
+                        {formatPrice(product.original_price)}
+                      </span>
+                    )}
+                    {discount > 0 && (
+                      <span className="rounded-full bg-destructive/15 border border-destructive/30 px-2.5 py-0.5 text-xs font-bold text-destructive tabular-nums">
+                        {t('save')} {discount}%
+                      </span>
+                    )}
+                  </div>
 
-                {/* Stock */}
-                <div className="mb-4 flex items-center gap-2">
-                  {product.stock > 0 ? (
-                    <>
-                      <Check className="h-4 w-4 text-success shrink-0" />
-                      <span className="text-sm text-success font-medium">{t('inStock')} ({product.stock} {t('available')})</span>
-                    </>
-                  ) : (
-                    <span className="inline-flex items-center rounded-full bg-destructive/15 border border-destructive/30 px-3 py-1 text-xs font-semibold text-destructive">
-                      {t('outOfStock')}
-                    </span>
-                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
+                    <div className="flex items-center gap-1.5">
+                      {product.stock > 0 ? (
+                        <>
+                          <CheckedIcon size={16} strokeWidth={2} className="text-success" />
+                          <span className="text-success font-semibold">{t('inStock')} ({product.stock} {t('available')})</span>
+                        </>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-destructive/15 border border-destructive/30 px-3 py-0.5 text-xs font-semibold text-destructive">
+                          {t('outOfStock')}
+                        </span>
+                      )}
+                    </div>
+                    <Link
+                      to="/legal/shipping"
+                      className="inline-flex items-center min-h-[44px] lg:min-h-0 text-xs text-muted-foreground hover:text-primary underline-offset-4 hover:underline"
+                    >
+                      {shippingFlat > 0
+                        ? (isRTL
+                            ? `الشحن عند الدفع (${formatPrice(shippingFlat)}${shippingThreshold > 0 ? ` · مجاني فوق ${formatPrice(shippingThreshold)}` : ''})`
+                            : `Shipping at checkout (${formatPrice(shippingFlat)}${shippingThreshold > 0 ? ` · free over ${formatPrice(shippingThreshold)}` : ''})`)
+                        : (isRTL ? 'يُحسب الشحن عند الدفع' : 'Shipping calculated at checkout')}
+                    </Link>
+                  </div>
                 </div>
 
                 {/* Variant selector */}
@@ -940,7 +1014,7 @@ const ProductDetail = () => {
                       <button
                         type="button"
                         aria-label={isRTL ? 'تقليل الكمية' : 'Decrease quantity'}
-                        className="grid h-12 w-10 sm:w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
+                        className="grid h-12 w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                         onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                         disabled={product.stock <= 0 || quantity <= 1}
                       >
@@ -950,7 +1024,7 @@ const ProductDetail = () => {
                       <button
                         type="button"
                         aria-label={isRTL ? 'زيادة الكمية' : 'Increase quantity'}
-                        className="grid h-12 w-10 sm:w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
+                        className="grid h-12 w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                         onClick={() => setQuantity((q) => Math.min(product.stock || 1, q + 1))}
                         disabled={product.stock <= 0 || quantity >= product.stock}
                       >
@@ -960,11 +1034,12 @@ const ProductDetail = () => {
 
                     <Button
                       size="lg"
+                      {...addCartTrigger}
                       className="flex-1 sm:flex-none gap-2 rounded-full h-12 px-5 sm:px-7 text-sm sm:text-base font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 shadow-[0_0_24px_-6px_rgba(45,212,191,0.6)] border-0"
                       onClick={handleAddToCart}
                       disabled={product.stock === 0}
                     >
-                      <ShoppingCart className="h-5 w-5 shrink-0" />
+                      <ShoppingCartIcon ref={addCartRef} size={20} strokeWidth={2} />
                       {t('addToCart')}
                     </Button>
 
@@ -981,14 +1056,48 @@ const ProductDetail = () => {
                     </Button>
                   </div>
 
+                  {/* Out-of-stock next actions */}
+                  {product.stock <= 0 && (
+                    <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-foreground/90 font-medium">
+                        {isRTL ? 'غير متوفر حالياً — اسأل عن موعد التوفر أو تصفح بدائل مشابهة:' : 'Currently out of stock — ask about restock or browse alternatives:'}
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        <a
+                          href={`https://wa.me/${waPhone}?text=${encodeURIComponent(
+                            isRTL ? `مرحباً، متى سيتوفر منتج: ${product.name}؟` : `Hi AzkaSmart, when will ${product.name} be back in stock?`,
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center min-h-[44px] lg:min-h-[32px] px-3 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-semibold"
+                        >
+                          {isRTL ? 'اسأل عبر واتساب' : 'Ask on WhatsApp'}
+                        </a>
+                        <Link
+                          to={product.category?.slug ? `/products?category=${encodeURIComponent(product.category.slug)}` : '/products'}
+                          className="inline-flex items-center min-h-[44px] lg:min-h-[32px] px-3 rounded-full border border-border bg-card text-foreground font-medium hover:border-primary/50"
+                        >
+                          {isRTL ? 'تصفح الفئة' : 'Browse Category'}
+                        </Link>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Trust badges inline */}
                   <div className="flex flex-wrap gap-3 sm:gap-4 pt-1">
-                    {trustBadges.map((badge) => (
-                      <div key={badge.label} className="flex items-center gap-1.5 text-xs text-foreground/80 font-medium">
-                        <badge.icon className="h-3.5 w-3.5 text-primary shrink-0" />
-                        <span>{badge.label}</span>
-                      </div>
-                    ))}
+                    {trustBadges.map((badge) => {
+                      const BadgeIcon = badge.icon;
+                      return (
+                        <div key={badge.label} className="flex items-center gap-1.5 text-xs text-foreground/80 font-medium">
+                          {badge.animated ? (
+                            <BadgeIcon size={15} strokeWidth={2} className="text-primary" />
+                          ) : (
+                            <BadgeIcon className="h-3.5 w-3.5 text-primary shrink-0" />
+                          )}
+                          <span>{badge.label}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -1014,13 +1123,13 @@ const ProductDetail = () => {
 
               <div className="order-3 lg:order-3">
                 {/* Delivery info */}
-                <div className="p-4 rounded-2xl azka-glass mb-4">
+                <div className="p-4 rounded-2xl azka-glass mb-4" {...deliveryTrigger}>
                   <div className="flex items-center gap-2 text-sm">
-                    <Truck className="h-4 w-4 text-primary shrink-0" />
+                    <TruckElectricIcon ref={deliveryTruckRef} size={18} strokeWidth={2} className="text-primary" />
                     <span className="font-medium text-foreground">{isRTL ? 'التوصيل' : 'Delivery'}</span>
                   </div>
                   <p className="text-xs text-foreground/80 mt-1 leading-relaxed">
-                    {isRTL ? 'القاهرة والجيزة: ٢-٣ أيام عمل | باقي المحافظات: ٤-٧ أيام عمل' : 'Cairo & Giza: 2-3 business days | Other cities: 4-7 business days'}
+                    {isRTL ? 'القاهرة والجيزة: ١-٣ أيام عمل | الإسكندرية: ٢-٤ أيام عمل | باقي المحافظات: ٣-٧ أيام عمل' : 'Greater Cairo: 1-3 business days | Alexandria: 2-4 business days | Other governorates: 3-7 business days'}
                   </p>
                 </div>
 
@@ -1056,10 +1165,10 @@ const ProductDetail = () => {
                   <p className="text-xs text-foreground/80 mb-2.5 leading-relaxed">
                     {isRTL ? 'اشترِ باقة كاملة بأسعار حقيقية مع خصم مميز وتركيب معتمد' : 'Buy a complete bundle with package discounts & certified installation'}
                   </p>
-                  <Link to="/bundles">
-                    <Button variant="outline" size="sm" className="rounded-full text-xs h-9 px-4">
+                  <Link to="/bundles" className="inline-flex items-center">
+                    <Button variant="outline" size="sm" className="rounded-full min-h-[44px] lg:min-h-0 lg:h-9 text-xs px-4">
                       {isRTL ? 'عرض الباقات' : 'View Bundles'}
-                      <ArrowRight className={cn("ml-1 h-3 w-3", isRTL && "rotate-180 mr-1 ml-0")} />
+                      <ArrowRight className={cn("ms-1 h-3 w-3", isRTL && "rotate-180")} />
                     </Button>
                   </Link>
                 </div>
@@ -1077,11 +1186,11 @@ const ProductDetail = () => {
         >
           <div className="container px-0 flex items-center justify-between gap-2.5">
             <div className="min-w-0 shrink-0">
-              <div className="font-display text-base sm:text-lg font-bold text-foreground leading-tight" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+              <div className="font-display text-base sm:text-lg font-bold text-foreground leading-tight tabular-nums" dir={isRTL ? 'rtl' : 'ltr'} style={{ unicodeBidi: 'isolate' }}>
                 {formatPrice(product.price * quantity)}
               </div>
               {discount > 0 && product.original_price && (
-                <div className="text-xs azka-old-price leading-tight" dir="ltr" style={{ unicodeBidi: 'isolate' }}>
+                <div className="text-xs azka-old-price leading-tight" dir={isRTL ? 'rtl' : 'ltr'} style={{ unicodeBidi: 'isolate' }}>
                   {formatPrice(product.original_price * quantity)}
                 </div>
               )}
@@ -1092,7 +1201,7 @@ const ProductDetail = () => {
                 <button
                   type="button"
                   aria-label={isRTL ? 'تقليل الكمية' : 'Decrease quantity'}
-                  className="grid h-11 w-9 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
+                  className="grid h-11 w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   disabled={product.stock <= 0 || quantity <= 1}
                 >
@@ -1102,7 +1211,7 @@ const ProductDetail = () => {
                 <button
                   type="button"
                   aria-label={isRTL ? 'زيادة الكمية' : 'Increase quantity'}
-                  className="grid h-11 w-9 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
+                  className="grid h-11 w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                   onClick={() => setQuantity((q) => Math.min(product.stock || 1, q + 1))}
                   disabled={product.stock <= 0 || quantity >= product.stock}
                 >
@@ -1111,11 +1220,12 @@ const ProductDetail = () => {
               </div>
 
               <Button
+                {...stickyCartTrigger}
                 className="h-11 flex-1 max-w-[190px] rounded-full gap-1.5 px-4 text-xs sm:text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 shadow-[0_0_20px_-6px_rgba(45,212,191,0.55)] border-0"
                 onClick={handleAddToCart}
                 disabled={product.stock <= 0}
               >
-                <ShoppingCart className="h-4 w-4 shrink-0" />
+                <ShoppingCartIcon ref={stickyCartRef} size={16} strokeWidth={2} />
                 <span className="truncate">{t('addToCart')}</span>
               </Button>
             </div>
@@ -1136,7 +1246,7 @@ const ProductDetail = () => {
               <button
                 type="button"
                 onClick={() => setLightboxOpen(false)}
-                className="absolute -top-12 end-0 p-2 text-white/80 hover:text-white rounded-full bg-white/10 hover:bg-white/20 transition-all"
+                className="absolute -top-12 end-0 min-h-[44px] min-w-[44px] flex items-center justify-center p-2 text-white/80 hover:text-white rounded-full bg-white/10 hover:bg-white/20 transition-all"
                 aria-label="Close"
               >
                 <X className="h-6 w-6" />
@@ -1177,7 +1287,7 @@ const ProductDetail = () => {
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="h-9 px-3 rounded-full"
+                    className="min-h-[44px] lg:min-h-0 lg:h-9 px-3 rounded-full"
                     onClick={() => {
                       const curIdx = Math.max(0, validImages.indexOf(activeImageUrl));
                       const prevIdx = (curIdx - 1 + validImages.length) % validImages.length;
@@ -1193,7 +1303,7 @@ const ProductDetail = () => {
                   <Button
                     variant="secondary"
                     size="sm"
-                    className="h-9 px-3 rounded-full"
+                    className="min-h-[44px] lg:min-h-0 lg:h-9 px-3 rounded-full"
                     onClick={() => {
                       const curIdx = Math.max(0, validImages.indexOf(activeImageUrl));
                       const nextIdx = (curIdx + 1) % validImages.length;

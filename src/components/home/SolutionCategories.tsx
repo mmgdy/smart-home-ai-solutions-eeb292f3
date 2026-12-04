@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Lightbulb, Shield, Zap, Thermometer, Blinds, Home } from 'lucide-react';
+import { ArrowRight, Lightbulb, Shield, Thermometer, Blinds, Home } from 'lucide-react';
+import PlugConnectedIcon from '@/components/icons/plug-connected-icon';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { AzkaBentoCard } from '@/components/vengeance/AzkaBentoCard';
@@ -31,7 +32,7 @@ const categories = [
     iconTone: 'text-sky-400',
   },
   {
-    icon: Zap,
+    icon: PlugConnectedIcon,
     nameEn: 'Save Electricity',
     nameAr: 'وفّر الكهرباء',
     descEn: 'Smart plugs, meters & scheduling',

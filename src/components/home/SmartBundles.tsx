@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { ArrowRight, Check, Wifi, Wrench } from 'lucide-react';
+import { ArrowRight, Check, Wifi } from 'lucide-react';
+import GearIcon from '@/components/icons/gear-icon';
+import ArrowNarrowRightIcon from '@/components/icons/arrow-narrow-right-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
@@ -17,6 +20,7 @@ import { AnimatedButton } from '@/components/vengeance/AnimatedButton';
 export function SmartBundles() {
   const { isRTL, formatPrice } = useLanguage();
   const { reducedMotion } = useMotionPreferences();
+  const { iconRef: viewAllArrowRef, triggerProps: viewAllTrigger } = useAnimatedIconTrigger();
   const [displayBundles, setDisplayBundles] = useState(normalizeBundles(defaultBundles).slice(0, 4));
 
   useEffect(() => {
@@ -137,7 +141,7 @@ export function SmartBundles() {
                     </h3>
                     <div className="flex items-center gap-2 mt-1.5">
                       <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/25 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
-                        <Wrench className="h-3 w-3 shrink-0" />
+                        <GearIcon size={12} strokeWidth={2} />
                         {isRTL ? 'شامل التركيب مجاناً' : 'FREE Certified Install'}
                       </span>
                     </div>
@@ -186,7 +190,7 @@ export function SmartBundles() {
                     ))}
                   </div>
                   <Link to={`/bundles#${bundle.id}`} className="shrink-0">
-                    <Button size="sm" variant="outline" className="h-9 px-4 rounded-full text-xs font-semibold group border-primary/35 hover:bg-primary/10">
+                    <Button size="sm" variant="outline" className="min-h-[44px] lg:min-h-0 lg:h-9 px-4 rounded-full text-xs font-semibold group border-primary/35 hover:bg-primary/10">
                       {isRTL ? 'التفاصيل' : 'Details'}
                       <ArrowRight
                         className={cn(
@@ -223,10 +227,10 @@ export function SmartBundles() {
           viewport={{ once: true }}
           className="text-center mt-10"
         >
-          <Link to="/bundles">
+          <Link to="/bundles" className="inline-flex items-center" {...viewAllTrigger}>
             <AnimatedButton azkaVariant="glass" className="h-12 px-8">
               <span>{isRTL ? 'عرض جميع الباقات' : 'View All Bundles'}</span>
-              <ArrowRight className={cn('h-4 w-4', isRTL && 'rotate-180')} />
+              <ArrowNarrowRightIcon ref={viewAllArrowRef} size={16} strokeWidth={2} className={cn(isRTL && 'rotate-180')} />
             </AnimatedButton>
           </Link>
         </motion.div>

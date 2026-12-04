@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { SlidersHorizontal, ChevronDown, ChevronUp, X } from 'lucide-react';
+import { ChevronDown, ChevronUp } from 'lucide-react';
+import SlidersHorizontalIcon from '@/components/icons/sliders-horizontal-icon';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -98,7 +99,7 @@ export function ProductFilters({
     <div className={cn("space-y-1", isMobile && "pb-8 px-1")}>
       <div className="flex items-center justify-between mb-4">
         <h3 className="flex items-center gap-2 font-display font-semibold text-foreground">
-          <SlidersHorizontal className="h-4 w-4" />
+          <SlidersHorizontalIcon size={16} strokeWidth={2} />
           {t('filters')}
         </h3>
         {hasActiveFilters && (
@@ -106,7 +107,7 @@ export function ProductFilters({
             variant="ghost"
             size="sm"
             onClick={() => onFiltersChange({ ...defaultFilters, priceRange: [0, maxPrice] })}
-            className="min-h-[40px] lg:min-h-0 text-xs text-muted-foreground hover:text-foreground"
+            className="min-h-[44px] lg:min-h-0 text-xs text-muted-foreground hover:text-foreground"
           >
             {isRTL ? 'مسح الكل' : 'Clear All'}
           </Button>
@@ -140,7 +141,7 @@ export function ProductFilters({
         {expandedSections.brands && (
           <div className="mt-2 space-y-1.5 max-h-64 overflow-y-auto pe-1">
             {availableBrands.map((brand) => (
-              <label key={brand} className={cn("flex items-center gap-2.5 cursor-pointer text-sm", isMobile && "min-h-[40px] py-1")}>
+              <label key={brand} className={cn("flex items-center gap-2.5 cursor-pointer text-sm", isMobile && "min-h-[44px] py-1")}>
                 <Checkbox
                   checked={filters.brands.includes(brand)}
                   onCheckedChange={() => toggleBrand(brand)}
@@ -158,7 +159,7 @@ export function ProductFilters({
         {expandedSections.protocol && (
           <div className="mt-2 space-y-1.5">
             {availableProtocols.map((protocol) => (
-              <label key={protocol} className={cn("flex items-center gap-2.5 cursor-pointer text-sm", isMobile && "min-h-[40px] py-1")}>
+              <label key={protocol} className={cn("flex items-center gap-2.5 cursor-pointer text-sm", isMobile && "min-h-[44px] py-1")}>
                 <Checkbox
                   checked={filters.protocols.includes(protocol)}
                   onCheckedChange={() => toggleProtocol(protocol)}
@@ -180,7 +181,7 @@ export function ProductFilters({
               { value: 'in-stock', label: isRTL ? 'متوفر' : 'In Stock' },
               { value: 'out-of-stock', label: isRTL ? 'غير متوفر' : 'Out of Stock' },
             ] as const).map((opt) => (
-              <label key={opt.value} className={cn("flex items-center gap-2.5 cursor-pointer text-sm", isMobile && "min-h-[40px] py-1")}>
+              <label key={opt.value} className={cn("flex items-center gap-2.5 cursor-pointer text-sm", isMobile && "min-h-[44px] py-1")}>
                 <Checkbox
                   checked={filters.availability === opt.value}
                   onCheckedChange={() => update({ availability: opt.value })}

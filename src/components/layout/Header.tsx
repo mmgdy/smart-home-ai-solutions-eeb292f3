@@ -1,7 +1,5 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  ShoppingCart,
-  Menu,
   X,
   ChevronRight,
   ChevronLeft,
@@ -15,10 +13,13 @@ import {
   Award,
   Info,
   Phone,
-  MessageCircle,
   Globe,
   Sparkles,
 } from 'lucide-react';
+import ShoppingCartIcon from '@/components/icons/shopping-cart-icon';
+import AlignCenterIcon from '@/components/icons/align-center-icon';
+import WhatsappIcon from '@/components/icons/whatsapp-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -61,6 +62,9 @@ export function Header() {
   const { get: getSiteInfo } = useSiteInfo();
   const navigate = useNavigate();
   const location = useLocation();
+  const { iconRef: cartIconRef, triggerProps: cartTrigger } = useAnimatedIconTrigger();
+  const { iconRef: menuIconRef, triggerProps: menuTrigger } = useAnimatedIconTrigger();
+  const { iconRef: waDrawerRef, triggerProps: waDrawerTrigger } = useAnimatedIconTrigger();
 
   const rawWhatsapp = getSiteInfo('contact', 'whatsapp', '201501896456') || '201501896456';
   const digits = rawWhatsapp.replace(/\D/g, '');
@@ -250,14 +254,14 @@ export function Header() {
           </div>
 
           {/* Cart Icon */}
-          <Link to="/cart" className="relative group shrink-0">
+          <Link to="/cart" className="relative group shrink-0" {...cartTrigger}>
             <Button
               variant="ghost"
               size="icon"
               className="h-11 w-11 xl:h-9 xl:w-9 rounded-full hover:bg-foreground/5 text-foreground"
               aria-label={isRTL ? "سلة المشتريات" : "Shopping Cart"}
             >
-              <ShoppingCart className="h-4 w-4" />
+              <ShoppingCartIcon ref={cartIconRef} size={18} strokeWidth={2} />
               {itemCount > 0 && (
                 <span className={cn(
                   "absolute top-0.5 xl:-top-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-sm animate-in zoom-in-50",
@@ -276,10 +280,11 @@ export function Header() {
                 variant="outline"
                 size="icon"
                 onClick={() => setMobileMenuOpen(true)}
+                {...menuTrigger}
                 className="h-11 w-11 rounded-xl xl:hidden bg-secondary/80 hover:bg-secondary border-border/80 text-foreground shrink-0 shadow-sm flex items-center justify-center transition-all"
                 aria-label={isRTL ? "القائمة الرئيسية" : "Main menu"}
               >
-                <Menu className="h-5 w-5" />
+                <AlignCenterIcon ref={menuIconRef} size={20} strokeWidth={2} />
               </Button>
             </SheetTrigger>
 
@@ -408,9 +413,9 @@ export function Header() {
                     rel="noopener noreferrer"
                     className="flex items-center justify-between p-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/25 transition-all text-emerald-600 dark:text-emerald-400 group"
                   >
-                    <div className="flex items-center gap-2.5">
+                    <div className="flex items-center gap-2.5" {...waDrawerTrigger}>
                       <div className="p-1.5 rounded-lg bg-emerald-500 text-white shrink-0 shadow-sm">
-                        <MessageCircle className="h-4 w-4" />
+                        <WhatsappIcon ref={waDrawerRef} size={16} strokeWidth={2} />
                       </div>
                       <div className="text-start">
                         <span className="text-xs font-bold block">

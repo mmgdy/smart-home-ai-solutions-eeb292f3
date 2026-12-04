@@ -137,13 +137,13 @@ export function AIAdvisorShowcase() {
                       <div className="mt-3 flex flex-wrap gap-2">
                         <Link
                           to="/ai-consultant"
-                          className="inline-flex items-center min-h-[38px] text-xs font-semibold px-3.5 py-1.5 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                          className="inline-flex items-center min-h-[44px] lg:min-h-[38px] text-xs font-semibold px-4 py-2 rounded-full bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
                         >
                           {isRTL ? 'أضف للسلة' : 'Add to Cart'}
                         </Link>
                         <Link
                           to="/ai-consultant"
-                          className="inline-flex items-center min-h-[38px] text-xs font-medium px-3.5 py-1.5 rounded-full bg-background/80 border border-border text-foreground hover:bg-background transition-colors"
+                          className="inline-flex items-center min-h-[44px] lg:min-h-[38px] text-xs font-medium px-4 py-2 rounded-full bg-background/80 border border-border text-foreground hover:bg-background transition-colors"
                         >
                           {isRTL ? 'عدّل الخطة' : 'Modify Plan'}
                         </Link>

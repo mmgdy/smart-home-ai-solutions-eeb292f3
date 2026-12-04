@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, Sparkles, Loader2, X, ArrowRight, ExternalLink, Bot, User } from 'lucide-react';
+import { Search, Sparkles, Loader2, X, ExternalLink, Bot, User } from 'lucide-react';
+import MagnifierIcon from '@/components/icons/magnifier-icon';
+import ArrowNarrowRightIcon from '@/components/icons/arrow-narrow-right-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/lib/i18n';
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from '@/integrations/supabase/config';
@@ -69,6 +72,8 @@ export function AISearchDialog() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const { iconRef: searchIconRef, triggerProps: searchTrigger } = useAnimatedIconTrigger();
+  const { iconRef: askArrowRef, triggerProps: askTrigger } = useAnimatedIconTrigger();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -188,8 +193,9 @@ export function AISearchDialog() {
         className="h-11 w-11 xl:h-9 xl:w-9 rounded-full hover:bg-foreground/5 relative shrink-0"
         onClick={() => setOpen(true)}
         aria-label="AI Search"
+        {...searchTrigger}
       >
-        <Search className="h-4 w-4" />
+        <MagnifierIcon ref={searchIconRef} size={17} strokeWidth={2} />
         <Sparkles className="absolute top-1.5 right-1.5 xl:-top-0.5 xl:-right-0.5 h-2.5 w-2.5 text-primary" />
       </Button>
 
@@ -212,8 +218,9 @@ export function AISearchDialog() {
               </div>
               <div className="flex-1" />
               <button
+                type="button"
                 onClick={() => setOpen(false)}
-                className="text-muted-foreground hover:text-foreground"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-muted-foreground hover:text-foreground"
                 aria-label="Close"
               >
                 <X className="h-4 w-4" />
@@ -236,8 +243,9 @@ export function AISearchDialog() {
                 />
                 {busy && <Loader2 className="h-4 w-4 animate-spin text-primary" />}
                 {!busy && query && (
-                  <Button type="submit" size="sm" className="h-7 gap-1">
-                    {isRTL ? 'اسأل' : 'Ask'} <ArrowRight className="h-3 w-3" />
+                  <Button type="submit" size="sm" className="min-h-[44px] sm:min-h-[36px] gap-1" {...askTrigger}>
+                    {isRTL ? 'اسأل' : 'Ask'}
+                    <ArrowNarrowRightIcon ref={askArrowRef} size={14} strokeWidth={2} className={cn(isRTL && 'rotate-180')} />
                   </Button>
                 )}
               </div>

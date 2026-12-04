@@ -1,9 +1,13 @@
 import { Helmet } from 'react-helmet-async';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Layout } from '@/components/layout/Layout';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Check, Wifi, ShoppingCart, Sparkles, Settings2, Loader2, Wrench, AlertTriangle } from 'lucide-react';
+import { Check, Wifi, Sparkles, Settings2, Loader2, AlertTriangle } from 'lucide-react';
+import ShoppingCartIcon from '@/components/icons/shopping-cart-icon';
+import GearIcon from '@/components/icons/gear-icon';
+import { ShimmerButton } from '@/components/magicui/ShimmerButton';
+import { StateCard } from '@/components/ui/state-card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -25,9 +29,13 @@ import { supabase } from '@/integrations/supabase/client';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import { GlowBorderCard } from '@/components/vengeance/GlowBorderCard';
 import { BorderBeam } from '@/components/vengeance/BorderBeam';
+import { useMotionPreferences } from '@/hooks/useMotionPreferences';
+
+const BundlesEcosystemStrip = lazy(() => import('@/components/bundles/BundlesEcosystemStrip'));
 
 const Bundles = () => {
   const { isRTL, formatPrice } = useLanguage();
+  const { reducedMotion } = useMotionPreferences();
   const navigate = useNavigate();
   const { addItem, clearCart, setActiveBundle: setCartBundle } = useCart();
   const { toast } = useToast();
@@ -37,6 +45,7 @@ const Bundles = () => {
   const [allProducts, setAllProducts] = useState<Product[]>([]);
   const [hiddenIdSet, setHiddenIdSet] = useState<Set<string>>(new Set());
   const [productsLoading, setProductsLoading] = useState(false);
+  const [productsError, setProductsError] = useState(false);
   const [selectedProducts, setSelectedProducts] = useState<Record<string, number>>({});
   const [unavailableItems, setUnavailableItems] = useState<ResolvedBundleEntry[]>([]);
   const [search, setSearch] = useState('');
@@ -86,10 +95,17 @@ const Bundles = () => {
   const ensureProductsLoaded = async (): Promise<{ products: Product[]; hiddenSet: Set<string> }> => {
     if (allProducts.length) return { products: allProducts, hiddenSet: hiddenIdSet };
     setProductsLoading(true);
-    const res = await loadCatalogProductsForBundles(bundles);
-    setAllProducts(res.products);
-    setProductsLoading(false);
-    return res;
+    setProductsError(false);
+    try {
+      const res = await loadCatalogProductsForBundles(bundles);
+      setAllProducts(res.products);
+      return res;
+    } catch {
+      setProductsError(true);
+      return { products: [], hiddenSet: hiddenIdSet };
+    } finally {
+      setProductsLoading(false);
+    }
   };
 
   const openCustomize = async (bundle: any) => {
@@ -286,11 +302,23 @@ const Bundles = () => {
                     {/* Price */}
                     <div className="mb-4">
                       <div className="flex items-baseline gap-3">
-                        <span className="font-display text-2xl font-bold text-foreground">{formatPrice(bundle.priceEgp)}</span>
-                        <span className="text-sm azka-old-price">{formatPrice(bundle.originalPrice)}</span>
+                        <span
+                          dir={isRTL ? 'rtl' : 'ltr'}
+                          style={{ unicodeBidi: 'isolate' }}
+                          className="font-display text-2xl font-bold text-foreground tabular-nums"
+                        >
+                          {formatPrice(bundle.priceEgp)}
+                        </span>
+                        <span
+                          dir={isRTL ? 'rtl' : 'ltr'}
+                          style={{ unicodeBidi: 'isolate' }}
+                          className="text-sm azka-old-price"
+                        >
+                          {formatPrice(bundle.originalPrice)}
+                        </span>
                       </div>
                       <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                        <Wrench className="h-3 w-3" />
+                        <GearIcon size={13} strokeWidth={2} />
                         <span>
                           {isRTL
                             ? `شامل التركيب الاحترافي مجاناً (بقيمة ${formatPrice(freeInstallValue)})`
@@ -328,16 +356,26 @@ const Bundles = () => {
 
                     {/* CTA */}
                     <div className="flex gap-2">
-                      <Button
-                        className="flex-1 rounded-full h-11 text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
-                        onClick={() => handleOrderBundle(bundle)}
-                      >
-                        <ShoppingCart className="me-1.5 h-3.5 w-3.5" />
-                        {isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}
-                      </Button>
+                      {bundle.popular ? (
+                        <ShimmerButton
+                          className="flex-1 h-11 min-h-[44px] px-4 text-sm"
+                          onClick={() => handleOrderBundle(bundle)}
+                        >
+                          <ShoppingCartIcon size={15} strokeWidth={2} />
+                          <span>{isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}</span>
+                        </ShimmerButton>
+                      ) : (
+                        <Button
+                          className="flex-1 rounded-full h-11 min-h-[44px] text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
+                          onClick={() => handleOrderBundle(bundle)}
+                        >
+                          <ShoppingCartIcon size={15} strokeWidth={2} className="me-1.5" />
+                          {isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}
+                        </Button>
+                      )}
                       <Button
                         variant="outline"
-                        className="rounded-full h-11 w-11 p-0"
+                        className="rounded-full h-11 w-11 min-h-[44px] min-w-[44px] p-0"
                         onClick={() => openCustomize(bundle)}
                         title={isRTL ? 'تخصيص الباقة' : 'Customize bundle'}
                         aria-label={isRTL ? 'تخصيص الباقة' : 'Customize bundle'}
@@ -360,12 +398,17 @@ const Bundles = () => {
               })}
             </div>
 
+            {/* Below-the-fold lazy Magic UI ecosystem strip */}
+            <Suspense fallback={null}>
+              <BundlesEcosystemStrip />
+            </Suspense>
+
             {/* Custom solution CTA */}
             <motion.div
-              initial={{ opacity: 0, y: 20 }}
+              initial={reducedMotion ? false : { opacity: 0, y: 20 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
-              className="mt-12 text-center p-8 rounded-2xl azka-glass border border-primary/25 max-w-4xl mx-auto"
+              className="mt-10 text-center p-8 rounded-2xl azka-glass border border-primary/25 max-w-4xl mx-auto"
             >
               <h3 className="font-display text-xl font-bold mb-2">
                 {isRTL ? 'مش لاقي الباقة المناسبة؟' : "Can't find the right bundle?"}
@@ -373,9 +416,9 @@ const Bundles = () => {
               <p className="text-muted-foreground text-sm mb-4">
                 {isRTL ? 'المستشار الذكي هيعملك خطة مخصصة لبيتك' : 'The AI Advisor will create a custom plan for your home'}
               </p>
-              <Link to="/ai-consultant">
-                <Button size="lg" className="rounded-full h-12 px-8 bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 font-semibold border-0">
-                  <Sparkles className="mr-2 h-4 w-4" />
+              <Link to="/ai-consultant" className="inline-flex items-center">
+                <Button size="lg" className="rounded-full min-h-[48px] h-12 px-8 bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 font-semibold border-0">
+                  <Sparkles className="me-2 h-4 w-4" />
                   {isRTL ? 'ابدأ المستشار الذكي' : 'Start AI Advisor'}
                 </Button>
               </Link>
@@ -398,6 +441,16 @@ const Bundles = () => {
           />
           <div className="flex-1 overflow-y-auto space-y-2 pr-1">
             {productsLoading && <div className="flex justify-center py-8"><Loader2 className="animate-spin" /></div>}
+            {!productsLoading && productsError && (
+              <StateCard
+                variant="error"
+                title={isRTL ? 'تعذر تحميل مكونات الباقة' : 'Could not load bundle products'}
+                onRetry={() => {
+                  setAllProducts([]);
+                  ensureProductsLoaded();
+                }}
+              />
+            )}
             {!productsLoading && (() => {
               const outOfStockUnavailable = unavailableItems.filter((entry) => entry.reason === 'out_of_stock');
               if (outOfStockUnavailable.length === 0) return null;
@@ -513,11 +566,11 @@ const Bundles = () => {
               )}
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" onClick={() => setCustomizeOpen(false)}>
+              <Button variant="outline" className="min-h-[44px]" onClick={() => setCustomizeOpen(false)}>
                 {isRTL ? 'إلغاء' : 'Cancel'}
               </Button>
-              <Button onClick={addCustomizedToCart}>
-                <ShoppingCart className="mr-2 h-4 w-4" />
+              <Button className="min-h-[44px] gap-2" onClick={addCustomizedToCart}>
+                <ShoppingCartIcon size={16} strokeWidth={2} />
                 {isRTL ? 'أضف المختار للسلة' : 'Add selected to cart'}
               </Button>
             </div>

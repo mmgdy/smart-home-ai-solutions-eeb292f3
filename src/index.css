@@ -23,7 +23,7 @@
     --popover: 216 48% 10%;
     --popover-foreground: 210 38% 96%;
 
-    --primary: 175 78% 30%;
+    --primary: 175 82% 25%;
     --primary-foreground: 0 0% 100%;
 
     --secondary: 214 28% 93%;
@@ -32,30 +32,30 @@
     --muted: 214 24% 92%;
     --muted-foreground: 215 20% 38%;
 
-    --accent: 199 88% 42%;
+    --accent: 199 88% 36%;
     --accent-foreground: 0 0% 100%;
 
-    --destructive: 0 72% 51%;
+    --destructive: 0 74% 46%;
     --destructive-foreground: 0 0% 100%;
 
     --border: 214 24% 86%;
     --input: 214 24% 84%;
-    --ring: 175 78% 32%;
+    --ring: 175 82% 28%;
 
     --radius: 0.75rem;
 
     /* Azka brand tokens — Crisp Light Mode */
     --navy-base: 216 54% 6%;
     --emerald-deep: 174 75% 22%;
-    --emerald-glow: 174 80% 38%;
-    --gold: 42 78% 46%;
-    --gold-soft: 42 75% 65%;
+    --emerald-glow: 174 80% 34%;
+    --gold: 42 78% 38%;
+    --gold-soft: 42 75% 60%;
     --cream: 210 30% 98%;
-    --teal-glow: 173 80% 42%;
+    --teal-glow: 173 80% 36%;
     --teal-deep: 175 76% 24%;
-    --cyan-accent: 192 91% 42%;
-    --success: 158 72% 34%;
-    --warning: 38 92% 48%;
+    --cyan-accent: 192 91% 36%;
+    --success: 158 72% 26%;
+    --warning: 36 92% 30%;
 
     --gradient-primary: linear-gradient(135deg, hsl(174 80% 34%) 0%, hsl(199 89% 46%) 55%, hsl(252 80% 60%) 100%);
     --gradient-card: linear-gradient(180deg, #ffffff 0%, hsl(212 33% 97%) 100%);
@@ -100,8 +100,8 @@
     --accent: 199 89% 54%;
     --accent-foreground: 216 58% 6%;
 
-    --destructive: 0 68% 52%;
-    --destructive-foreground: 0 0% 98%;
+    --destructive: 0 84% 66%;
+    --destructive-foreground: 216 58% 6%;
 
     --border: 216 28% 19%;
     --input: 216 28% 19%;
@@ -160,6 +160,7 @@
 
   html[lang="ar"] body {
     font-family: 'Poppins', 'Noto Sans Arabic', sans-serif;
+    line-height: 1.7;
   }
 
   h1, h2, h3, h4, h5, h6 {
@@ -222,7 +223,7 @@
   }
 
   .azka-old-price {
-    @apply text-slate-500 dark:text-slate-300/85 line-through decoration-slate-400/80;
+    @apply text-slate-600 dark:text-slate-300/90 line-through decoration-slate-500/80 dark:decoration-slate-400/85 tabular-nums;
   }
 
   .azka-bento {
@@ -324,6 +325,22 @@
     animation: shimmer-gold 4s ease-in-out infinite;
   }
 
+  /* Magic UI: Marquee & ShimmerButton animations */
+  @keyframes magic-marquee {
+    from { transform: translate3d(0, 0, 0); }
+    to { transform: translate3d(calc(-100% - var(--gap, 1rem)), 0, 0); }
+  }
+  @keyframes magic-shimmer-slide {
+    0% { transform: translateX(-120%) skewX(-18deg); }
+    100% { transform: translateX(220%) skewX(-18deg); }
+  }
+  .animate-magic-marquee {
+    animation: magic-marquee var(--duration, 36s) linear infinite;
+  }
+  .animate-magic-shimmer {
+    animation: magic-shimmer-slide 3.2s ease-in-out infinite;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     .glow-conic,
@@ -331,6 +348,8 @@
     .animate-ping,
     .animate-pulse,
     .animate-marquee,
+    .animate-magic-marquee,
+    .animate-magic-shimmer,
     .shimmer-gold,
     .animate-float,
     .animate-pulse-glow,

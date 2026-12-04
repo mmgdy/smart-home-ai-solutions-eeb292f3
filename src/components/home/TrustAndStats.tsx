@@ -1,6 +1,10 @@
 import { motion } from 'framer-motion';
 import { useLanguage } from '@/lib/i18n';
-import { Shield, Truck, Award, Headphones, Wrench, Zap } from 'lucide-react';
+import { Award, Headphones } from 'lucide-react';
+import ShieldCheck from '@/components/icons/shield-check';
+import TruckElectricIcon from '@/components/icons/truck-electric-icon';
+import GearIcon from '@/components/icons/gear-icon';
+import PlugConnectedIcon from '@/components/icons/plug-connected-icon';
 import { AzkaBentoCard } from '@/components/vengeance/AzkaBentoCard';
 import { BorderBeam } from '@/components/vengeance/BorderBeam';
 import { StatsCounter } from '@/components/vengeance/StatsCounter';
@@ -13,17 +17,17 @@ export const TrustAndStats = () => {
 
   const trustItems = [
     {
-      icon: Shield,
+      icon: ShieldCheck,
       title: isRTL ? 'ضمان رسمي' : 'Official Warranty',
       desc: isRTL ? 'ضمان لمدة سنة على جميع المنتجات' : '1-year warranty on all products',
     },
     {
-      icon: Truck,
+      icon: TruckElectricIcon,
       title: isRTL ? 'شحن لكل مصر' : 'Nationwide Shipping',
       desc: isRTL ? 'توصيل سريع وآمن لباب بيتك' : 'Fast & safe delivery to your door',
     },
     {
-      icon: Wrench,
+      icon: GearIcon,
       title: isRTL ? 'تركيب احترافي' : 'Professional Installation',
       desc: isRTL ? 'فنيون معتمدون يركبون لك كل شيء' : 'Certified technicians install everything',
     },
@@ -33,7 +37,7 @@ export const TrustAndStats = () => {
       desc: isRTL ? 'دعم فني على مدار الساعة عبر واتساب' : 'Round-the-clock WhatsApp support',
     },
     {
-      icon: Zap,
+      icon: PlugConnectedIcon,
       title: isRTL ? 'وفر الكهرباء' : 'Save Electricity',
       desc: isRTL ? 'وفر حتى ٣٠٪ من فاتورة الكهرباء' : 'Save up to 30% on electricity bills',
     },

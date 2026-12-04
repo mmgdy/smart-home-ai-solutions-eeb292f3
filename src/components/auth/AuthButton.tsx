@@ -108,7 +108,12 @@ export const AuthButton = ({
 
   if (loading) {
     return (
-      <Button variant={variant} size={size} disabled>
+      <Button
+        variant={variant}
+        size={size}
+        disabled
+        className={cn(!compact && 'min-h-[44px] min-w-[44px]', className)}
+      >
         <Loader2 className="h-4 w-4 animate-spin" />
       </Button>
     );
@@ -177,7 +182,13 @@ export const AuthButton = ({
           <span className="hidden min-[1340px]:inline">{isAr ? 'دخول' : 'Sign In'}</span>
         </Button>
       ) : (
-        <Button variant={variant} size={size} onClick={() => setOpen(true)} className={cn("gap-2", className)}>
+        <Button
+          variant={variant}
+          size={size}
+          onClick={() => setOpen(true)}
+          aria-label={isAr ? 'دخول' : 'Sign In'}
+          className={cn("min-h-[44px] min-w-[44px] gap-2", className)}
+        >
           <LogInIcon className="h-4 w-4" />
           <span className="hidden sm:inline">{isAr ? 'دخول' : 'Sign In'}</span>
         </Button>

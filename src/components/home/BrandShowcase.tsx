@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { ArrowRight } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
 import { normalizeBrand, brandToSlug } from '@/lib/brands';
 import {
   BRAND_LOGOS_BUCKET,
@@ -149,8 +151,9 @@ export function BrandShowcase() {
         </div>
 
         <div className="text-center mt-7">
-          <Link to="/brands" className="text-sm text-primary hover:underline font-semibold">
-            {isRTL ? 'عرض كل الماركات →' : 'View all brands →'}
+          <Link to="/brands" className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-sm text-primary hover:underline font-semibold">
+            <span>{isRTL ? 'عرض كل الماركات' : 'View all brands'}</span>
+            <ArrowRight className={cn('h-4 w-4 shrink-0', isRTL && 'rotate-180')} />
           </Link>
         </div>
       </div>

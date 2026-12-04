@@ -1,7 +1,12 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { ArrowLeft, ArrowRight, CreditCard, Banknote, Truck, Shield, Loader2, Gift, CheckCircle, AlertCircle, LogIn, Wrench, Tag, X as XIcon, Copy, Check, Smartphone, UploadCloud, MessageCircle } from 'lucide-react';
+import { ArrowRight, CreditCard, Banknote, Shield, Loader2, Gift, AlertCircle, LogIn, Tag, X as XIcon, Copy, Check, Smartphone, UploadCloud, MessageCircle } from 'lucide-react';
+import ArrowNarrowLeftIcon from '@/components/icons/arrow-narrow-left-icon';
+import TruckElectricIcon from '@/components/icons/truck-electric-icon';
+import GearIcon from '@/components/icons/gear-icon';
+import CheckedIcon from '@/components/icons/checked-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -154,7 +159,8 @@ const Checkout = () => {
   const { t, formatPrice, isRTL, language } = useLanguage();
   const { toast } = useToast();
   const { user } = useAuth();
-  const { get: getInfo, refresh: refreshInfo } = useSiteInfo();
+  const { info: siteInfo, get: getInfo, refresh: refreshInfo } = useSiteInfo();
+  const { iconRef: backArrowRef, triggerProps: backTrigger } = useAnimatedIconTrigger();
 
   useEffect(() => {
     refreshInfo();
@@ -185,12 +191,13 @@ const Checkout = () => {
       ? xpayPublishableKey.startsWith('pk_live_')
       : xpayPublishableKey.startsWith('pk_test_');
   const xpaySecretConfigured = getInfo('payment', 'xpay_secret_configured', 'false') === 'true';
+  const paymentSettingsLoaded = Boolean(siteInfo.payment && Object.keys(siteInfo.payment).length > 0);
   const xpayEnabled =
     getInfo('payment', 'xpay_enabled', 'false') === 'true' &&
     xpayKeyValid &&
     xpaySecretConfigured;
   const instapayEnabled = getInfo('payment', 'instapay_enabled', 'true') !== 'false';
-  const codEnabled = getInfo('payment', 'cod_enabled', 'true') !== 'false';
+  const codEnabled = paymentSettingsLoaded ? getInfo('payment', 'cod_enabled', 'false') === 'true' : false;
 
   // Auto-select an available payment method when toggles change
   useEffect(() => {
@@ -232,10 +239,6 @@ const Checkout = () => {
       }));
     }
   }, [user]);
-
-  const BackArrow = isRTL ? ArrowRight : ArrowLeft;
-
-
 
   // Redirect if cart is empty
   useEffect(() => {
@@ -679,15 +682,22 @@ const Checkout = () => {
     const result = checkoutSchema.safeParse(formData);
     if (!result.success) {
       const fieldErrors: Partial<Record<keyof CheckoutFormData, string>> = {};
+      let firstInvalidField: keyof CheckoutFormData | null = null;
       result.error.errors.forEach((err) => {
         const field = err.path[0] as keyof CheckoutFormData;
         if (field) {
+          if (!firstInvalidField) firstInvalidField = field;
           fieldErrors[field] = language === 'ar'
             ? (ARABIC_FIELD_ERRORS[field] || err.message)
             : err.message;
         }
       });
       setErrors(fieldErrors);
+      if (firstInvalidField) {
+        const el = document.getElementById(firstInvalidField);
+        el?.focus();
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
       return;
     }
 
@@ -765,10 +775,12 @@ const Checkout = () => {
         <div className="container px-4 sm:px-6 lg:px-8 pt-24 pb-12 md:pt-28 md:pb-16">
           {/* Back Button */}
           <button
+            type="button"
             onClick={() => navigate('/cart')}
-            className="mb-6 flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+            {...backTrigger}
+            className="mb-6 inline-flex items-center gap-2 min-h-[44px] text-muted-foreground hover:text-foreground transition-colors"
           >
-            <BackArrow className="h-4 w-4" />
+            <ArrowNarrowLeftIcon ref={backArrowRef} size={16} strokeWidth={2} className={cn(isRTL && 'rotate-180')} />
             {labels.backToCart}
           </button>
 
@@ -776,7 +788,7 @@ const Checkout = () => {
             {labels.checkout}
           </h1>
 
-          <form onSubmit={handleSubmit}>
+          <form onSubmit={handleSubmit} noValidate>
             <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
               {/* Shipping Form */}
               <div className="space-y-6 min-w-0">
@@ -804,7 +816,7 @@ const Checkout = () => {
                 {user && (
                   <div className="rounded-xl border border-green-500/30 bg-green-500/5 p-4 min-w-0">
                     <div className="flex items-center gap-3">
-                      <CheckCircle className="h-5 w-5 text-green-600 shrink-0" />
+                      <CheckedIcon size={20} strokeWidth={2} className="text-green-600" />
                       <div className="min-w-0">
                         <p className="font-medium text-foreground break-words">
                           {language === 'ar' ? 'تم تسجيل الدخول' : 'Signed in as'} {user.user_metadata?.full_name || user.email}
@@ -819,7 +831,7 @@ const Checkout = () => {
 
                 <div className="rounded-2xl azka-glass p-4 sm:p-6 min-w-0">
                   <h2 className="mb-6 font-display text-xl font-semibold text-foreground flex items-center gap-2">
-                    <Truck className="h-5 w-5 text-primary" />
+                    <TruckElectricIcon size={20} strokeWidth={2} className="text-primary" />
                     {labels.shippingInfo}
                   </h2>
 
@@ -829,12 +841,14 @@ const Checkout = () => {
                       <Input
                         id="firstName"
                         name="firstName"
+                        aria-invalid={Boolean(errors.firstName)}
+                        aria-describedby={errors.firstName ? 'firstName-error' : undefined}
                         value={formData.firstName}
                         onChange={handleInputChange}
-                        className={errors.firstName ? 'border-destructive' : ''}
+                        className={cn('min-h-[44px]', errors.firstName && 'border-destructive')}
                       />
                       {errors.firstName && (
-                        <p className="text-sm text-destructive">{errors.firstName}</p>
+                        <p id="firstName-error" className="text-sm text-destructive">{errors.firstName}</p>
                       )}
                     </div>
 
@@ -843,12 +857,14 @@ const Checkout = () => {
                       <Input
                         id="lastName"
                         name="lastName"
+                        aria-invalid={Boolean(errors.lastName)}
+                        aria-describedby={errors.lastName ? 'lastName-error' : undefined}
                         value={formData.lastName}
                         onChange={handleInputChange}
-                        className={errors.lastName ? 'border-destructive' : ''}
+                        className={cn('min-h-[44px]', errors.lastName && 'border-destructive')}
                       />
                       {errors.lastName && (
-                        <p className="text-sm text-destructive">{errors.lastName}</p>
+                        <p id="lastName-error" className="text-sm text-destructive">{errors.lastName}</p>
                       )}
                     </div>
 
@@ -858,12 +874,14 @@ const Checkout = () => {
                         id="email"
                         name="email"
                         type="email"
+                        aria-invalid={Boolean(errors.email)}
+                        aria-describedby={errors.email ? 'email-error' : undefined}
                         value={formData.email}
                         onChange={handleInputChange}
-                        className={errors.email ? 'border-destructive' : ''}
+                        className={cn('min-h-[44px]', errors.email && 'border-destructive')}
                       />
                       {errors.email && (
-                        <p className="text-sm text-destructive">{errors.email}</p>
+                        <p id="email-error" className="text-sm text-destructive">{errors.email}</p>
                       )}
                     </div>
 
@@ -873,12 +891,14 @@ const Checkout = () => {
                         id="phone"
                         name="phone"
                         type="tel"
+                        aria-invalid={Boolean(errors.phone)}
+                        aria-describedby={errors.phone ? 'phone-error' : undefined}
                         value={formData.phone}
                         onChange={handleInputChange}
-                        className={errors.phone ? 'border-destructive' : ''}
+                        className={cn('min-h-[44px]', errors.phone && 'border-destructive')}
                       />
                       {errors.phone && (
-                        <p className="text-sm text-destructive">{errors.phone}</p>
+                        <p id="phone-error" className="text-sm text-destructive">{errors.phone}</p>
                       )}
                     </div>
 
@@ -887,12 +907,14 @@ const Checkout = () => {
                       <Input
                         id="address"
                         name="address"
+                        aria-invalid={Boolean(errors.address)}
+                        aria-describedby={errors.address ? 'address-error' : undefined}
                         value={formData.address}
                         onChange={handleInputChange}
-                        className={errors.address ? 'border-destructive' : ''}
+                        className={cn('min-h-[44px]', errors.address && 'border-destructive')}
                       />
                       {errors.address && (
-                        <p className="text-sm text-destructive">{errors.address}</p>
+                        <p id="address-error" className="text-sm text-destructive">{errors.address}</p>
                       )}
                     </div>
 
@@ -901,12 +923,14 @@ const Checkout = () => {
                       <Input
                         id="city"
                         name="city"
+                        aria-invalid={Boolean(errors.city)}
+                        aria-describedby={errors.city ? 'city-error' : undefined}
                         value={formData.city}
                         onChange={handleInputChange}
-                        className={errors.city ? 'border-destructive' : ''}
+                        className={cn('min-h-[44px]', errors.city && 'border-destructive')}
                       />
                       {errors.city && (
-                        <p className="text-sm text-destructive">{errors.city}</p>
+                        <p id="city-error" className="text-sm text-destructive">{errors.city}</p>
                       )}
                     </div>
 
@@ -919,7 +943,7 @@ const Checkout = () => {
                           if (errors.governorate) setErrors(prev => ({ ...prev, governorate: undefined }));
                         }}
                       >
-                        <SelectTrigger id="governorate" className={errors.governorate ? 'border-destructive' : ''}>
+                        <SelectTrigger id="governorate" aria-invalid={Boolean(errors.governorate)} className={cn('min-h-[44px]', errors.governorate && 'border-destructive')}>
                           <SelectValue placeholder={language === 'ar' ? 'اختر المحافظة' : 'Select Governorate'} />
                         </SelectTrigger>
                         <SelectContent className="max-h-60">
@@ -931,7 +955,7 @@ const Checkout = () => {
                         </SelectContent>
                       </Select>
                       {errors.governorate && (
-                        <p className="text-sm text-destructive">{errors.governorate}</p>
+                        <p id="governorate-error" className="text-sm text-destructive">{errors.governorate}</p>
                       )}
                     </div>
 
@@ -1127,7 +1151,7 @@ const Checkout = () => {
                                     type="button"
                                     variant="outline"
                                     size="sm"
-                                    className="h-8 gap-1 text-xs shrink-0"
+                                    className="min-h-[44px] lg:min-h-0 lg:h-8 gap-1 text-xs shrink-0"
                                     onClick={() => copyToClipboard(getInfo('payment', 'instapay_address', 'azkasmart@instapay').trim() || 'azkasmart@instapay', 'ipa')}
                                   >
                                     {copiedField === 'ipa' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
@@ -1148,7 +1172,7 @@ const Checkout = () => {
                                       type="button"
                                       variant="outline"
                                       size="sm"
-                                      className="h-8 gap-1 text-xs shrink-0"
+                                      className="min-h-[44px] lg:min-h-0 lg:h-8 gap-1 text-xs shrink-0"
                                       onClick={() => copyToClipboard(getInfo('payment', 'instapay_phone', '').trim(), 'phone')}
                                     >
                                       {copiedField === 'phone' ? <Check className="h-3.5 w-3.5 text-green-600" /> : <Copy className="h-3.5 w-3.5" />}
@@ -1186,18 +1210,19 @@ const Checkout = () => {
                                   {language === 'ar' ? 'إرفاق إيصال التحويل (اختياري):' : 'Attach Transfer Receipt (Optional):'}
                                 </Label>
                                 <div className="flex flex-wrap items-center gap-3">
-                                  <label className="flex items-center gap-2 px-3 py-2 border border-input rounded-lg cursor-pointer hover:bg-muted text-xs font-medium transition max-w-full min-w-0">
+                                  <label className="flex items-center gap-2 min-h-[44px] px-3 py-2 border border-input rounded-lg cursor-pointer hover:bg-muted text-xs font-medium transition max-w-full min-w-0">
                                     <UploadCloud className="h-4 w-4 text-purple-600 shrink-0" />
                                     <span className="truncate">{instapayReceiptFile ? instapayReceiptFile.name : (language === 'ar' ? 'اختيار صورة الإيصال' : 'Choose Receipt Image')}</span>
                                     <input type="file" accept="image/*,.pdf" onChange={handleReceiptChange} className="hidden" />
                                   </label>
                                   {instapayReceiptPreview && (
                                     <div className="relative">
-                                      <img src={instapayReceiptPreview} alt="Receipt Preview" className="h-10 w-10 object-cover rounded border" />
+                                      <img src={instapayReceiptPreview} alt="Receipt Preview" className="h-11 w-11 object-cover rounded border" />
                                       <button
                                         type="button"
+                                        aria-label={language === 'ar' ? 'إزالة الإيصال' : 'Remove receipt'}
                                         onClick={() => { setInstapayReceiptFile(null); setInstapayReceiptPreview(null); }}
-                                        className="absolute -top-1 -right-1 h-4 w-4 bg-destructive text-white rounded-full flex items-center justify-center text-[10px]"
+                                        className="absolute -top-2 -right-2 min-h-[32px] min-w-[32px] bg-destructive text-destructive-foreground rounded-full flex items-center justify-center text-xs font-bold shadow"
                                       >
                                         ✕
                                       </button>
@@ -1217,7 +1242,7 @@ const Checkout = () => {
                                   )}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="inline-flex items-start sm:items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 hover:underline font-medium break-words"
+                                  className="inline-flex min-h-[44px] py-2 items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400 hover:underline font-medium break-words"
                                 >
                                   <MessageCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 sm:mt-0" />
                                   <span>{language === 'ar' ? 'أو يمكنك إرسال صورة التحويل عبر واتساب مباشرة' : 'Or send the transfer receipt via WhatsApp directly'}</span>
@@ -1277,7 +1302,7 @@ const Checkout = () => {
                 )}>
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap min-w-0 flex-1">
-                      <Wrench className={cn("h-5 w-5 shrink-0", isBundleOrder ? "text-emerald-500" : "text-primary")} />
+                      <GearIcon size={20} strokeWidth={2} className={isBundleOrder ? "text-emerald-500" : "text-primary"} />
                       <h2 className="font-display text-lg sm:text-xl font-semibold text-foreground break-words">
                         {language === 'ar' ? 'التركيب الاحترافي المعتمد' : 'Certified Professional Installation'}
                       </h2>
@@ -1287,7 +1312,13 @@ const Checkout = () => {
                         </span>
                       )}
                     </div>
-                    <Switch checked={includeInstallation} onCheckedChange={setIncludeInstallation} className="shrink-0" />
+                    <label
+                      htmlFor="include-installation-switch"
+                      className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center cursor-pointer shrink-0 -my-2"
+                      aria-label={language === 'ar' ? 'تضمين التركيب الاحترافي' : 'Include certified installation'}
+                    >
+                      <Switch id="include-installation-switch" checked={includeInstallation} onCheckedChange={setIncludeInstallation} />
+                    </label>
                   </div>
                   <p className="text-sm text-muted-foreground mb-3 break-words">
                     {isBundleOrder
@@ -1347,31 +1378,38 @@ const Checkout = () => {
                       </div>
                       <button
                         type="button"
+                        aria-label={language === 'ar' ? 'إزالة كود الخصم' : 'Remove coupon'}
                         onClick={() => { setAppliedCoupon(null); setCouponCode(''); }}
-                        className="text-muted-foreground hover:text-foreground shrink-0"
+                        className="min-h-[44px] min-w-[44px] flex items-center justify-center text-muted-foreground hover:text-foreground shrink-0"
                       >
                         <XIcon className="h-4 w-4" />
                       </button>
                     </div>
                   ) : (
-                    <div className="flex gap-2 min-w-0">
-                      <Input
-                        value={couponCode}
-                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                        placeholder={language === 'ar' ? 'أدخل كود الخصم' : 'Enter coupon code'}
-                        className="font-mono uppercase min-w-0 flex-1"
-                        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), applyCoupon())}
-                      />
-                      <button
-                        type="button"
-                        onClick={applyCoupon}
-                        disabled={couponLoading || !couponCode.trim()}
-                        className="shrink-0 px-3 sm:px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 flex items-center gap-1.5 sm:gap-2"
-                      >
-                        {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                        {language === 'ar' ? 'تطبيق' : 'Apply'}
-                        <ArrowRight className={cn("ml-1 h-3 w-3 transition-transform hover:scale-110", language === 'ar' && "rotate-180 mr-1 ml-0")} />
-                      </button>
+                    <div className="space-y-2 min-w-0">
+                      <Label htmlFor="couponCode" className="text-xs font-medium text-muted-foreground">
+                        {language === 'ar' ? 'أدخل كود الخصم' : 'Promo or coupon code'}
+                      </Label>
+                      <div className="flex gap-2 min-w-0">
+                        <Input
+                          id="couponCode"
+                          value={couponCode}
+                          onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                          placeholder={language === 'ar' ? 'أدخل كود الخصم' : 'Enter coupon code'}
+                          className="font-mono uppercase min-w-0 flex-1 min-h-[44px]"
+                          onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), applyCoupon())}
+                        />
+                        <button
+                          type="button"
+                          onClick={applyCoupon}
+                          disabled={couponLoading || !couponCode.trim()}
+                          className="shrink-0 min-h-[44px] px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium disabled:opacity-50 flex items-center gap-1.5 sm:gap-2"
+                        >
+                          {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                          {language === 'ar' ? 'تطبيق' : 'Apply'}
+                          <ArrowRight className={cn("ms-1 h-3.5 w-3.5 transition-transform", language === 'ar' && "rotate-180")} />
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -1441,7 +1479,7 @@ const Checkout = () => {
                   {includeInstallation && isBundleOrder && (
                     <div className="flex flex-wrap justify-between items-center gap-2 text-sm rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2">
                       <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1.5 min-w-0">
-                        <Wrench className="h-3.5 w-3.5 shrink-0" />
+                        <GearIcon size={14} strokeWidth={2} />
                         <span>{language === 'ar' ? 'التركيب المعتمد (عرض الباقة)' : 'Installation (Bundle Offer)'}</span>
                       </span>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -1497,7 +1535,11 @@ const Checkout = () => {
                             {formatPrice(totalBeforeDiscount)}
                           </span>
                         )}
-                        <span className="font-display text-xl font-bold text-foreground">
+                        <span
+                          dir={isRTL ? 'rtl' : 'ltr'}
+                          style={{ unicodeBidi: 'isolate' }}
+                          className="font-display text-xl font-bold text-foreground tabular-nums"
+                        >
                           {formatPrice(total)}
                         </span>
                       </div>
@@ -1540,7 +1582,7 @@ const Checkout = () => {
                         </>
                       ) : (
                         <>
-                          <CheckCircle className="h-4 w-4" />
+                          <CheckedIcon size={16} strokeWidth={2} />
                           {labels.placeOrder}
                         </>
                       )}

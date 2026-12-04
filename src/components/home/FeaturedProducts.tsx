@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
-import { ArrowRight } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Product } from '@/types/store';
 import { ProductCard } from '@/components/products/ProductCard';
+import { StateCard } from '@/components/ui/state-card';
+import ArrowNarrowRightIcon from '@/components/icons/arrow-narrow-right-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { useLanguage } from '@/lib/i18n';
 import { fetchHiddenProductIds, filterPublicProducts } from '@/lib/productVisibility';
 import { cn } from '@/lib/utils';
@@ -15,6 +17,7 @@ import { AnimatedButton } from '@/components/vengeance/AnimatedButton';
 export function FeaturedProducts() {
   const { t, isRTL } = useLanguage();
   const { reducedMotion } = useMotionPreferences();
+  const { iconRef: viewAllRef, triggerProps: viewAllTrigger } = useAnimatedIconTrigger();
 
   const { data: hiddenIds, isLoading: hiddenLoading } = useQuery({
     queryKey: ['hidden-product-ids'],
@@ -22,7 +25,7 @@ export function FeaturedProducts() {
     staleTime: 30 * 1000,
   });
 
-  const { data: rawProducts, isLoading: productsLoading } = useQuery({
+  const { data: rawProducts, isLoading: productsLoading, isError, refetch } = useQuery({
     queryKey: ['featured-products'],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -79,14 +82,14 @@ export function FeaturedProducts() {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
           >
-            <Link to="/products">
-              <AnimatedButton azkaVariant="glass" className="h-11 px-6 text-sm">
+            <Link to="/products" className="inline-flex items-center" {...viewAllTrigger}>
+              <AnimatedButton azkaVariant="glass" className="min-h-[44px] h-11 px-6 text-sm">
                 <span>{t('viewAll')}</span>
-                <ArrowRight
-                  className={cn(
-                    'h-4 w-4 transition-transform group-hover:translate-x-1',
-                    isRTL && 'rotate-180 group-hover:-translate-x-1',
-                  )}
+                <ArrowNarrowRightIcon
+                  ref={viewAllRef}
+                  size={16}
+                  strokeWidth={2}
+                  className={cn(isRTL && 'rotate-180')}
                 />
               </AnimatedButton>
             </Link>
@@ -108,6 +111,13 @@ export function FeaturedProducts() {
               </div>
             ))}
           </div>
+        ) : isError ? (
+          <StateCard
+            variant="error"
+            title={isRTL ? 'تعذر تحميل المنتجات المميزة' : 'Could not load featured products'}
+            description={isRTL ? 'تحقق من اتصالك وأعد المحاولة أو تصفح المتجر.' : 'Please retry or browse the full product catalog.'}
+            onRetry={() => refetch()}
+          />
         ) : products && products.length > 0 ? (
           <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
             {products.map((product) => (
@@ -115,7 +125,11 @@ export function FeaturedProducts() {
             ))}
           </div>
         ) : (
-          <p className="text-center text-muted-foreground py-16">{t('noFeaturedProducts')}</p>
+          <StateCard
+            variant="empty"
+            title={t('noFeaturedProducts')}
+            description={isRTL ? 'استكشف جميع الأجهزة الذكية المتوفرة في المتجر.' : 'Explore all smart home devices available in our catalog.'}
+          />
         )}
       </div>
     </section>

@@ -7,9 +7,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, ArrowLeft, ArrowRight } from "lucide-react";
+import { Loader2, AlertCircle } from "lucide-react";
+import ArrowNarrowLeftIcon from "@/components/icons/arrow-narrow-left-icon";
+import { useAnimatedIconTrigger } from "@/components/icons/AnimatedIconAction";
 import { GoogleIcon } from "@/components/auth/GoogleIcon";
 import { useLanguage } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 
 function safeNext(raw: string | null): string {
   if (!raw) return "/";
@@ -22,15 +25,21 @@ export default function Login() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const { language, isRTL } = useLanguage();
+  const { iconRef: backArrowRef, triggerProps: backTrigger } = useAnimatedIconTrigger();
   const next = safeNext(params.get("next"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    fullName?: string;
+    email?: string;
+    password?: string;
+  }>({});
 
   const isAr = language === "ar";
-  const BackArrow = isRTL ? ArrowRight : ArrowLeft;
 
   const labels = {
     title: isAr ? "تسجيل الدخول" : "Sign In",
@@ -69,10 +78,9 @@ export default function Login() {
   };
 
   useEffect(() => {
-    // Supabase redirects back with ?error_description=... when the OAuth
-    // flow fails or was denied — surface it instead of silently ignoring it.
     const oauthError = params.get("error_description") || params.get("error");
     if (oauthError) {
+      setFormError(oauthError);
       toast({
         variant: "destructive",
         title: labels.signInFailed,
@@ -80,8 +88,6 @@ export default function Login() {
       });
     }
 
-    // Picks up the session created by the Google OAuth redirect (the client
-    // exchanges the code on init), then sends the user on their way.
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) navigate(next, { replace: true });
     });
@@ -93,16 +99,37 @@ export default function Login() {
     return () => sub.subscription.unsubscribe();
   }, [navigate, next, params, toast, labels.signInFailed]);
 
+  const validateFields = (mode: "signin" | "signup") => {
+    const nextErrs: { fullName?: string; email?: string; password?: string } = {};
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      nextErrs.email = isAr ? "يرجى إدخال بريد إلكتروني صحيح" : "Please enter a valid email address";
+    }
+    if (!password || password.length < 6) {
+      nextErrs.password = isAr ? "كلمة المرور يجب أن تكون ٦ أحرف على الأقل" : "Password must be at least 6 characters";
+    }
+    if (mode === "signup" && fullName.trim().length < 2) {
+      nextErrs.fullName = isAr ? "الاسم الكامل مطلوب (حرفان على الأقل)" : "Full name must be at least 2 characters";
+    }
+    setFieldErrors(nextErrs);
+    return Object.keys(nextErrs).length === 0;
+  };
+
   const onSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    if (!validateFields("signin")) return;
+
     setBusy(true);
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) {
+      const msg = error.message || labels.checkCredentials;
+      setFormError(msg);
       return toast({
         variant: "destructive",
         title: labels.signInFailed,
-        description: error.message || labels.checkCredentials,
+        description: msg,
       });
     }
     navigate(next, { replace: true });
@@ -110,6 +137,9 @@ export default function Login() {
 
   const onSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
+    setFormError(null);
+    if (!validateFields("signup")) return;
+
     setBusy(true);
     const { error } = await supabase.auth.signUp({
       email: email.trim(),
@@ -121,10 +151,12 @@ export default function Login() {
     });
     setBusy(false);
     if (error) {
+      const msg = error.message || labels.tryAgain;
+      setFormError(msg);
       return toast({
         variant: "destructive",
         title: labels.signUpFailed,
-        description: error.message || labels.tryAgain,
+        description: msg,
       });
     }
     toast({
@@ -134,6 +166,7 @@ export default function Login() {
   };
 
   const onGoogle = async () => {
+    setFormError(null);
     setBusy(true);
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
@@ -143,13 +176,13 @@ export default function Login() {
     });
     if (error) {
       setBusy(false);
+      setFormError(error.message);
       toast({
         variant: "destructive",
         title: labels.googleFailed,
         description: error.message,
       });
     }
-    // On success the browser redirects to Google — nothing more to do here.
   };
 
   return (
@@ -158,7 +191,7 @@ export default function Login() {
         <title>{`${labels.title} | AzkaSmart`}</title>
       </Helmet>
       <main
-        className="min-h-screen flex items-center justify-center p-6 bg-background"
+        className="min-h-screen flex items-center justify-center p-4 sm:p-6 bg-background"
         dir={isRTL ? "rtl" : "ltr"}
       >
         <div className="w-full max-w-md rounded-2xl azka-glass p-6 sm:p-8 relative overflow-hidden">
@@ -171,7 +204,7 @@ export default function Login() {
 
           <Button
             variant="outline"
-            className="w-full mb-4 gap-2"
+            className="w-full min-h-[44px] mb-4 gap-2"
             onClick={onGoogle}
             disabled={busy}
           >
@@ -190,82 +223,133 @@ export default function Login() {
             </div>
           </div>
 
-          <Tabs defaultValue="signin" dir={isRTL ? "rtl" : "ltr"}>
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="signin">{labels.tabSignIn}</TabsTrigger>
-              <TabsTrigger value="signup">{labels.tabSignUp}</TabsTrigger>
+          {formError && (
+            <div
+              role="alert"
+              className="mb-4 flex items-start gap-2 rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive"
+            >
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>{formError}</span>
+            </div>
+          )}
+
+          <Tabs
+            defaultValue="signin"
+            dir={isRTL ? "rtl" : "ltr"}
+            onValueChange={() => {
+              setFieldErrors({});
+              setFormError(null);
+            }}
+          >
+            <TabsList className="grid w-full grid-cols-2 min-h-[44px]">
+              <TabsTrigger value="signin" className="min-h-[38px]">{labels.tabSignIn}</TabsTrigger>
+              <TabsTrigger value="signup" className="min-h-[38px]">{labels.tabSignUp}</TabsTrigger>
             </TabsList>
 
             <TabsContent value="signin">
-              <form onSubmit={onSignIn} className="space-y-3 pt-3">
+              <form onSubmit={onSignIn} noValidate className="space-y-3 pt-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="signin-email">{labels.email}</Label>
                   <Input
                     id="signin-email"
                     type="email"
-                    required
                     dir="ltr"
-                    className="text-start"
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? "signin-email-error" : undefined}
+                    className={cn("text-start min-h-[44px]", fieldErrors.email && "border-destructive")}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                    }}
                   />
+                  {fieldErrors.email && (
+                    <p id="signin-email-error" className="text-xs text-destructive">{fieldErrors.email}</p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="signin-password">{labels.password}</Label>
                   <Input
                     id="signin-password"
                     type="password"
-                    required
-                    minLength={6}
                     dir="ltr"
-                    className="text-start"
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? "signin-password-error" : undefined}
+                    className={cn("text-start min-h-[44px]", fieldErrors.password && "border-destructive")}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+                    }}
                   />
+                  {fieldErrors.password && (
+                    <p id="signin-password-error" className="text-xs text-destructive">{fieldErrors.password}</p>
+                  )}
                 </div>
-                <Button type="submit" className="w-full" disabled={busy}>
+                <Button type="submit" className="w-full min-h-[44px]" disabled={busy}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : labels.btnSignIn}
                 </Button>
               </form>
             </TabsContent>
 
             <TabsContent value="signup">
-              <form onSubmit={onSignUp} className="space-y-3 pt-3">
+              <form onSubmit={onSignUp} noValidate className="space-y-3 pt-3">
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-name">{labels.fullName}</Label>
                   <Input
                     id="signup-name"
-                    required
+                    aria-invalid={Boolean(fieldErrors.fullName)}
+                    aria-describedby={fieldErrors.fullName ? "signup-name-error" : undefined}
+                    className={cn("min-h-[44px]", fieldErrors.fullName && "border-destructive")}
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
+                    onChange={(e) => {
+                      setFullName(e.target.value);
+                      if (fieldErrors.fullName) setFieldErrors((p) => ({ ...p, fullName: undefined }));
+                    }}
                   />
+                  {fieldErrors.fullName && (
+                    <p id="signup-name-error" className="text-xs text-destructive">{fieldErrors.fullName}</p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-email">{labels.email}</Label>
                   <Input
                     id="signup-email"
                     type="email"
-                    required
                     dir="ltr"
-                    className="text-start"
+                    aria-invalid={Boolean(fieldErrors.email)}
+                    aria-describedby={fieldErrors.email ? "signup-email-error" : undefined}
+                    className={cn("text-start min-h-[44px]", fieldErrors.email && "border-destructive")}
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      setEmail(e.target.value);
+                      if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                    }}
                   />
+                  {fieldErrors.email && (
+                    <p id="signup-email-error" className="text-xs text-destructive">{fieldErrors.email}</p>
+                  )}
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-password">{labels.passwordMin}</Label>
                   <Input
                     id="signup-password"
                     type="password"
-                    required
-                    minLength={6}
                     dir="ltr"
-                    className="text-start"
+                    aria-invalid={Boolean(fieldErrors.password)}
+                    aria-describedby={fieldErrors.password ? "signup-password-error" : undefined}
+                    className={cn("text-start min-h-[44px]", fieldErrors.password && "border-destructive")}
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+                    }}
                   />
+                  {fieldErrors.password && (
+                    <p id="signup-password-error" className="text-xs text-destructive">{fieldErrors.password}</p>
+                  )}
                 </div>
-                <Button type="submit" className="w-full" disabled={busy}>
+                <Button type="submit" className="w-full min-h-[44px]" disabled={busy}>
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : labels.btnSignUp}
                 </Button>
                 <p className="text-xs text-muted-foreground text-center">
@@ -278,9 +362,10 @@ export default function Login() {
           <p className="text-xs text-muted-foreground text-center mt-4">
             <Link
               to="/"
-              className="inline-flex items-center gap-1.5 text-muted-foreground hover:text-foreground underline transition-colors"
+              {...backTrigger}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-muted-foreground hover:text-foreground underline transition-colors"
             >
-              <BackArrow className="h-3.5 w-3.5" />
+              <ArrowNarrowLeftIcon ref={backArrowRef} size={14} strokeWidth={2} className={cn(isRTL && "rotate-180")} />
               <span>{labels.backToStore}</span>
             </Link>
           </p>

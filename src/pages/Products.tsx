@@ -2,13 +2,16 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { Filter, Loader2, X, LayoutGrid, LayoutList } from 'lucide-react';
+import { X } from 'lucide-react';
+import SlidersHorizontalIcon from '@/components/icons/sliders-horizontal-icon';
+import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Layout } from '@/components/layout/Layout';
 import { ProductCard } from '@/components/products/ProductCard';
 import { SearchBar } from '@/components/products/SearchBar';
 import { ProductFilters, defaultFilters, FilterState } from '@/components/products/ProductFilters';
 import { SortSelect } from '@/components/products/SortSelect';
 import { Button } from '@/components/ui/button';
+import { StateCard } from '@/components/ui/state-card';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { supabase } from '@/integrations/supabase/client';
 import { Product, Category } from '@/types/store';
@@ -16,7 +19,6 @@ import { useLanguage } from '@/lib/i18n';
 import { normalizeBrand } from '@/lib/brands';
 import { getPublicShopCategories, sortCategories } from '@/lib/categories';
 import { fetchHiddenProductIds, filterPublicProducts } from '@/lib/productVisibility';
-import { BorderBeam } from '@/components/vengeance/BorderBeam';
 import { cn } from '@/lib/utils';
 
 const Products = () => {
@@ -32,6 +34,7 @@ const Products = () => {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(32);
   const { t, isRTL } = useLanguage();
+  const { iconRef: filterIconRef, triggerProps: filterTrigger } = useAnimatedIconTrigger();
 
   useEffect(() => {
     setVisibleCount(32);
@@ -57,7 +60,7 @@ const Products = () => {
     staleTime: 60 * 1000,
   });
 
-  const { data: rawProducts, isLoading: productsLoading } = useQuery({
+  const { data: rawProducts, isLoading: productsLoading, isError: productsError, refetch: refetchProducts } = useQuery({
     queryKey: ['products'],
     staleTime: 60 * 1000,
     queryFn: async () => {
@@ -283,7 +286,6 @@ const Products = () => {
         <div className="container max-w-[1440px] py-24 md:py-28">
           {/* Header */}
           <div className="mb-8 rounded-2xl azka-glass p-5 sm:p-7 relative overflow-hidden">
-            <BorderBeam size={180} duration={14} borderWidth={1.5} colorFrom="#2DD4BF" colorTo="#3B82F6" />
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
               <div>
                 <h1 className="mb-2 font-display text-2xl font-bold text-foreground md:text-3xl">
@@ -316,8 +318,8 @@ const Products = () => {
               {/* Mobile filter button */}
               <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="outline" className="gap-2 lg:hidden relative h-11 px-4 shrink-0">
-                    <Filter className="h-4 w-4" />
+                  <Button variant="outline" className="gap-2 lg:hidden relative h-11 min-w-[44px] px-4 shrink-0" {...filterTrigger}>
+                    <SlidersHorizontalIcon ref={filterIconRef} size={16} strokeWidth={2} />
                     {isRTL ? 'الفلاتر' : 'Filters'}
                     {activeFilterCount > 0 && (
                       <span className={cn(
@@ -341,7 +343,7 @@ const Products = () => {
                         <Button
                           variant={selectedCategory === null ? 'secondary' : 'ghost'}
                           size="sm"
-                          className="min-h-[40px]"
+                          className="min-h-[44px]"
                           onClick={() => { handleCategoryChange(null); }}
                         >
                           {t('allProducts')}
@@ -351,7 +353,7 @@ const Products = () => {
                             key={category.id}
                             variant={selectedCategory === category.slug ? 'secondary' : 'ghost'}
                             size="sm"
-                            className="min-h-[40px]"
+                            className="min-h-[44px]"
                             onClick={() => { handleCategoryChange(category.slug); }}
                           >
                             {category.name}
@@ -430,15 +432,15 @@ const Products = () => {
                 <div className="mb-6 flex flex-wrap items-center gap-2">
                   <span className="text-sm text-muted-foreground">{t('activeFilters')}</span>
                   {selectedCategory && (
-                    <Button variant="secondary" size="sm" className="gap-1 h-7" onClick={() => handleCategoryChange(null)}>
+                    <Button variant="secondary" size="sm" className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7" onClick={() => handleCategoryChange(null)}>
                       {rawCategories?.find((c) => c.slug === selectedCategory || c.id === selectedCategory)?.name || selectedCategory}
-                      <X className="h-3 w-3" />
+                      <X className="h-3.5 w-3.5" />
                     </Button>
                   )}
                   {search && (
-                    <Button variant="secondary" size="sm" className="gap-1 h-7" onClick={() => handleSearchChange('')}>
+                    <Button variant="secondary" size="sm" className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7" onClick={() => handleSearchChange('')}>
                       "{search}"
-                      <X className="h-3 w-3" />
+                      <X className="h-3.5 w-3.5" />
                     </Button>
                   )}
                   {filters.brands.map((brand) => (
@@ -446,11 +448,11 @@ const Products = () => {
                       key={brand}
                       variant="secondary"
                       size="sm"
-                      className="gap-1 h-7"
+                      className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7"
                       onClick={() => setFilters((f) => ({ ...f, brands: f.brands.filter((b) => b !== brand) }))}
                     >
                       {brand}
-                      <X className="h-3 w-3" />
+                      <X className="h-3.5 w-3.5" />
                     </Button>
                   ))}
                   {filters.protocols.map((protocol) => (
@@ -458,11 +460,11 @@ const Products = () => {
                       key={protocol}
                       variant="secondary"
                       size="sm"
-                      className="gap-1 h-7"
+                      className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7"
                       onClick={() => setFilters((f) => ({ ...f, protocols: f.protocols.filter((p) => p !== protocol) }))}
                     >
                       {protocol}
-                      <X className="h-3 w-3" />
+                      <X className="h-3.5 w-3.5" />
                     </Button>
                   ))}
                 </div>
@@ -483,6 +485,15 @@ const Products = () => {
                     </div>
                   ))}
                 </div>
+                ) : productsError ? (
+                <StateCard
+                  variant="error"
+                  title={isRTL ? 'تعذر تحميل المنتجات' : 'Could not load products'}
+                  description={isRTL ? 'حدث خطأ أثناء تحميل الكتالوج. يمكنك المحاولة مرة أخرى أو التواصل معنا على واتساب.' : 'Something went wrong while loading the catalog. Retry or chat with our team on WhatsApp.'}
+                  onRetry={() => refetchProducts()}
+                  browseTo="/bundles"
+                  browseLabel={isRTL ? 'تصفح الباقات' : 'Browse Bundles'}
+                />
               ) : filteredProducts.length > 0 ? (
                 <>
                   <p className="mb-6 text-sm text-muted-foreground">
@@ -510,20 +521,22 @@ const Products = () => {
                   )}
                 </>
               ) : (
-                <div className="rounded-2xl azka-glass border border-dashed border-border/80 py-20 px-6 text-center">
-                  <p className="text-foreground/85 font-medium">{t('noProducts')}</p>
-                  <Button
-                    variant="outline"
-                    className="mt-4 rounded-full"
-                    onClick={() => {
-                      handleSearchChange('');
-                      handleCategoryChange(null);
-                      setFilters({ ...defaultFilters, priceRange: [0, maxPrice] });
-                    }}
-                  >
-                    {isRTL ? 'مسح جميع الفلاتر' : 'Clear all filters'}
-                  </Button>
-                </div>
+                <StateCard
+                  variant="no-results"
+                  title={t('noProducts')}
+                  description={
+                    isRTL
+                      ? 'لم نعثر على منتجات مطابقة لبحثك أو الفلاتر الحالية. امسح الفلاتر أو اختر فئة أو تواصل معنا على واتساب.'
+                      : 'No products matched your current search or filters. Clear filters, browse categories, or ask us on WhatsApp.'
+                  }
+                  onClearFilters={() => {
+                    handleSearchChange('');
+                    handleCategoryChange(null);
+                    setFilters({ ...defaultFilters, priceRange: [0, maxPrice] });
+                  }}
+                  browseTo="/bundles"
+                  browseLabel={isRTL ? 'تصفح الباقات' : 'Browse Bundles'}
+                />
               )}
             </div>
           </div>
