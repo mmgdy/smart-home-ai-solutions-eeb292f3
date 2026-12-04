@@ -209,6 +209,20 @@ const Cart = () => {
               <p className="mt-4 text-center text-xs text-muted-foreground">
                 {t('secureCheckout')}
               </p>
+              <div className="mt-3 pt-3 border-t border-border/50 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                <Link to="/legal/shipping" className="hover:text-primary underline-offset-4 hover:underline">
+                  {isRTL ? 'الشحن' : 'Shipping'}
+                </Link>
+                <Link to="/legal/refund" className="hover:text-primary underline-offset-4 hover:underline">
+                  {isRTL ? 'الإرجاع' : 'Returns'}
+                </Link>
+                <Link to="/legal/warranty" className="hover:text-primary underline-offset-4 hover:underline">
+                  {isRTL ? 'الضمان' : 'Warranty'}
+                </Link>
+                <Link to="/contact" className="hover:text-primary underline-offset-4 hover:underline">
+                  {isRTL ? 'تواصل معنا' : 'Contact'}
+                </Link>
+              </div>
             </div>
           </div>
         </div>

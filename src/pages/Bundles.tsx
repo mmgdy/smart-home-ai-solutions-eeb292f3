@@ -8,6 +8,10 @@ import ShoppingCartIcon from '@/components/icons/shopping-cart-icon';
 import GearIcon from '@/components/icons/gear-icon';
 import { ShimmerButton } from '@/components/magicui/ShimmerButton';
 import { StateCard } from '@/components/ui/state-card';
+import { AnswerFirstSummary } from '@/components/aeo/AnswerFirstSummary';
+import { FaqSection } from '@/components/aeo/FaqSection';
+import { AZKA_ENTITY, buildBreadcrumbSchema, cleanSchema, SITE_URL } from '@/lib/aeo';
+import { getBundlesPageAeo } from '@/lib/aeoContent';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -40,6 +44,7 @@ const Bundles = () => {
   const { addItem, clearCart, setActiveBundle: setCartBundle } = useCart();
   const { toast } = useToast();
   const [bundles, setBundles] = useState(normalizeBundles(defaultBundles));
+  const [bundlesSettled, setBundlesSettled] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [activeBundle, setActiveBundle] = useState<any>(null);
   const [allProducts, setAllProducts] = useState<Product[]>([]);
@@ -185,33 +190,68 @@ const Bundles = () => {
 
   useEffect(() => {
     (async () => {
-      const { data: infoData } = await supabase
-        .from('site_info')
-        .select('value')
-        .eq('section', 'bundles')
-        .eq('key', 'list')
-        .maybeSingle();
+      try {
+        const { data: infoData } = await supabase
+          .from('site_info')
+          .select('value')
+          .eq('section', 'bundles')
+          .eq('key', 'list')
+          .maybeSingle();
 
-      let baseBundles = normalizeBundles(defaultBundles);
-      if (infoData?.value) {
-        try {
-          const parsed = JSON.parse(infoData.value);
-          if (Array.isArray(parsed) && parsed.length) {
-            baseBundles = normalizeBundles(parsed);
+        let baseBundles = normalizeBundles(defaultBundles);
+        if (infoData?.value) {
+          try {
+            const parsed = JSON.parse(infoData.value);
+            if (Array.isArray(parsed) && parsed.length) {
+              baseBundles = normalizeBundles(parsed);
+            }
+          } catch {
+            // Keep built-in bundles as fallback.
           }
-        } catch {
-          // Keep built-in bundles as fallback.
         }
-      }
 
-      const { products: prodList, hiddenSet } = await loadCatalogProductsForBundles(baseBundles);
-      if (prodList.length) {
-        setAllProducts(prodList);
-      }
+        const { products: prodList, hiddenSet } = await loadCatalogProductsForBundles(baseBundles);
+        if (prodList.length) {
+          setAllProducts(prodList);
+        }
 
-      setBundles(syncBundlesWithCatalog(baseBundles, prodList, hiddenSet));
+        setBundles(syncBundlesWithCatalog(baseBundles, prodList, hiddenSet));
+      } finally {
+        setBundlesSettled(true);
+      }
     })();
   }, []);
+
+  const bundlesAeo = getBundlesPageAeo(isRTL);
+  const bundlesCanonical = `${SITE_URL}/bundles`;
+  const bundlesBreadcrumbSchema = buildBreadcrumbSchema([
+    { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
+    { name: isRTL ? 'باقات المنزل الذكي' : 'Smart Home Bundles', url: bundlesCanonical },
+  ]);
+  const bundlesItemListSchema = bundlesSettled
+    ? cleanSchema({
+        '@context': 'https://schema.org',
+        '@type': 'ItemList',
+        name: isRTL ? 'باقات المنزل الذكي من أزكاسمارت' : 'AzkaSmart Smart Home Bundles',
+        url: bundlesCanonical,
+        itemListElement: bundles.map((bundle, idx) => ({
+          '@type': 'ListItem',
+          position: idx + 1,
+          item: {
+            '@type': 'Product',
+            name: isRTL ? bundle.nameAr : bundle.nameEn,
+            description: isRTL ? bundle.descAr : bundle.descEn,
+            url: `${bundlesCanonical}#${bundle.id}`,
+            offers: {
+              '@type': 'Offer',
+              priceCurrency: 'EGP',
+              price: Number(bundle.priceEgp),
+              seller: { '@type': 'Organization', name: AZKA_ENTITY.name, url: SITE_URL },
+            },
+          },
+        })),
+      })
+    : null;
 
   const getUnavailableLabel = (reason?: ResolvedBundleEntry['reason']) => {
     if (reason === 'hidden') return isRTL ? 'مخفي / غير متاح' : 'Unavailable (Hidden)';
@@ -223,12 +263,18 @@ const Bundles = () => {
     <>
       <Helmet>
         <title>{isRTL ? 'باقات المنزل الذكي | أزكاسمارت' : 'Smart Home Bundles | AzkaSmart'}</title>
-        <meta name="description" content="Ready-made smart home bundles with exact catalog prices and FREE certified installation for Egyptian homes." />
+        <meta name="description" content={bundlesAeo.summary} />
+        <link rel="canonical" href={bundlesCanonical} />
+        <meta property="og:url" content={bundlesCanonical} />
+        <script type="application/ld+json">{JSON.stringify(bundlesBreadcrumbSchema)}</script>
+        {bundlesItemListSchema && (
+          <script type="application/ld+json">{JSON.stringify(bundlesItemListSchema)}</script>
+        )}
       </Helmet>
       <Layout>
         <div className="pt-24 pb-20">
-          {/* Header */}
-          <div className="container px-6 md:px-12 text-center mb-12">
+          {/* Bundles header */}
+          <div className="container px-6 md:px-12 text-center mb-8">
             <motion.div
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
@@ -260,6 +306,20 @@ const Bundles = () => {
           </div>
 
           {/* Bundles grid */}
+          <div className="container px-6 md:px-12 mb-10">
+            <AnswerFirstSummary
+              heading={bundlesAeo.heading}
+              summary={bundlesAeo.summary}
+              egyptNote={bundlesAeo.egyptNote}
+              compact
+              className="max-w-5xl mx-auto mb-10"
+              links={[
+                { label: isRTL ? 'تصفح جميع الأجهزة' : 'Browse All Devices', to: '/products' },
+                { label: isRTL ? 'خدمات التركيب' : 'Installation Services', to: '/services' },
+                { label: isRTL ? 'تواصل معنا' : 'Contact AzkaSmart', to: '/contact' },
+              ]}
+            />
+          </div>
           <div className="container px-6 md:px-12">
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-7xl mx-auto">
               {bundles.map((bundle, index) => {
@@ -300,31 +360,40 @@ const Bundles = () => {
                     </p>
 
                     {/* Price */}
-                    <div className="mb-4">
-                      <div className="flex items-baseline gap-3">
-                        <span
-                          dir={isRTL ? 'rtl' : 'ltr'}
-                          style={{ unicodeBidi: 'isolate' }}
-                          className="font-display text-2xl font-bold text-foreground tabular-nums"
-                        >
-                          {formatPrice(bundle.priceEgp)}
-                        </span>
-                        <span
-                          dir={isRTL ? 'rtl' : 'ltr'}
-                          style={{ unicodeBidi: 'isolate' }}
-                          className="text-sm azka-old-price"
-                        >
-                          {formatPrice(bundle.originalPrice)}
-                        </span>
-                      </div>
-                      <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                        <GearIcon size={13} strokeWidth={2} />
-                        <span>
-                          {isRTL
-                            ? `شامل التركيب الاحترافي مجاناً (بقيمة ${formatPrice(freeInstallValue)})`
-                            : `Includes FREE Pro Installation (worth ${formatPrice(freeInstallValue)})`}
-                        </span>
-                      </div>
+                    <div className="mb-4" data-testid={`bundle-price-${bundle.id}`}>
+                      {bundlesSettled ? (
+                        <>
+                          <div className="flex items-baseline gap-3">
+                            <span
+                              dir={isRTL ? 'rtl' : 'ltr'}
+                              style={{ unicodeBidi: 'isolate' }}
+                              className="font-display text-2xl font-bold text-foreground tabular-nums"
+                            >
+                              {formatPrice(bundle.priceEgp)}
+                            </span>
+                            <span
+                              dir={isRTL ? 'rtl' : 'ltr'}
+                              style={{ unicodeBidi: 'isolate' }}
+                              className="text-sm azka-old-price"
+                            >
+                              {formatPrice(bundle.originalPrice)}
+                            </span>
+                          </div>
+                          <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                            <GearIcon size={13} strokeWidth={2} />
+                            <span>
+                              {isRTL
+                                ? `شامل التركيب الاحترافي مجاناً (بقيمة ${formatPrice(freeInstallValue)})`
+                                : `Includes FREE Pro Installation (worth ${formatPrice(freeInstallValue)})`}
+                            </span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="space-y-2 py-1" aria-label={isRTL ? 'جاري احتساب السعر المباشر' : 'Calculating live total'}>
+                          <div className="h-7 w-32 rounded bg-muted animate-pulse" />
+                          <div className="h-4 w-48 rounded bg-muted animate-pulse" />
+                        </div>
+                      )}
                     </div>
 
                     {/* Devices */}
@@ -423,6 +492,17 @@ const Bundles = () => {
                 </Button>
               </Link>
             </motion.div>
+
+            <FaqSection
+              title={
+                isRTL
+                  ? 'الأسئلة الشائعة حول باقات المنزل الذكي'
+                  : 'Frequently Asked Questions About AzkaSmart Bundles'
+              }
+              items={bundlesAeo.faqs}
+              defaultOpenAll
+              className="mt-14 max-w-5xl mx-auto"
+            />
           </div>
         </div>
       </Layout>

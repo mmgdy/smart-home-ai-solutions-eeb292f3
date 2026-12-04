@@ -22,64 +22,69 @@ export function SmartBundles() {
   const { reducedMotion } = useMotionPreferences();
   const { iconRef: viewAllArrowRef, triggerProps: viewAllTrigger } = useAnimatedIconTrigger();
   const [displayBundles, setDisplayBundles] = useState(normalizeBundles(defaultBundles).slice(0, 4));
+  const [bundlesSettled, setBundlesSettled] = useState(false);
 
   useEffect(() => {
     (async () => {
-      const [{ data: bundleRow }, { data: hiddenRow }] = await Promise.all([
-        supabase
-          .from('site_info')
-          .select('value')
-          .eq('section', 'bundles')
-          .eq('key', 'list')
-          .maybeSingle(),
-        supabase
-          .from('site_info')
-          .select('value')
-          .eq('section', 'products')
-          .eq('key', 'hidden_ids')
-          .maybeSingle(),
-      ]);
+      try {
+        const [{ data: bundleRow }, { data: hiddenRow }] = await Promise.all([
+          supabase
+            .from('site_info')
+            .select('value')
+            .eq('section', 'bundles')
+            .eq('key', 'list')
+            .maybeSingle(),
+          supabase
+            .from('site_info')
+            .select('value')
+            .eq('section', 'products')
+            .eq('key', 'hidden_ids')
+            .maybeSingle(),
+        ]);
 
-      let baseBundles = normalizeBundles(defaultBundles);
-      if (bundleRow?.value) {
-        try {
-          const parsed = JSON.parse(bundleRow.value);
-          if (Array.isArray(parsed) && parsed.length) baseBundles = normalizeBundles(parsed);
-        } catch {
-          // Keep built-in bundles as fallback.
-        }
-      }
-
-      let hiddenSet = new Set<string>();
-      if (hiddenRow?.value) {
-        try {
-          const parsedHidden = JSON.parse(hiddenRow.value);
-          if (Array.isArray(parsedHidden)) {
-            hiddenSet = new Set(parsedHidden.map((id) => String(id)));
+        let baseBundles = normalizeBundles(defaultBundles);
+        if (bundleRow?.value) {
+          try {
+            const parsed = JSON.parse(bundleRow.value);
+            if (Array.isArray(parsed) && parsed.length) baseBundles = normalizeBundles(parsed);
+          } catch {
+            // Keep built-in bundles as fallback.
           }
-        } catch {
-          // Ignore malformed hidden_ids value.
         }
+
+        let hiddenSet = new Set<string>();
+        if (hiddenRow?.value) {
+          try {
+            const parsedHidden = JSON.parse(hiddenRow.value);
+            if (Array.isArray(parsedHidden)) {
+              hiddenSet = new Set(parsedHidden.map((id) => String(id)));
+            }
+          } catch {
+            // Ignore malformed hidden_ids value.
+          }
+        }
+
+        const refs = getBundleProductRefs(baseBundles);
+        const cols = 'id, name, slug, price, original_price, image_url, brand, stock, featured, description, protocol, is_published';
+        const [{ data: byIdData }, { data: bySlugData }] = await Promise.all([
+          refs.ids.length
+            ? supabase.from('products').select(cols).in('id', refs.ids)
+            : Promise.resolve({ data: [] as any[] }),
+          refs.slugs.length
+            ? supabase.from('products').select(cols).in('slug', refs.slugs)
+            : Promise.resolve({ data: [] as any[] }),
+        ]);
+
+        const byId = new Map<string, Product>();
+        [...(byIdData ?? []), ...(bySlugData ?? [])].forEach((p: any) => {
+          if (p?.id && !byId.has(p.id)) byId.set(p.id, p as Product);
+        });
+
+        const prodList = Array.from(byId.values());
+        setDisplayBundles(syncBundlesWithCatalog(baseBundles, prodList, hiddenSet).slice(0, 4));
+      } finally {
+        setBundlesSettled(true);
       }
-
-      const refs = getBundleProductRefs(baseBundles);
-      const cols = 'id, name, slug, price, original_price, image_url, brand, stock, featured, description, protocol, is_published';
-      const [{ data: byIdData }, { data: bySlugData }] = await Promise.all([
-        refs.ids.length
-          ? supabase.from('products').select(cols).in('id', refs.ids)
-          : Promise.resolve({ data: [] as any[] }),
-        refs.slugs.length
-          ? supabase.from('products').select(cols).in('slug', refs.slugs)
-          : Promise.resolve({ data: [] as any[] }),
-      ]);
-
-      const byId = new Map<string, Product>();
-      [...(byIdData ?? []), ...(bySlugData ?? [])].forEach((p: any) => {
-        if (p?.id && !byId.has(p.id)) byId.set(p.id, p as Product);
-      });
-
-      const prodList = Array.from(byId.values());
-      setDisplayBundles(syncBundlesWithCatalog(baseBundles, prodList, hiddenSet).slice(0, 4));
     })();
   }, []);
 
@@ -147,15 +152,24 @@ export function SmartBundles() {
                     </div>
                   </div>
                   <div className={cn('shrink-0', isRTL ? 'text-right sm:text-left' : 'text-left sm:text-right')}>
-                    <div className="font-display text-2xl font-bold text-foreground">
-                      {formatPrice(bundle.priceEgp)}
-                    </div>
-                    <div className="text-sm text-muted-foreground line-through">
-                      {formatPrice(bundle.originalPrice)}
-                    </div>
-                    <span className="text-xs font-semibold text-success">
-                      {isRTL ? `وفّر ${formatPrice(installSaving)} تركيب` : `Save ${formatPrice(installSaving)} install`}
-                    </span>
+                    {bundlesSettled ? (
+                      <>
+                        <div className="font-display text-2xl font-bold text-foreground">
+                          {formatPrice(bundle.priceEgp)}
+                        </div>
+                        <div className="text-sm text-muted-foreground line-through">
+                          {formatPrice(bundle.originalPrice)}
+                        </div>
+                        <span className="text-xs font-semibold text-success">
+                          {isRTL ? `وفّر ${formatPrice(installSaving)} تركيب` : `Save ${formatPrice(installSaving)} install`}
+                        </span>
+                      </>
+                    ) : (
+                      <div className="space-y-1.5" aria-label={isRTL ? 'جاري حساب السعر الفعلي' : 'Calculating live total'}>
+                        <div className="h-7 w-28 rounded bg-muted animate-pulse" />
+                        <div className="h-4 w-20 rounded bg-muted animate-pulse ms-auto" />
+                      </div>
+                    )}
                   </div>
                 </div>
 

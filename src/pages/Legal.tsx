@@ -5,6 +5,7 @@ import { Layout } from '@/components/layout/Layout';
 import { useLanguage } from '@/lib/i18n';
 import { useSiteInfo } from '@/hooks/useSiteInfo';
 import { StateCard } from '@/components/ui/state-card';
+import { buildBreadcrumbSchema, SITE_URL } from '@/lib/aeo';
 
 type PolicyKey = 'terms' | 'privacy' | 'refund' | 'shipping' | 'warranty';
 
@@ -533,12 +534,20 @@ const Legal = () => {
 
   const title = isRTL ? policy.titleAr : policy.titleEn;
   const content = isRTL ? policy.contentAr : policy.contentEn;
+  const canonicalUrl = `${SITE_URL}/legal/${policyKey}`;
+  const legalBreadcrumb = buildBreadcrumbSchema([
+    { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
+    { name: title, url: canonicalUrl },
+  ]);
 
   return (
     <>
       <Helmet>
         <title>{title} | AzkaSmart</title>
         <meta name="description" content={`${title} for AzkaSmart smart home products store (${email}).`} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:url" content={canonicalUrl} />
+        <script type="application/ld+json">{JSON.stringify(legalBreadcrumb)}</script>
       </Helmet>
       <Layout>
         <div className="container max-w-4xl py-24 md:py-28" dir={isRTL ? 'rtl' : 'ltr'}>

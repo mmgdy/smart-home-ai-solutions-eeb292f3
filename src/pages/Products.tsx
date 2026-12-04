@@ -12,6 +12,10 @@ import { ProductFilters, defaultFilters, FilterState } from '@/components/produc
 import { SortSelect } from '@/components/products/SortSelect';
 import { Button } from '@/components/ui/button';
 import { StateCard } from '@/components/ui/state-card';
+import { AnswerFirstSummary } from '@/components/aeo/AnswerFirstSummary';
+import { FaqSection } from '@/components/aeo/FaqSection';
+import { buildBreadcrumbSchema, SITE_URL } from '@/lib/aeo';
+import { getCategoryAeo } from '@/lib/aeoContent';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { supabase } from '@/integrations/supabase/client';
 import { Product, Category } from '@/types/store';
@@ -273,23 +277,54 @@ const Products = () => {
     (filters.availability !== 'all' ? 1 : 0) +
     (filters.priceRange[0] > 0 || filters.priceRange[1] < maxPrice ? 1 : 0);
 
+  const activeCategoryObj = useMemo(
+    () => (selectedCategory ? rawCategories?.find((c) => c.slug === selectedCategory || c.id === selectedCategory) : undefined),
+    [rawCategories, selectedCategory],
+  );
+  const categorySlugForSeo = activeCategoryObj?.slug || selectedCategory;
+  const categoryNameForDisplay =
+    activeCategoryObj?.name ||
+    (selectedCategory
+      ? selectedCategory
+          .split('-')
+          .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+          .join(' ')
+      : null);
+  const canonicalUrl = categorySlugForSeo
+    ? `${SITE_URL}/products?category=${encodeURIComponent(categorySlugForSeo)}`
+    : `${SITE_URL}/products`;
+  const categoryAeo = getCategoryAeo(categorySlugForSeo, categoryNameForDisplay, isRTL);
+  const breadcrumbSchema = buildBreadcrumbSchema([
+    { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
+    { name: isRTL ? 'المنتجات' : 'Products', url: `${SITE_URL}/products` },
+    ...(categorySlugForSeo && categoryNameForDisplay
+      ? [{ name: categoryNameForDisplay, url: canonicalUrl }]
+      : []),
+  ]);
+
   return (
     <>
       <Helmet>
-        <title>{t('smartHomeProducts')} | AzkaSmart</title>
-        <meta
-          name="description"
-          content="Browse our collection of premium smart home products. Find smart lighting, security cameras, thermostats, and more from top brands like SONOFF, MOES, TP-Link."
-        />
+        <title>
+          {categoryNameForDisplay
+            ? `${categoryNameForDisplay} | AzkaSmart`
+            : `${t('smartHomeProducts')} | AzkaSmart`}
+        </title>
+        <meta name="description" content={categoryAeo.summary} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:url" content={canonicalUrl} />
+        <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
       </Helmet>
       <Layout>
         <div className="container max-w-[1440px] py-24 md:py-28">
           {/* Header */}
-          <div className="mb-8 rounded-2xl azka-glass p-5 sm:p-7 relative overflow-hidden">
+          <div className="mb-6 rounded-2xl azka-glass p-5 sm:p-7 relative overflow-hidden">
             <div className="relative z-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
               <div>
                 <h1 className="mb-2 font-display text-2xl font-bold text-foreground md:text-3xl">
-                  {t('smartHomeProducts')}
+                  {categoryNameForDisplay
+                    ? (isRTL ? `${t('smartHomeProducts')} — ${categoryNameForDisplay}` : `${categoryNameForDisplay} | Smart Home Egypt`)
+                    : t('smartHomeProducts')}
                 </h1>
                 <p className="text-sm text-foreground/80 max-w-2xl">{t('discoverPremium')}</p>
               </div>
@@ -300,6 +335,19 @@ const Products = () => {
               )}
             </div>
           </div>
+
+          <AnswerFirstSummary
+            heading={categoryAeo.heading}
+            summary={categoryAeo.summary}
+            egyptNote={categoryAeo.egyptNote}
+            compact
+            className="mb-6"
+            links={[
+              { label: isRTL ? 'باقات التوفير والتركيب المجاني' : 'Smart Bundles (Free Install)', to: '/bundles' },
+              { label: isRTL ? 'خدمات التركيب في مصر' : 'Installation Services', to: '/services' },
+              { label: isRTL ? 'الشحن والاسترجاع' : 'Shipping & Returns', to: '/legal/shipping' },
+            ]}
+          />
 
           {/* Search, Sort & Filter Bar */}
           <div className="mb-6 flex flex-col gap-3 sm:gap-4 md:flex-row md:items-center md:justify-between rounded-2xl azka-glass p-3 sm:p-4">
@@ -540,6 +588,17 @@ const Products = () => {
               )}
             </div>
           </div>
+
+          <FaqSection
+            title={
+              categoryNameForDisplay
+                ? (isRTL ? `أسئلة شائعة حول ${categoryNameForDisplay}` : `Frequently Asked Questions About ${categoryNameForDisplay}`)
+                : (isRTL ? 'الأسئلة الشائعة حول منتجات أزكاسمارت' : 'Frequently Asked Questions About AzkaSmart Products')
+            }
+            items={categoryAeo.faqs}
+            defaultOpenAll
+            className="mt-14"
+          />
         </div>
       </Layout>
     </>

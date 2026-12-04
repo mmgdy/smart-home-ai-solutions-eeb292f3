@@ -1,20 +1,23 @@
-# AzkaSmart — smart home store & installation (Egypt)
-# Public shopping pages are fully crawlable.
+# AzkaSmart — Smart Home Store & Certified Installation (Egypt)
+# Public store, category, bundle, service, and informational pages are crawlable.
 
 User-agent: *
 Allow: /
-# Keep private/transactional pages out of the index.
+Allow: /llms.txt
+
+# Block admin, account, checkout, and internal application routes.
 Disallow: /admin
 Disallow: /cart
 Disallow: /checkout
 Disallow: /order-confirmation
 Disallow: /profile
+Disallow: /login
+Disallow: /.lovable/
 
-# Allow rich media crawlers to index product imagery.
 User-agent: Googlebot-Image
 Allow: /
 
 User-agent: Bingbot
 Allow: /
 
-Sitemap: https://azkasmart.com/sitemap.xml
+Sitemap: https://www.azkasmart.com/sitemap.xml

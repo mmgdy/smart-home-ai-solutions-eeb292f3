@@ -8,6 +8,9 @@ import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 import { useSiteInfo } from '@/hooks/useSiteInfo';
+import { AnswerFirstSummary } from '@/components/aeo/AnswerFirstSummary';
+import { AZKA_ENTITY, buildBreadcrumbSchema, buildOrganizationGraph, SITE_URL } from '@/lib/aeo';
+import { getHomepageAnswerSummary } from '@/lib/aeoContent';
 
 const About = () => {
   const { isRTL } = useLanguage();
@@ -16,28 +19,42 @@ const About = () => {
   const ig = get('social', 'instagram', 'https://www.instagram.com/azkasmart') || 'https://www.instagram.com/azkasmart';
   const tt = get('social', 'tiktok', 'https://www.tiktok.com/@azkasmart.eg') || 'https://www.tiktok.com/@azkasmart.eg';
   const yt = get('social', 'youtube', 'https://www.youtube.com/@azkasmart_eg') || 'https://www.youtube.com/@azkasmart_eg';
+  const address = get('contact', isRTL ? 'address_ar' : 'address_en', isRTL ? AZKA_ENTITY.addressAr : AZKA_ENTITY.addressEn);
   const mission = get('about', isRTL ? 'mission_ar' : 'mission_en',
-    isRTL
-      ? 'أزكاسمارت هي أول منصة مصرية تجمع بين الذكاء الاصطناعي ومنتجات المنزل الذكي وخدمات التركيب في مكان واحد. مهمتنا إن كل بيت مصري يبقى ذكي وموفر للطاقة وآمن.'
-      : "AzkaSmart is Egypt's first platform combining AI advisory, smart home products, and professional installation in one place. Our mission is to make every Egyptian home intelligent, energy-efficient, and secure.");
+    isRTL ? AZKA_ENTITY.descriptionAr : AZKA_ENTITY.descriptionEn);
   const story = get('about', isRTL ? 'story_ar' : 'story_en', '');
+  const aboutAnswer = getHomepageAnswerSummary(isRTL);
+  const canonicalUrl = `${SITE_URL}/about`;
+  const orgGraph = buildOrganizationGraph({
+    address,
+    sameAs: [fb, ig, tt, yt].filter(Boolean),
+    description: AZKA_ENTITY.descriptionEn,
+  });
+  const breadcrumbSchema = buildBreadcrumbSchema([
+    { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
+    { name: isRTL ? 'عن أزكاسمارت' : 'About AzkaSmart', url: canonicalUrl },
+  ]);
 
   return (
     <>
       <Helmet>
-        <title>{isRTL ? 'عن أزكاسمارت | قصة العلامة' : 'About AzkaSmart | Our Story'}</title>
-        <meta name="description" content="AzkaSmart's mission is to make every Egyptian home smart, safe, and energy-efficient through AI-powered solutions." />
+        <title>{isRTL ? 'عن أزكاسمارت | قصة العلامة' : 'About AzkaSmart | Smart Home Egypt'}</title>
+        <meta name="description" content={isRTL ? AZKA_ENTITY.descriptionAr : AZKA_ENTITY.descriptionEn} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:url" content={canonicalUrl} />
+        <script type="application/ld+json">{JSON.stringify(orgGraph)}</script>
+        <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
       </Helmet>
       <Layout>
         <div className="pt-24 pb-20">
           {/* Hero */}
-          <div className="container px-6 md:px-12 max-w-4xl mx-auto text-center mb-16">
+          <div className="container px-6 md:px-12 max-w-4xl mx-auto text-center mb-10">
             <motion.h1
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               className="font-display text-4xl md:text-5xl font-bold mb-6"
             >
-              {isRTL ? 'نحوّل كل بيت مصري لبيت ذكي' : 'Making Every Egyptian Home Smart'}
+              {isRTL ? 'أزكاسمارت — نحوّل كل بيت مصري لبيت ذكي' : 'AzkaSmart — Smart Home Store & Installation in Egypt'}
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 20 }}
@@ -57,6 +74,20 @@ const About = () => {
                 {story}
               </motion.p>
             )}
+          </div>
+
+          <div className="container px-6 md:px-12 max-w-4xl mx-auto mb-12">
+            <AnswerFirstSummary
+              heading={aboutAnswer.heading}
+              summary={aboutAnswer.summary}
+              egyptNote={aboutAnswer.egyptNote}
+              compact
+              links={[
+                { label: isRTL ? 'تصفح المنتجات' : 'Browse Products', to: '/products' },
+                { label: isRTL ? 'خدمات التركيب' : 'Installation Services', to: '/services' },
+                { label: isRTL ? 'تواصل معنا' : 'Contact Us', to: '/contact' },
+              ]}
+            />
           </div>
 
           {/* Values */}

@@ -18,6 +18,8 @@ import type { Product } from "@/types/store";
 import { Loader2, ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { AnswerFirstSummary } from "@/components/aeo/AnswerFirstSummary";
+import { buildBreadcrumbSchema, SITE_URL } from "@/lib/aeo";
 
 interface Brand { id: string; name: string; slug: string; logo_url: string | null; description: string | null; }
 
@@ -132,25 +134,66 @@ export default function BrandsPage() {
     );
   }, [allVisibleProducts, activeBrand]);
 
+  const brandsCanonical = activeBrand
+    ? `${SITE_URL}/brands?brand=${encodeURIComponent(activeBrand.slug)}`
+    : `${SITE_URL}/brands`;
+  const brandsBreadcrumb = buildBreadcrumbSchema([
+    { name: isRTL ? "الرئيسية" : "Home", url: `${SITE_URL}/` },
+    { name: isRTL ? "العلامات التجارية" : "Brands", url: `${SITE_URL}/brands` },
+    ...(activeBrand ? [{ name: activeBrand.name, url: brandsCanonical }] : []),
+  ]);
+
   return (
     <Layout>
       <Helmet>
-        <title>{isRTL ? "الماركات | أزكاسمارت" : "Brands | AzkaSmart"}</title>
+        <title>
+          {activeBrand
+            ? `${activeBrand.name} | AzkaSmart Egypt`
+            : isRTL
+              ? "العلامات التجارية | أزكاسمارت"
+              : "Smart Home Brands in Egypt | AzkaSmart"}
+        </title>
+        <meta
+          name="description"
+          content={
+            activeBrand
+              ? `Shop ${activeBrand.name} smart home devices in Egypt at AzkaSmart with live EGP pricing, specs, and optional certified installation.`
+              : "Explore smart home brands available at AzkaSmart in Egypt including SONOFF, FIBARO, Levana, EZVIZ, Aqara, SIB, LEZN, and TP-Link."
+          }
+        />
+        <link rel="canonical" href={brandsCanonical} />
+        <meta property="og:url" content={brandsCanonical} />
+        <script type="application/ld+json">{JSON.stringify(brandsBreadcrumb)}</script>
       </Helmet>
 
       <div className="container px-6 md:px-12 pt-24 pb-12 md:pt-28 md:pb-16">
         {!activeSlug ? (
           <>
-            <div className="text-center mb-10">
+            <div className="text-center mb-8">
               <h1 className="font-display text-4xl md:text-5xl font-bold mb-3">
-                {isRTL ? "علاماتنا التجارية" : "Our Brands"}
+                {isRTL ? "العلامات التجارية في أزكاسمارت" : "Smart Home Brands at AzkaSmart"}
               </h1>
               <p className="text-muted-foreground max-w-2xl mx-auto">
                 {isRTL
-                  ? "نوزع منتجات أصلية من أفضل ماركات العالم في المنزل الذكي."
-                  : "Authorized distributor for the world's leading smart home brands."}
+                  ? "استكشف العلامات التجارية المتاحة في كتالوج أزكاسمارت بمصر مع البروتوكولات والأسعار المباشرة بالجنيه المصري."
+                  : "Browse verified smart home brands sold at AzkaSmart in Egypt with protocol support and live EGP catalog pricing."}
               </p>
             </div>
+
+            <AnswerFirstSummary
+              heading={isRTL ? "ملخص سريع: علامات المنزل الذكي في مصر" : "Quick Answer: Smart Home Brands Sold on AzkaSmart"}
+              summary={
+                isRTL
+                  ? "توفر أزكاسمارت أجهزة ذكية من علامات معروفة في السوق المصري مثل SONOFF وFIBARO وLevana وEZVIZ وAqara وSIB وLEZN وTP-Link، وتشمل مفاتيح Wi-Fi وMatter وZigbee وأقفالاً ذكية وكاميرات وحساسات."
+                  : "AzkaSmart carries smart-home devices across SONOFF, FIBARO, Levana, EZVIZ, Aqara, SIB, LEZN, TP-Link, Hikvision, Ruijie, and Tuya—covering Wi-Fi, Matter, Zigbee, Z-Wave, smart locks, and cameras in EGP."
+              }
+              compact
+              className="max-w-5xl mx-auto mb-10"
+              links={[
+                { label: isRTL ? "عرض جميع الأجهزة" : "View All Products", to: "/products" },
+                { label: isRTL ? "الباقات الجاهزة" : "Smart Bundles", to: "/bundles" },
+              ]}
+            />
 
             {loading ? (
               <div className="flex justify-center py-16"><Loader2 className="animate-spin" /></div>

@@ -28,6 +28,15 @@ import { getVideoEmbedInfo, type VideoEmbedInfo } from '@/lib/productGallery';
 import { normalizeBrand } from '@/lib/brands';
 import { sanitizeProductDescription, stripDescriptionHtml } from '@/lib/sanitizeDescription';
 import { CompleteYourSetup } from '@/components/products/CompleteYourSetup';
+import { AnswerFirstSummary } from '@/components/aeo/AnswerFirstSummary';
+import { FaqSection } from '@/components/aeo/FaqSection';
+import {
+  buildBreadcrumbSchema,
+  buildProductAnswerSummary,
+  buildProductFaqs,
+  buildProductSchema,
+  SITE_URL,
+} from '@/lib/aeo';
 import { fetchHiddenProductIds, filterPublicProducts, isProductHidden } from '@/lib/productVisibility';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import { cn } from '@/lib/utils';
@@ -586,12 +595,12 @@ const ProductDetail = () => {
 
   const shippingFlat = Number(getInfo('service_prices', 'shipping_flat', '200')) || 0;
   const shippingThreshold = Number(getInfo('service_prices', 'shipping_free_threshold', '50000')) || 0;
-  const canonicalUrl = `https://azkasmart.com/products/${encodeURIComponent(product.slug)}`;
+  const canonicalUrl = `${SITE_URL}/products/${encodeURIComponent(product.slug)}`;
   const rawMainImage = validImages[0] && validImages[0] !== productPlaceholder
     ? validImages[0]
     : (product.image_url?.trim() || '');
   const primaryMetaImage = rawMainImage
-    ? (rawMainImage.startsWith('http') ? rawMainImage : `https://azkasmart.com${rawMainImage.startsWith('/') ? '' : '/'}${rawMainImage}`)
+    ? (rawMainImage.startsWith('http') ? rawMainImage : `${SITE_URL}${rawMainImage.startsWith('/') ? '' : '/'}${rawMainImage}`)
     : undefined;
   const rawWa = (getInfo('contact', 'whatsapp', '201501896456') || '201501896456').replace(/\D/g, '');
   const waPhone = rawWa.startsWith('0') ? '2' + rawWa : (rawWa || '201501896456');
@@ -601,6 +610,44 @@ const ProductDetail = () => {
   const activeDescriptionRaw = hasArabicDescription ? product.description_ar : product.description;
   const sanitizedDescriptionHtml = sanitizeProductDescription(activeDescriptionRaw);
   const plainDescriptionText = stripDescriptionHtml(activeDescriptionRaw);
+  const protocolNames = protocolTokens.map((p) => p.name);
+  const productSchema = buildProductSchema({
+    product,
+    canonicalUrl,
+    description: product.seo_description || plainDescriptionText || undefined,
+    image: primaryMetaImage,
+    brand: displayBrand,
+    protocolNames,
+    formattedSpecs,
+  });
+  const hasValidCategory = Boolean(product.category?.name && product.category.slug && product.category.slug !== 'uncategorized');
+  const breadcrumbItems = [
+    { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
+    { name: isRTL ? 'المنتجات' : 'Products', url: `${SITE_URL}/products` },
+    ...(hasValidCategory
+      ? [{
+          name: product.category!.name,
+          url: `${SITE_URL}/products?category=${encodeURIComponent(product.category!.slug)}`,
+        }]
+      : []),
+    { name: product.name, url: canonicalUrl },
+  ];
+  const breadcrumbSchema = buildBreadcrumbSchema(breadcrumbItems);
+  const answerSummary = buildProductAnswerSummary({
+    product,
+    displayBrand,
+    protocolNames,
+    formattedSpecs,
+    isRTL,
+  });
+  const productFaqs = buildProductFaqs({
+    product,
+    displayBrand,
+    protocolNames,
+    formattedSpecs,
+    plainDescription: plainDescriptionText,
+    isRTL,
+  });
 
   return (
     <>
@@ -608,7 +655,7 @@ const ProductDetail = () => {
         <title>{product.seo_title || `${product.name} | AzkaSmart`}</title>
         <meta
           name="description"
-          content={product.seo_description || plainDescriptionText || `Buy ${product.name} at AzkaSmart — Smart Home Egypt. Fast nationwide delivery.`}
+          content={product.seo_description || plainDescriptionText || `Buy ${product.name} at AzkaSmart — Smart Home Egypt. Card payment via XPay & InstaPay.`}
         />
         {product.seo_keywords && product.seo_keywords.length > 0 && (
           <meta name="keywords" content={product.seo_keywords.join(", ")} />
@@ -625,46 +672,52 @@ const ProductDetail = () => {
         <meta property="product:availability" content={product.stock > 0 ? 'in stock' : 'out of stock'} />
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
-        {/* Product structured data */}
-        <script type="application/ld+json">{JSON.stringify({
-          "@context": "https://schema.org",
-          "@type": "Product",
-          name: product.name,
-          description: product.seo_description || plainDescriptionText || undefined,
-          image: primaryMetaImage || undefined,
-          brand: displayBrand ? { "@type": "Brand", name: displayBrand } : undefined,
-          sku: (product as any).sku || product.id,
-          offers: {
-            "@type": "Offer",
-            url: canonicalUrl,
-            priceCurrency: "EGP",
-            price: Number(product.price),
-            itemCondition: "https://schema.org/NewCondition",
-            availability: product.stock > 0
-              ? "https://schema.org/InStock"
-              : "https://schema.org/OutOfStock",
-          },
-        })}</script>
+        {/* Product & Breadcrumb structured data */}
+        <script type="application/ld+json">{JSON.stringify(productSchema)}</script>
+        <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
       </Helmet>
       <Layout>
-        <div className="container py-6 md:py-12 pt-20 md:pt-24 pb-28 lg:pb-12">
+        <div className="container py-4 md:py-12 pt-20 md:pt-24 pb-28 lg:pb-12">
+          <nav
+            aria-label={isRTL ? 'مسار التنقل' : 'Breadcrumb'}
+            className="mb-1.5 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground"
+          >
+            {breadcrumbItems.map((item, idx) => {
+              const isLast = idx === breadcrumbItems.length - 1;
+              const relativePath = item.url.replace(SITE_URL, '') || '/';
+              return (
+                <span key={item.url + item.name} className="inline-flex items-center gap-1.5 min-w-0">
+                  {idx > 0 && <span aria-hidden="true">/</span>}
+                  {isLast ? (
+                    <span className="truncate max-w-[220px] sm:max-w-xs text-foreground/85 font-medium" aria-current="page">
+                      {item.name}
+                    </span>
+                  ) : (
+                    <Link to={relativePath} className="hover:text-primary transition-colors">
+                      {item.name}
+                    </Link>
+                  )}
+                </span>
+              );
+            })}
+          </nav>
           <Link
             to="/products"
             {...backTrigger}
-            className="mb-4 md:mb-8 inline-flex items-center gap-2 min-h-[44px] lg:min-h-[32px] text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="mb-2 md:mb-6 inline-flex items-center gap-2 min-h-[44px] lg:min-h-[32px] text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             <ArrowNarrowLeftIcon ref={backArrowRef} size={16} strokeWidth={2} className={cn(isRTL && 'rotate-180')} />
             {t('backToProducts')}
           </Link>
 
-          <div className="grid gap-5 lg:gap-8 lg:grid-cols-2">
+          <div className="grid gap-4 lg:gap-8 lg:grid-cols-2">
             {/* Image & Video Gallery */}
-            <div className="space-y-3 sm:space-y-4 min-w-0">
+            <div className="space-y-2 sm:space-y-4 min-w-0">
               {/* Main Product Media Viewer */}
               <div
                 data-testid="product-main-viewer"
                 className={cn(
-                  "relative aspect-[4/3] sm:aspect-square max-h-[260px] sm:max-h-[400px] lg:max-h-[420px] w-full overflow-hidden rounded-2xl flex items-center justify-center group shadow-sm touch-pan-y",
+                  "relative aspect-[16/10] sm:aspect-square max-h-[200px] sm:max-h-[400px] lg:max-h-[420px] w-full overflow-hidden rounded-2xl flex items-center justify-center group shadow-sm touch-pan-y",
                   activeItem.kind === 'video' ? "p-0 bg-black border border-border/80" : "p-3 sm:p-6 azka-studio-surface"
                 )}
                 onTouchStart={(e) => {
@@ -715,7 +768,7 @@ const ProductDetail = () => {
                       alt={product.name}
                       loading="eager"
                       onError={() => markImageBroken(activeItem.url)}
-                      className="h-full w-full object-contain max-h-[220px] sm:max-h-[360px] lg:max-h-[380px] transition-transform duration-300 group-hover:scale-[1.03] cursor-zoom-in drop-shadow-sm"
+                      className="h-full w-full object-contain max-h-[175px] sm:max-h-[360px] lg:max-h-[380px] transition-transform duration-300 group-hover:scale-[1.03] cursor-zoom-in drop-shadow-sm"
                       onClick={() => setLightboxOpen(true)}
                     />
 
@@ -793,7 +846,7 @@ const ProductDetail = () => {
                           data-testid="gallery-video-thumb"
                           onClick={() => setActiveMediaIndex(idx)}
                           className={cn(
-                            "relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-xl border-2 overflow-hidden bg-slate-900 transition-all flex items-center justify-center",
+                            "relative h-12 w-12 sm:h-20 sm:w-20 shrink-0 rounded-xl border-2 overflow-hidden bg-slate-900 transition-all flex items-center justify-center",
                             isSelected
                               ? "border-primary ring-2 ring-primary/20 shadow-md scale-105"
                               : "border-border/60 hover:border-border opacity-80 hover:opacity-100"
@@ -826,7 +879,7 @@ const ProductDetail = () => {
                         data-testid="gallery-image-thumb"
                         onClick={() => setActiveMediaIndex(idx)}
                         className={cn(
-                          "relative h-16 w-16 sm:h-20 sm:w-20 shrink-0 rounded-xl border-2 overflow-hidden azka-studio-surface p-1.5 transition-all flex items-center justify-center",
+                          "relative h-12 w-12 sm:h-20 sm:w-20 shrink-0 rounded-xl border-2 overflow-hidden azka-studio-surface p-1 transition-all flex items-center justify-center",
                           isSelected
                             ? "border-primary ring-2 ring-primary/25 shadow-md scale-105 opacity-100"
                             : "opacity-80 hover:opacity-100 hover:border-primary/40"
@@ -1099,8 +1152,35 @@ const ProductDetail = () => {
                       );
                     })}
                   </div>
+
+                  {/* Merchant trust policy links */}
+                  <div className="mt-3 pt-2.5 border-t border-border/50 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <Link to="/legal/shipping" className="inline-flex min-h-[36px] items-center hover:text-primary underline-offset-4 hover:underline">
+                      {isRTL ? 'الشحن' : 'Shipping'}
+                    </Link>
+                    <Link to="/legal/refund" className="inline-flex min-h-[36px] items-center hover:text-primary underline-offset-4 hover:underline">
+                      {isRTL ? 'الإرجاع والاسترداد' : 'Returns'}
+                    </Link>
+                    <Link to="/legal/warranty" className="inline-flex min-h-[36px] items-center hover:text-primary underline-offset-4 hover:underline">
+                      {isRTL ? 'الضمان' : 'Warranty'}
+                    </Link>
+                    <Link to="/services" className="inline-flex min-h-[36px] items-center hover:text-primary underline-offset-4 hover:underline">
+                      {isRTL ? 'التركيب المعتمد' : 'Installation'}
+                    </Link>
+                    <Link to="/contact" className="inline-flex min-h-[36px] items-center hover:text-primary underline-offset-4 hover:underline">
+                      {isRTL ? 'تواصل معنا' : 'Contact'}
+                    </Link>
+                  </div>
                 </div>
               </div>
+
+              <AnswerFirstSummary
+                heading={answerSummary.heading}
+                summary={answerSummary.summary}
+                egyptNote={answerSummary.egyptNote}
+                compact
+                className="order-2 lg:order-2 mb-5"
+              />
 
               {sanitizedDescriptionHtml && (
                 <div
@@ -1177,6 +1257,17 @@ const ProductDetail = () => {
           </div>
 
           <CompleteYourSetup mainProduct={product} mainQuantity={quantity} />
+
+          <FaqSection
+            title={
+              isRTL
+                ? `الأسئلة الشائعة حول ${product.name}`
+                : `Frequently Asked Questions About ${product.name}`
+            }
+            items={productFaqs}
+            defaultOpenAll
+            className="mt-10"
+          />
         </div>
 
         {/* Sticky bottom price + Add to Cart bar on mobile (< lg) */}

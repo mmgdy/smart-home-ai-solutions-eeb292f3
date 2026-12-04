@@ -5,6 +5,10 @@ import { Wrench, Settings, Phone, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/lib/i18n';
 import { useSiteInfo } from '@/hooks/useSiteInfo';
+import { AnswerFirstSummary } from '@/components/aeo/AnswerFirstSummary';
+import { FaqSection } from '@/components/aeo/FaqSection';
+import { AZKA_ENTITY, buildBreadcrumbSchema, cleanSchema, SITE_URL } from '@/lib/aeo';
+import { getServicesPageAeo } from '@/lib/aeoContent';
 
 const Services = () => {
   const { t, formatPrice, isRTL } = useLanguage();
@@ -16,9 +20,12 @@ const Services = () => {
   const email = get('contact', 'email', 'info@azkasmart.com');
 
   // Editable prices (Site Info → service_prices)
-  const installPrice = parseInt(get('service_prices', 'installation', '1500'));
-  const configPrice = parseInt(get('service_prices', 'configuration', '750'));
-  const consultPrice = parseInt(get('service_prices', 'consultation', '250'));
+  const rawInstall = get('service_prices', 'installation', '1500').trim();
+  const rawConfig = get('service_prices', 'configuration', '').trim();
+  const rawConsult = get('service_prices', 'consultation', '250').trim();
+  const installPrice = Number.parseInt(rawInstall, 10) || 1500;
+  const configPrice = rawConfig ? (Number.parseInt(rawConfig, 10) || 750) : null;
+  const consultPrice = Number.parseInt(rawConsult, 10) || 250;
 
   const services = [
     {
@@ -48,18 +55,65 @@ const Services = () => {
     ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(isRTL ? 'مرحباً، عايز استفسر عن الخدمات' : 'Hi, I want to ask about your services')}`
     : `mailto:${email}`;
 
+  const servicesAeo = getServicesPageAeo(isRTL);
+  const canonicalUrl = `${SITE_URL}/services`;
+  const breadcrumbSchema = buildBreadcrumbSchema([
+    { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
+    { name: t('services'), url: canonicalUrl },
+  ]);
+  const serviceSchema = cleanSchema({
+    '@context': 'https://schema.org',
+    '@type': 'Service',
+    name: isRTL
+      ? 'خدمات تركيب وبرمجة المنزل الذكي في مصر | أزكاسمارت'
+      : 'AzkaSmart Smart Home Installation & Configuration in Egypt',
+    serviceType: 'Smart Home Installation and System Configuration',
+    description: servicesAeo.summary,
+    provider: {
+      '@type': 'Store',
+      '@id': `${SITE_URL}/#localbusiness`,
+      name: AZKA_ENTITY.name,
+      url: SITE_URL,
+      telephone: AZKA_ENTITY.phoneE164,
+      email: AZKA_ENTITY.email,
+    },
+    areaServed: [
+      { '@type': 'Country', name: 'Egypt' },
+      { '@type': 'City', name: 'Cairo' },
+      { '@type': 'City', name: 'New Cairo' },
+    ],
+    url: canonicalUrl,
+  });
+
   return (
     <>
       <Helmet>
         <title>{t('services')} | AzkaSmart</title>
-        <meta name="description" content="Professional smart home installation and consultation services." />
+        <meta name="description" content={servicesAeo.summary} />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:url" content={canonicalUrl} />
+        <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
+        <script type="application/ld+json">{JSON.stringify(serviceSchema)}</script>
       </Helmet>
       <Layout>
         <div className="container pt-24 pb-12 md:pt-28 md:pb-16">
-          <div className="mb-12 text-center">
+          <div className="mb-8 text-center">
             <h1 className="mb-4 font-display text-4xl font-bold text-foreground">{t('ourServices')}</h1>
             <p className="mx-auto max-w-2xl text-lg text-muted-foreground">{t('servicesDesc')}</p>
           </div>
+
+          <AnswerFirstSummary
+            heading={servicesAeo.heading}
+            summary={servicesAeo.summary}
+            egyptNote={servicesAeo.egyptNote}
+            compact
+            className="mb-10 max-w-4xl mx-auto"
+            links={[
+              { label: isRTL ? 'باقات شاملة التركيب المجاني' : 'Bundles with Free Installation', to: '/bundles' },
+              { label: isRTL ? 'حاسبة المنزل الذكي' : 'Smart Home Calculator', to: '/calculator' },
+              { label: isRTL ? 'تواصل معنا' : 'Contact Us', to: '/contact' },
+            ]}
+          />
 
           <div className="grid gap-8 md:grid-cols-3">
             {services.map((service) => (
@@ -72,12 +126,14 @@ const Services = () => {
                 </div>
                 <h3 className="mb-3 font-display text-xl font-semibold text-foreground">{t(service.titleKey)}</h3>
                 <p className="mb-6 text-muted-foreground">{t(service.descKey)}</p>
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-lg font-bold text-primary">
-                    {t('from')} {formatPrice(service.price)}
+                    {service.price !== null
+                      ? `${t('from')} ${formatPrice(service.price)}`
+                      : (isRTL ? 'حسب المعاينة' : 'Custom quote')}
                   </span>
                   <a href={waLink} target="_blank" rel="noreferrer">
-                    <Button variant="outline" size="sm">{t('learnMore')}</Button>
+                    <Button variant="outline" size="sm" className="min-h-[44px] lg:min-h-[36px]">{t('learnMore')}</Button>
                   </a>
                 </div>
               </div>
@@ -104,6 +160,17 @@ const Services = () => {
               </Link>
             </div>
           </div>
+
+          <FaqSection
+            title={
+              isRTL
+                ? 'الأسئلة الشائعة حول خدمات التركيب في مصر'
+                : 'Frequently Asked Questions About AzkaSmart Installation'
+            }
+            items={servicesAeo.faqs}
+            defaultOpenAll
+            className="mt-14 max-w-4xl mx-auto"
+          />
         </div>
       </Layout>
     </>

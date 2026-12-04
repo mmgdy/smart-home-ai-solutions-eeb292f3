@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { ArrowRight, CreditCard, Banknote, Shield, Loader2, Gift, AlertCircle, LogIn, Tag, X as XIcon, Copy, Check, Smartphone, UploadCloud, MessageCircle } from 'lucide-react';
 import ArrowNarrowLeftIcon from '@/components/icons/arrow-narrow-left-icon';
@@ -1596,6 +1596,20 @@ const Checkout = () => {
                   <span>
                     {language === 'ar' ? 'معاملات آمنة ومشفرة' : 'Secure & encrypted transactions'}
                   </span>
+                </div>
+                <div className="mt-3 pt-3 border-t border-border/50 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <Link to="/legal/shipping" className="hover:text-primary underline-offset-4 hover:underline">
+                    {language === 'ar' ? 'الشحن' : 'Shipping'}
+                  </Link>
+                  <Link to="/legal/refund" className="hover:text-primary underline-offset-4 hover:underline">
+                    {language === 'ar' ? 'الإرجاع والاسترداد' : 'Returns'}
+                  </Link>
+                  <Link to="/legal/warranty" className="hover:text-primary underline-offset-4 hover:underline">
+                    {language === 'ar' ? 'الضمان' : 'Warranty'}
+                  </Link>
+                  <Link to="/contact" className="hover:text-primary underline-offset-4 hover:underline">
+                    {language === 'ar' ? 'تواصل معنا' : 'Contact'}
+                  </Link>
                 </div>
               </div>
             </div>

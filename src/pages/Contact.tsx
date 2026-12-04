@@ -15,6 +15,8 @@ import { useSiteInfo } from '@/hooks/useSiteInfo';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { cn } from '@/lib/utils';
+import { AnswerFirstSummary } from '@/components/aeo/AnswerFirstSummary';
+import { AZKA_ENTITY, buildBreadcrumbSchema, buildOrganizationGraph, SITE_URL } from '@/lib/aeo';
 
 type ContactErrors = {
   name?: string;
@@ -133,27 +135,60 @@ const Contact = () => {
     }
   };
 
+  const canonicalUrl = `${SITE_URL}/contact`;
+  const contactBreadcrumb = buildBreadcrumbSchema([
+    { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
+    { name: isRTL ? 'تواصل معنا' : 'Contact Us', url: canonicalUrl },
+  ]);
+  const orgGraph = buildOrganizationGraph({
+    address: addressEn,
+    email,
+    telephone: `+${whatsapp}`,
+    description: AZKA_ENTITY.descriptionEn,
+  });
+
   return (
     <>
       <Helmet>
         <title>{isRTL ? 'تواصل معنا | أزكاسمارت' : 'Contact Us | AzkaSmart'}</title>
         <meta
           name="description"
-          content="Contact AzkaSmart (info@azkasmart.com, 01501896456) in New Cairo for smart home products, AI consultation, and professional installation across Egypt."
+          content={`Contact AzkaSmart (${email}, ${phone}) in New Cairo for smart home products, AI consultation, and certified installation across Egypt.`}
         />
+        <link rel="canonical" href={canonicalUrl} />
+        <meta property="og:url" content={canonicalUrl} />
+        <script type="application/ld+json">{JSON.stringify(orgGraph)}</script>
+        <script type="application/ld+json">{JSON.stringify(contactBreadcrumb)}</script>
       </Helmet>
       <Layout>
         <div className="container py-24 md:py-28">
-          <div className="mb-12 text-center">
+          <div className="mb-8 text-center">
             <h1 className="mb-4 font-display text-3xl sm:text-4xl font-bold text-foreground">
               {isRTL ? 'تواصل معنا' : 'Contact Us'}
             </h1>
             <p className="mx-auto max-w-2xl text-base sm:text-lg text-muted-foreground">
               {isRTL
                 ? 'نحن هنا للإجابة على جميع استفساراتك ومساعدتك في تصميم وتنفيذ منزلك الذكي.'
-                : 'Have a question or ready to automate your home? Reach out to our engineering and sales team.'}
+                : 'Have a question or ready to automate your home? Reach out to our New Cairo sales & installation team.'}
             </p>
           </div>
+
+          <AnswerFirstSummary
+            heading={isRTL ? 'كيف تتواصل مع أزكاسمارت في مصر؟' : 'How to Reach AzkaSmart in Egypt'}
+            summary={
+              isRTL
+                ? `تواصل مع أزكاسمارت عبر واتساب أو الهاتف ${phone} أو البريد الإلكتروني ${email} لطلب استشارة أجهزة المنزل الذكي، تأكيد توافق المفاتيح والأقفال المصفحة، أو حجز التركيب في القاهرة والقاهرة الجديدة.`
+                : `Reach AzkaSmart directly on phone/WhatsApp ${phone} or ${email} for product compatibility checks (including neutral-wire switches and armored-door locks), certified Cairo/New Cairo installation bookings, and order support.`
+            }
+            egyptNote={isRTL ? `العنوان: ${addressAr}` : `Location: ${addressEn}`}
+            compact
+            className="max-w-6xl mx-auto mb-10"
+            links={[
+              { label: isRTL ? 'سياسة الشحن' : 'Shipping Policy', to: '/legal/shipping' },
+              { label: isRTL ? 'الإرجاع والاسترداد' : 'Returns & Refunds', to: '/legal/refund' },
+              { label: isRTL ? 'سياسة الضمان' : 'Warranty Policy', to: '/legal/warranty' },
+            ]}
+          />
 
           <div className="grid gap-10 lg:grid-cols-12 max-w-6xl mx-auto">
             {/* Contact Information Cards */}

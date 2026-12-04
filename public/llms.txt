@@ -1,0 +1,55 @@
+# AzkaSmart
+
+> Egyptian smart-home store and certified installation service based in New Cairo, serving apartments and villas in Cairo and across Egypt. Bilingual Arabic (RTL) and English (LTR), selling smart-home devices and ready-made bundles in Egyptian Pounds (EGP).
+
+## Business Identity & Verified Contact
+- Business Name: AzkaSmart
+- Website: https://www.azkasmart.com
+- Service Context: Smart-home devices and certified installation in New Cairo, Cairo, and across Egypt
+- Email: info@azkasmart.com
+- Phone / WhatsApp: 01501896456 (+201501896456)
+- Currency: EGP (Egyptian Pound)
+- Accepted Payment Methods: Online Card Payment via XPay (Visa, Mastercard, Meeza, Apple Pay, Fawry, valU) and InstaPay (`azkasmart@instapay`)
+- Shipping: Shipping cost is calculated transparently at checkout before payment.
+
+## Pricing & Live Inventory Note
+- Live product prices (in EGP), bundle totals, and stock availability change in real time and are fetched directly from the AzkaSmart catalog database. Always verify exact current prices, variants, protocol compatibility, neutral-wire requirements, and stock status on individual product or bundle pages.
+
+## Key Storefront Pages
+- Homepage: https://www.azkasmart.com/
+- Full Smart Home Catalog: https://www.azkasmart.com/products
+- Ready-Made Smart Home Bundles (Free Certified Installation): https://www.azkasmart.com/bundles
+- Smart Home Installation & Configuration Services: https://www.azkasmart.com/services
+- Smart Home Brands (SONOFF, FIBARO, Levana, EZVIZ, Aqara, SIB, LEZN, TP-Link, Hikvision, Ruijie, Tuya, Bosch): https://www.azkasmart.com/brands
+- AI Smart Home Advisor: https://www.azkasmart.com/ai-consultant
+- Smart Home Cost Calculator: https://www.azkasmart.com/calculator
+- About AzkaSmart: https://www.azkasmart.com/about
+- Contact AzkaSmart: https://www.azkasmart.com/contact
+
+## Main Product Categories
+- Smart Switches & Relays: https://www.azkasmart.com/products?category=smart-switches
+- Smart Plugs: https://www.azkasmart.com/products?category=smart-plugs
+- Smart Sensors: https://www.azkasmart.com/products?category=smart-sensors
+- Smart Hubs & Bridges: https://www.azkasmart.com/products?category=smart-hubs
+- Smart Door Locks: https://www.azkasmart.com/products?category=smart-locks
+- Smart Wall Panels: https://www.azkasmart.com/products?category=smart-panels
+- Smart Security Cameras: https://www.azkasmart.com/products?category=cameras
+- Video Intercom & Doorbells: https://www.azkasmart.com/products?category=video-intercom-doorbells
+- Security & Access Control: https://www.azkasmart.com/products?category=security-access-control
+- Home Networking & Wi-Fi: https://www.azkasmart.com/products?category=networking
+- Smart Lighting: https://www.azkasmart.com/products?category=lighting
+- Smart Curtains & Blinds: https://www.azkasmart.com/products?category=curtains-blinds
+- Climate & Energy Control: https://www.azkasmart.com/products?category=climate-energy
+
+## Policies & Trust Pages
+- Shipping Policy: https://www.azkasmart.com/legal/shipping
+- Returns & Refund Policy: https://www.azkasmart.com/legal/refund
+- Warranty Policy: https://www.azkasmart.com/legal/warranty
+- Terms & Conditions: https://www.azkasmart.com/legal/terms
+- Privacy Policy: https://www.azkasmart.com/legal/privacy
+
+## Official Social Profiles
+- Facebook: https://www.facebook.com/azkasmartcom
+- Instagram: https://www.instagram.com/azkasmart
+- TikTok: https://www.tiktok.com/@azkasmart.eg
+- YouTube: https://www.youtube.com/@azkasmart_eg
