@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect, useCallback } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Sparkles, ShoppingBag, Camera, X, Loader2, Calculator, Bot } from 'lucide-react';
+import { Sparkles, ShoppingBag, Camera, X, Loader2, Calculator, Bot, Volume2, VolumeX } from 'lucide-react';
 import MagnifierIcon from '@/components/icons/magnifier-icon';
 import ArrowNarrowRightIcon from '@/components/icons/arrow-narrow-right-icon';
 import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
@@ -14,7 +14,7 @@ import { useMotionPreferences } from '@/hooks/useMotionPreferences';
 import { ShimmerButton } from '@/components/magicui/ShimmerButton';
 import { SmartHubBeamVisual } from '@/components/home/SmartHubBeamVisual';
 
-const HERO_VIDEO = '/hero-loop.mp4';
+const HERO_VIDEO = '/hero.mp4';
 
 const SEARCH_HINTS_EN = [
   'Smart bulbs for your living room…',
@@ -86,8 +86,45 @@ export function HeroSection() {
   const [isFocused, setIsFocused] = useState(false);
   const [imageLoading, setImageLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [isMuted, setIsMuted] = useState(true);
   const typingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.defaultMuted = true;
+    video.muted = true;
+
+    const startPlayback = () => {
+      video.play().catch(() => {});
+    };
+
+    if (video.readyState >= 2) {
+      startPlayback();
+      return;
+    }
+
+    video.addEventListener('loadeddata', startPlayback, { once: true });
+    return () => {
+      video.removeEventListener('loadeddata', startPlayback);
+    };
+  }, [reducedMotion]);
+
+  const toggleMute = useCallback(() => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    const video = videoRef.current;
+    if (video) {
+      video.muted = nextMuted;
+      if (video.paused) {
+        video.play().catch(() => {});
+      }
+    }
+  }, [isMuted]);
 
   useEffect(() => {
     if (isFocused || searchValue) {
@@ -154,34 +191,35 @@ export function HeroSection() {
     >
       {/* Background Media & Midnight Navy Overlay (non-blocking) */}
       <div className="absolute inset-0">
-        {!reducedMotion && (
-          <video
-            className="absolute inset-0 h-full w-full object-cover opacity-45"
-            autoPlay
-            muted
-            loop
-            playsInline
-            preload="none"
-            poster={heroBg}
-          >
-            <source src={HERO_VIDEO} type="video/mp4" />
-          </video>
-        )}
         <img
           src={heroBg}
           alt=""
           aria-hidden="true"
           fetchPriority="high"
-          className="absolute inset-0 h-full w-full object-cover -z-10 opacity-55"
+          className="absolute inset-0 z-0 h-full w-full object-cover opacity-60"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-[#070D16]/92 via-[#070D16]/78 to-[#070D16]" />
+        {!reducedMotion && (
+          <video
+            ref={videoRef}
+            className="absolute inset-0 z-[1] h-full w-full object-cover opacity-75"
+            autoPlay
+            muted={isMuted}
+            loop
+            playsInline
+            preload="auto"
+            poster={heroBg}
+          >
+            <source src={HERO_VIDEO} type="video/mp4" />
+          </video>
+        )}
+        <div className="absolute inset-0 z-[2] bg-gradient-to-b from-[#070D16]/72 via-[#070D16]/52 to-[#070D16]/95" />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(45,212,191,0.16),transparent_60%)]"
+          className="pointer-events-none absolute inset-0 z-[2] bg-[radial-gradient(ellipse_at_top,rgba(45,212,191,0.16),transparent_60%)]"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-20"
+          className="pointer-events-none absolute inset-0 z-[2] opacity-20"
           style={{
             backgroundImage:
               'linear-gradient(to right, rgba(148,163,184,0.12) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.12) 1px, transparent 1px)',
@@ -360,6 +398,26 @@ export function HeroSection() {
           </div>
         </div>
       </div>
+
+      {!reducedMotion && (
+        <button
+          type="button"
+          onClick={toggleMute}
+          aria-label={
+            isMuted
+              ? (isRTL ? 'تشغيل صوت الفيديو' : 'Unmute hero video')
+              : (isRTL ? 'كتم صوت الفيديو' : 'Mute hero video')
+          }
+          title={
+            isMuted
+              ? (isRTL ? 'تشغيل صوت الفيديو' : 'Unmute hero video')
+              : (isRTL ? 'كتم صوت الفيديو' : 'Mute hero video')
+          }
+          className="absolute bottom-16 start-4 sm:start-6 z-20 flex items-center justify-center min-h-[44px] min-w-[44px] rounded-full bg-[#0D1726]/80 hover:bg-[#0D1726] border border-slate-700/75 hover:border-teal-400/60 text-slate-100 backdrop-blur-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#070D16]"
+        >
+          {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4 text-teal-400" />}
+        </button>
+      )}
 
       {/* Bottom Trust Strip */}
       <div className="absolute bottom-0 left-0 right-0 border-t border-slate-800/80 bg-[#070D16]/90 backdrop-blur-xl z-10">
