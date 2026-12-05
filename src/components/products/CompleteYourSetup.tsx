@@ -11,7 +11,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { useCart } from '@/hooks/useCart';
 import { useToast } from '@/hooks/use-toast';
 import { useLanguage } from '@/lib/i18n';
-import { getProductImage, productPlaceholder } from '@/lib/productImage';
+import { getProductImage } from '@/lib/productImage';
+import { SmartProductImage } from '@/components/products/SmartProductImage';
 import { parseHiddenIds } from '@/lib/productVisibility';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import { cn } from '@/lib/utils';
@@ -229,17 +230,14 @@ export function CompleteYourSetup({ mainProduct, mainQuantity }: CompleteYourSet
                 />
                 <Link
                   to={`/products/${p.slug}`}
-                  className="h-14 w-14 shrink-0 rounded-xl azka-studio-surface p-1.5 flex items-center justify-center overflow-hidden"
+                  className="h-14 w-14 shrink-0 rounded-xl overflow-hidden"
                 >
-                  <img
+                  <SmartProductImage
                     src={getProductImage(p)}
                     alt={p.name}
-                    loading="lazy"
-                    decoding="async"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).src = productPlaceholder;
-                    }}
-                    className="h-full w-full object-contain"
+                    variant="thumb"
+                    sizes="56px"
+                    className="h-full w-full rounded-xl"
                   />
                 </Link>
                 <div className="min-w-0 flex-1">

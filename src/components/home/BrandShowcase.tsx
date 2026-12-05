@@ -126,14 +126,21 @@ export function BrandShowcase() {
   return (
     <section className="py-14 bg-background border-y border-border/70 relative overflow-hidden">
       <div className="container px-4 sm:px-6 md:px-12">
-        <motion.p
+        <motion.div
           initial={reducedMotion ? false : { opacity: 0 }}
           whileInView={{ opacity: 1 }}
           viewport={{ once: true }}
-          className="text-center text-xs tracking-[0.2em] uppercase text-primary font-semibold mb-6"
+          className="text-center max-w-xl mx-auto mb-6 space-y-1"
         >
-          {isRTL ? 'علامات تجارية أصلية وأنظمة متوافقة' : 'Authorized Genuine Brands & Ecosystems'}
-        </motion.p>
+          <p className="text-xs tracking-[0.18em] uppercase text-primary font-semibold">
+            {isRTL ? 'ماركات أصلية تعيش معاك سنين' : 'Genuine Hardware Built to Stay'}
+          </p>
+          <h2 className="font-display text-base sm:text-lg font-semibold text-foreground/90">
+            {isRTL
+              ? 'الفني يفتح العلبة قدّامك في البيت… كل قطعة أصلية بضمانها الرسمي'
+              : 'When our installer unboxes on your dining table, every piece is sealed and genuine'}
+          </h2>
+        </motion.div>
 
         {/* Vengeance LogoSlider marquee — transparent logos directly on canvas */}
         <LogoSlider logos={logoNodes} speed={38} direction="left" pauseOnHover showBlur />

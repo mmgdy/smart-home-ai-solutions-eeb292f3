@@ -8,6 +8,7 @@ import {
   Shield,
   Lock,
   Camera,
+  Blinds,
   Home,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -17,44 +18,51 @@ import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { type AdminBundle } from '@/lib/bundles';
+import { getBundleSceneMoment, type AdminBundle } from '@/lib/bundles';
 import { useHomeCatalog } from '@/hooks/useHomeCatalog';
 import { useMotionPreferences } from '@/hooks/useMotionPreferences';
 import { BorderBeam } from '@/components/vengeance/BorderBeam';
 import { AnimatedButton } from '@/components/vengeance/AnimatedButton';
-import { getProductImage, productPlaceholder } from '@/lib/productImage';
+import { getProductImage } from '@/lib/productImage';
+import { SmartProductImage } from '@/components/products/SmartProductImage';
 
-const PACKAGE_VISUALS: Record<
+export const PACKAGE_VISUALS: Record<
   string,
-  { roomBadgeEn: string; roomBadgeAr: string; aura: string; roomsCount: number }
+  { roomBadgeEn: string; roomBadgeAr: string; aura: string }
 > = {
   studio: {
     roomBadgeEn: 'Studio · 1 Room',
     roomBadgeAr: 'استوديو · غرفة واحدة',
-    aura: 'from-teal-500/20 via-cyan-500/8 to-[#0B1424]',
-    roomsCount: 1,
+    aura: 'from-teal-500/24 via-cyan-500/10 to-[#0B1424]',
   },
   '2bed': {
     roomBadgeEn: '2-Bedroom Home',
     roomBadgeAr: 'شقة غرفتين',
-    aura: 'from-cyan-500/22 via-blue-500/10 to-[#0B1424]',
-    roomsCount: 3,
+    aura: 'from-cyan-500/24 via-blue-500/10 to-[#0B1424]',
   },
   '3bed': {
     roomBadgeEn: '3-Bedroom Home',
     roomBadgeAr: 'شقة ٣ غرف',
-    aura: 'from-teal-400/25 via-violet-500/12 to-[#0B1424]',
-    roomsCount: 4,
+    aura: 'from-teal-400/26 via-violet-500/12 to-[#0B1424]',
   },
   'villa-security': {
     roomBadgeEn: 'Villa Perimeter',
     roomBadgeAr: 'حماية محيط الفيلا',
-    aura: 'from-emerald-500/22 via-teal-500/10 to-[#0B1424]',
-    roomsCount: 5,
+    aura: 'from-emerald-500/24 via-teal-500/10 to-[#0B1424]',
+  },
+  energy: {
+    roomBadgeEn: 'Smart Energy Home',
+    roomBadgeAr: 'منزل ذكي موفّر',
+    aura: 'from-amber-500/22 via-teal-500/10 to-[#0B1424]',
+  },
+  'villa-full': {
+    roomBadgeEn: 'Full Villa Estate',
+    roomBadgeAr: 'فيلا ذكية متكاملة',
+    aura: 'from-violet-500/26 via-sky-500/12 to-[#0B1424]',
   },
 };
 
-function getBundleDeviceChips(bundle: AdminBundle, isRTL: boolean) {
+export function getBundleDeviceChips(bundle: AdminBundle, isRTL: boolean) {
   const items = bundle.items ?? [];
   let switches = 0;
   let ac = 0;
@@ -62,20 +70,23 @@ function getBundleDeviceChips(bundle: AdminBundle, isRTL: boolean) {
   let sensors = 0;
   let locks = 0;
   let cameras = 0;
+  let curtains = 0;
 
   for (const item of items) {
     const n = `${item.nameMatch} ${item.slug || ''}`.toLowerCase();
     const qty = Number(item.qty) || 1;
-    if (/minir4|switch(?!man)|relay|pow/.test(n)) switches += qty;
+    if (/curtain|blind|shutter/.test(n)) curtains += qty;
+    else if (/minir4|switch(?!man)|relay|pow/.test(n)) switches += qty;
     else if (/ir remote|thermostat/.test(n)) ac += qty;
     else if (/bridge|hub/.test(n)) hubs += qty;
     else if (/sensor|smoke|leak|switchman/.test(n)) sensors += qty;
-    else if (/lock/.test(n)) locks += qty;
+    else if (/lock|panda/.test(n)) locks += qty;
     else if (/cam/.test(n)) cameras += qty;
   }
 
   const chips: Array<{ icon: typeof Lightbulb; label: string }> = [];
   if (switches > 0) chips.push({ icon: Lightbulb, label: isRTL ? `${switches} مفاتيح` : `${switches} Switches` });
+  if (curtains > 0) chips.push({ icon: Blinds, label: isRTL ? `${curtains} ستارة` : `${curtains} Curtain` });
   if (ac > 0) chips.push({ icon: Thermometer, label: isRTL ? `${ac} تكييف` : `${ac} AC` });
   if (locks > 0) chips.push({ icon: Lock, label: isRTL ? `${locks} قفل` : `${locks} Lock` });
   if (cameras > 0) chips.push({ icon: Camera, label: isRTL ? `${cameras} كاميرا` : `${cameras} Cams` });
@@ -90,8 +101,6 @@ export function SmartBundles() {
   const { reducedMotion } = useMotionPreferences();
   const { products, bundles, bundlesSettled } = useHomeCatalog();
   const { iconRef: viewAllArrowRef, triggerProps: viewAllTrigger } = useAnimatedIconTrigger();
-
-  const displayBundles = useMemo(() => bundles.slice(0, 4), [bundles]);
 
   const productLookup = useMemo(() => {
     const byId = new Map<string, (typeof products)[number]>();
@@ -115,28 +124,31 @@ export function SmartBundles() {
       />
       <div className="container px-4 sm:px-6 md:px-12 max-w-[1440px]">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8 sm:mb-10">
-          <div>
+          <div className="max-w-2xl">
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary font-semibold text-xs uppercase tracking-[0.14em] mb-2">
-              {isRTL ? 'باقات متكاملة · تركيب مجاني معتمد' : 'Complete Home Packages · Free Install'}
+              {isRTL ? 'باقات جاهزة للبيت المصري · تركيب مجاني' : 'Ready Home Packages · Free Install'}
             </span>
-            <h2 id="visual-bundles-heading" className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-foreground">
-              {isRTL ? 'اختر باقة جاهزة على مقاس بيتك' : 'Pick a Package Sized to Your Home'}
+            <h2 id="visual-bundles-heading" className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-foreground leading-snug">
+              {isRTL
+                ? 'من أول ليلة في شقتك الجديدة… والبيت جاهز يشتغل كله مع بعض'
+                : 'Your first evening in the apartment, and every room already works together'}
             </h2>
           </div>
 
-          <Link to="/bundles" className="inline-flex items-center self-start sm:self-auto" {...viewAllTrigger}>
+          <Link to="/bundles" className="inline-flex items-center self-start sm:self-auto shrink-0" {...viewAllTrigger}>
             <AnimatedButton azkaVariant="glass" className="min-h-[44px] h-11 px-6 text-sm">
-              <span>{isRTL ? 'عرض جميع الباقات' : 'Compare All 6 Packages'}</span>
+              <span>{isRTL ? 'استعراض وتخصيص الباقات' : 'Compare & Customize All 6'}</span>
               <ArrowNarrowRightIcon ref={viewAllArrowRef} size={16} strokeWidth={2} className={cn(isRTL && 'rotate-180')} />
             </AnimatedButton>
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-          {displayBundles.map((bundle) => {
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {bundles.map((bundle) => {
             const installSaving = Math.max(0, bundle.originalPrice - bundle.priceEgp);
             const visual = PACKAGE_VISUALS[bundle.id] ?? PACKAGE_VISUALS.studio;
             const deviceChips = getBundleDeviceChips(bundle, isRTL);
+            const sceneMoment = getBundleSceneMoment(bundle.id, isRTL);
             const itemThumbs = (bundle.items ?? [])
               .map(
                 (it) =>
@@ -153,21 +165,21 @@ export function SmartBundles() {
                 data-testid={`home-bundle-card-${bundle.id}`}
                 className={cn(
                   'relative overflow-hidden rounded-3xl azka-glass border flex flex-col justify-between transition-all hover:border-primary/55',
-                  bundle.popular ? 'border-primary/50' : 'border-border/80',
+                  bundle.popular ? 'border-primary/55' : 'border-border/80',
                 )}
               >
                 {bundle.popular && !reducedMotion && (
                   <BorderBeam size={200} duration={12} borderWidth={1.5} colorFrom="#2DD4BF" colorTo="#8B5CF6" />
                 )}
 
-                {/* Visual Home Package Header */}
+                {/* Visual Home Package Header — Scene Moment First */}
                 <div
                   className={cn(
-                    'relative p-5 pb-4 bg-gradient-to-br border-b border-border/50 flex items-center justify-between gap-4',
+                    'relative p-5 pb-4 bg-gradient-to-br border-b border-border/50 space-y-3',
                     visual.aura,
                   )}
                 >
-                  <div className="space-y-2 min-w-0">
+                  <div className="flex items-start justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 rounded-full bg-[#070D16]/75 border border-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-slate-100">
                         <Home className="h-3 w-3 text-teal-400 shrink-0" aria-hidden="true" />
@@ -180,43 +192,49 @@ export function SmartBundles() {
                       )}
                     </div>
 
-                    <h3 className="font-display text-lg sm:text-xl font-bold text-white break-words">
-                      {isRTL ? bundle.nameAr : bundle.nameEn}
-                    </h3>
+                    {/* Live Device Thumbnails Stack */}
+                    {itemThumbs.length > 0 && (
+                      <div className="flex -space-x-2 rtl:space-x-reverse shrink-0">
+                        {itemThumbs.map((prod, idx) => (
+                          <div
+                            key={`${bundle.id}-thumb-${idx}`}
+                            className="h-10 w-10 rounded-xl overflow-hidden ring-2 ring-[#0A1322] shadow-sm"
+                          >
+                            <SmartProductImage
+                              src={getProductImage(prod!)}
+                              alt={prod!.name}
+                              variant="thumb"
+                              sizes="40px"
+                              className="h-full w-full rounded-xl"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  {/* Live Device Thumbnails Stack */}
-                  {itemThumbs.length > 0 && (
-                    <div className="flex -space-x-2 rtl:space-x-reverse shrink-0">
-                      {itemThumbs.map((prod, idx) => (
-                        <div
-                          key={`${bundle.id}-thumb-${idx}`}
-                          className="h-11 w-11 rounded-xl azka-studio-surface p-1 ring-2 ring-[#0A1322] shadow-sm flex items-center justify-center"
-                        >
-                          <img
-                            src={getProductImage(prod!)}
-                            alt={prod!.name}
-                            loading="lazy"
-                            onError={(e) => {
-                              (e.currentTarget as HTMLImageElement).src = productPlaceholder;
-                            }}
-                            className="h-full w-full object-contain"
-                          />
-                        </div>
-                      ))}
-                    </div>
-                  )}
+                  <div className="space-y-1">
+                    <h3
+                      data-testid={`bundle-moment-${bundle.id}`}
+                      className="font-display text-lg sm:text-xl font-bold text-white leading-snug"
+                    >
+                      {sceneMoment}
+                    </h3>
+                    <p className="text-xs font-medium text-teal-200/90">
+                      {isRTL ? bundle.nameAr : bundle.nameEn}
+                    </p>
+                  </div>
                 </div>
 
-                {/* Package Body: Chips + Live Total + CTA */}
+                {/* Package Body: Compact Included Chips + Live Total + CTA */}
                 <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     {deviceChips.map((chip) => {
                       const Icon = chip.icon;
                       return (
                         <span
                           key={chip.label}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-background/65 border border-border/70 px-2.5 py-1.5 text-xs font-medium text-foreground/90"
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-background/65 border border-border/70 px-2.5 py-1 text-xs font-medium text-foreground/90"
                         >
                           <Icon className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
                           <span>{chip.label}</span>
@@ -225,7 +243,7 @@ export function SmartBundles() {
                     })}
                   </div>
 
-                  <div className="pt-3 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
+                  <div className="pt-3 border-t border-border/60 flex flex-wrap items-end justify-between gap-3">
                     <div>
                       {bundlesSettled ? (
                         <div className="space-y-1">
@@ -234,35 +252,33 @@ export function SmartBundles() {
                               data-testid={`bundle-live-price-${bundle.id}`}
                               dir={isRTL ? 'rtl' : 'ltr'}
                               style={{ unicodeBidi: 'isolate' }}
-                              className="font-display text-2xl font-bold text-foreground tabular-nums"
+                              className="font-display text-xl sm:text-2xl font-bold text-foreground tabular-nums"
                             >
                               {formatPrice(bundle.priceEgp)}
                             </span>
                             <span
                               dir={isRTL ? 'rtl' : 'ltr'}
                               style={{ unicodeBidi: 'isolate' }}
-                              className="text-xs sm:text-sm azka-old-price"
+                              className="text-xs azka-old-price"
                             >
                               {formatPrice(bundle.originalPrice)}
                             </span>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {bundle.freeInstallation && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 border border-success/30 px-2 py-0.5 text-[11px] font-semibold text-success">
-                                <GearIcon size={11} strokeWidth={2} />
-                                <span>
-                                  {installSaving > 0
-                                    ? isRTL
-                                      ? `تركيب مجاني · وفّر ${formatPrice(installSaving)}`
-                                      : `Free Install · Save ${formatPrice(installSaving)}`
-                                    : isRTL
-                                      ? 'تركيب مجاني'
-                                      : 'Free Install'}
-                                </span>
+                          {bundle.freeInstallation && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-success/15 border border-success/30 px-2 py-0.5 text-[11px] font-semibold text-success">
+                              <GearIcon size={11} strokeWidth={2} />
+                              <span>
+                                {installSaving > 0
+                                  ? isRTL
+                                    ? `تركيب مجاني · وفّر ${formatPrice(installSaving)}`
+                                    : `Free Install · Save ${formatPrice(installSaving)}`
+                                  : isRTL
+                                    ? 'تركيب مجاني'
+                                    : 'Free Install'}
                               </span>
-                            )}
-                          </div>
+                            </span>
+                          )}
                         </div>
                       ) : (
                         <div className="space-y-1.5" aria-label={isRTL ? 'جاري حساب السعر الفعلي' : 'Calculating live total'}>
@@ -278,7 +294,7 @@ export function SmartBundles() {
                         className="min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
                       >
                         <SlidersHorizontal className="me-1.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        <span>{isRTL ? 'تخصيص الباقة' : 'Customize Kit'}</span>
+                        <span>{isRTL ? 'عرض الباقة' : 'View Kit'}</span>
                         <ArrowRight className={cn('ms-1 h-3.5 w-3.5 shrink-0', isRTL && 'rotate-180')} aria-hidden="true" />
                       </Button>
                     </Link>

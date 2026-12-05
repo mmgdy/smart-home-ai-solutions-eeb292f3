@@ -219,7 +219,11 @@
   }
 
   .azka-studio-surface {
-    @apply bg-gradient-to-b from-white to-slate-100 ring-1 ring-slate-200/80 dark:ring-white/15;
+    @apply bg-gradient-to-b from-[#EDF2F7] via-[#F4F7FA] to-[#E2E8F0] ring-1 ring-slate-300/85 dark:ring-white/15 shadow-inner;
+  }
+
+  .azka-product-stage {
+    @apply bg-gradient-to-b from-[#EAEFF6] via-[#F3F6FA] to-[#DFE6F0] ring-1 ring-slate-300/85 dark:ring-slate-600/55 shadow-[inset_0_1px_2px_rgba(255,255,255,0.85),inset_0_-4px_12px_rgba(15,23,42,0.06)];
   }
 
   .azka-old-price {

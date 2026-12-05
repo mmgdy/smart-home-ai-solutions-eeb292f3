@@ -53,6 +53,38 @@ const MINIR4M_ITEM = {
   slug: 'sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m',
 } as const;
 
+export const BUNDLE_SCENE_MOMENTS: Record<string, { en: string; ar: string }> = {
+  studio: {
+    en: 'One room that starts to feel alive',
+    ar: 'أوضة واحدة تبدأ تحس بيك',
+  },
+  '2bed': {
+    en: 'A small apartment with big-home comfort',
+    ar: 'شقة صغيرة براحة بيت كبير',
+  },
+  '3bed': {
+    en: 'Every room tuned to the person in it',
+    ar: 'كل أوضة على مزاج اللي فيها',
+  },
+  'villa-security': {
+    en: 'The house stays guarded while you are out',
+    ar: 'البيت مقفول عليك وانت برا',
+  },
+  energy: {
+    en: 'A calmer bill without feeling restricted',
+    ar: 'فاتورة أهدى من غير ما تحس إنك مقصّر',
+  },
+  'villa-full': {
+    en: 'The whole villa moves like it understands you',
+    ar: 'البيت كله يتحرك كأنه فاهمك',
+  },
+};
+
+export function getBundleSceneMoment(bundleId: string, isRTL: boolean): string {
+  const entry = BUNDLE_SCENE_MOMENTS[bundleId] ?? BUNDLE_SCENE_MOMENTS.studio;
+  return isRTL ? entry.ar : entry.en;
+}
+
 export const defaultBundles: AdminBundle[] = [
   {
     id: 'studio',

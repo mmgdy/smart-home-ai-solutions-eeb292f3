@@ -15,11 +15,13 @@ import {
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { SMART_ROOMS, getRoomConfig, pickRoomProducts, type RoomId } from '@/lib/rooms';
+import { getBundleSceneMoment } from '@/lib/bundles';
 import { useHomeCatalog } from '@/hooks/useHomeCatalog';
 import { ProductCard } from '@/components/products/ProductCard';
+import { SmartProductImage } from '@/components/products/SmartProductImage';
 import { Button } from '@/components/ui/button';
 import { useMotionPreferences } from '@/hooks/useMotionPreferences';
-import { getProductImage, productPlaceholder } from '@/lib/productImage';
+import { getProductImage } from '@/lib/productImage';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 
 const ROOM_ICONS: Record<RoomId, typeof Sofa> = {
@@ -30,6 +32,116 @@ const ROOM_ICONS: Record<RoomId, typeof Sofa> = {
   'kitchen-dining': Utensils,
   'villa-exterior': Trees,
 };
+
+function RoomArchitecturalScene({ roomId, accentFrom, accentTo }: { roomId: RoomId; accentFrom: string; accentTo: string }) {
+  return (
+    <svg
+      viewBox="0 0 420 230"
+      aria-hidden="true"
+      className="absolute inset-0 h-full w-full"
+      preserveAspectRatio="xMidYMid slice"
+    >
+      <defs>
+        <radialGradient id={`room-aura-${roomId}`} cx="50%" cy="28%" r="65%">
+          <stop offset="0%" stopColor={accentFrom} stopOpacity="0.38" />
+          <stop offset="58%" stopColor={accentTo} stopOpacity="0.12" />
+          <stop offset="100%" stopColor="#070D16" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id={`floor-grad-${roomId}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0D192B" stopOpacity="0.6" />
+          <stop offset="100%" stopColor="#060B14" stopOpacity="0.95" />
+        </linearGradient>
+      </defs>
+
+      {/* Ambient Room Aura + Perspective Walls & Floor */}
+      <rect width="420" height="230" fill={`url(#room-aura-${roomId})`} />
+      <polygon points="0,230 58,168 362,168 420,230" fill={`url(#floor-grad-${roomId})`} />
+      <rect x="58" y="26" width="304" height="142" fill="none" stroke="rgba(148,163,184,0.22)" strokeWidth="1.2" />
+      <line x1="0" y1="0" x2="58" y2="26" stroke="rgba(148,163,184,0.18)" strokeWidth="1" />
+      <line x1="420" y1="0" x2="362" y2="26" stroke="rgba(148,163,184,0.18)" strokeWidth="1" />
+      <line x1="0" y1="230" x2="58" y2="168" stroke="rgba(148,163,184,0.22)" strokeWidth="1" />
+      <line x1="420" y1="230" x2="362" y2="168" stroke="rgba(148,163,184,0.22)" strokeWidth="1" />
+
+      {roomId === 'entrance' && (
+        <g>
+          {/* Armored Entry Door + Smart Lock Glow + Hallway Sconce */}
+          <rect x="115" y="44" width="76" height="124" rx="4" fill="#0F1E33" stroke="rgba(45,212,191,0.45)" strokeWidth="1.4" />
+          <rect x="125" y="54" width="56" height="104" rx="2" fill="none" stroke="rgba(148,163,184,0.2)" strokeWidth="1" />
+          <rect x="174" y="100" width="7" height="22" rx="3" fill="#2DD4BF" opacity="0.9" />
+          <circle cx="210" cy="48" r="14" fill="#FBBF24" opacity="0.28" />
+          <circle cx="210" cy="48" r="4" fill="#FDE68A" />
+          <rect x="255" y="76" width="44" height="32" rx="5" fill="#0A1526" stroke="rgba(56,189,248,0.45)" strokeWidth="1.2" />
+          <rect x="261" y="82" width="32" height="20" rx="2" fill="rgba(45,212,191,0.18)" />
+        </g>
+      )}
+
+      {roomId === 'living-room' && (
+        <g>
+          {/* Balcony Curtains + Cinema Screen + Low Sofa */}
+          <rect x="172" y="42" width="96" height="96" rx="5" fill="rgba(56,189,248,0.08)" stroke="rgba(148,163,184,0.28)" />
+          <rect x="172" y="42" width="22" height="96" fill="rgba(15,23,42,0.85)" stroke="rgba(45,212,191,0.3)" />
+          <rect x="246" y="42" width="22" height="96" fill="rgba(15,23,42,0.85)" stroke="rgba(45,212,191,0.3)" />
+          <rect x="82" y="64" width="66" height="42" rx="4" fill="rgba(139,92,246,0.22)" stroke="rgba(167,139,250,0.55)" strokeWidth="1.3" />
+          <rect x="140" y="142" width="150" height="26" rx="8" fill="#13233B" stroke="rgba(45,212,191,0.3)" />
+          <rect x="292" y="48" width="52" height="16" rx="4" fill="#0F1F35" stroke="rgba(56,189,248,0.45)" />
+        </g>
+      )}
+
+      {roomId === 'bedroom' && (
+        <g>
+          {/* Morning Sunlight Window + Bed Silhouette + Bedside Lamps */}
+          <rect x="155" y="38" width="110" height="74" rx="6" fill="rgba(251,191,36,0.16)" stroke="rgba(251,191,36,0.45)" />
+          <circle cx="210" cy="68" r="22" fill="rgba(251,191,36,0.28)" />
+          <rect x="132" y="128" width="156" height="40" rx="8" fill="#122138" stroke="rgba(148,163,184,0.3)" />
+          <rect x="146" y="116" width="54" height="16" rx="5" fill="#1E3354" />
+          <rect x="220" y="116" width="54" height="16" rx="5" fill="#1E3354" />
+          <circle cx="102" cy="122" r="10" fill="rgba(251,191,36,0.35)" />
+          <rect x="304" y="88" width="28" height="24" rx="5" fill="#0D1A2D" stroke="rgba(56,189,248,0.45)" />
+        </g>
+      )}
+
+      {roomId === 'kids-room' && (
+        <g>
+          {/* Starry Night Window + Cozy Bed + Soft Nightlight + Pan Camera */}
+          <rect x="165" y="42" width="88" height="66" rx="6" fill="rgba(14,165,233,0.1)" stroke="rgba(56,189,248,0.35)" />
+          <circle cx="192" cy="64" r="2" fill="#BAE6FD" />
+          <circle cx="225" cy="58" r="2.5" fill="#FDE68A" />
+          <circle cx="212" cy="80" r="1.8" fill="#BAE6FD" />
+          <rect x="108" y="124" width="116" height="44" rx="8" fill="#13233A" stroke="rgba(45,212,191,0.32)" />
+          <circle cx="126" cy="108" r="13" fill="rgba(251,191,36,0.3)" />
+          <circle cx="294" cy="60" r="11" fill="#0F1F36" stroke="rgba(56,189,248,0.6)" strokeWidth="1.4" />
+          <circle cx="294" cy="60" r="4" fill="#38BDF8" />
+        </g>
+      )}
+
+      {roomId === 'kitchen-dining' && (
+        <g>
+          {/* Warm Dining Pendant Lamps + Island Counter + Cabinet Strip */}
+          <line x1="175" y1="26" x2="175" y2="62" stroke="rgba(251,191,36,0.5)" strokeWidth="1.5" />
+          <line x1="225" y1="26" x2="225" y2="62" stroke="rgba(251,191,36,0.5)" strokeWidth="1.5" />
+          <circle cx="175" cy="66" r="12" fill="rgba(251,191,36,0.35)" />
+          <circle cx="225" cy="66" r="12" fill="rgba(251,191,36,0.35)" />
+          <rect x="108" y="122" width="204" height="46" rx="6" fill="#101F34" stroke="rgba(45,212,191,0.32)" />
+          <line x1="114" y1="124" x2="306" y2="124" stroke="#FBBF24" strokeOpacity="0.55" strokeWidth="2" />
+        </g>
+      )}
+
+      {roomId === 'villa-exterior' && (
+        <g>
+          {/* Modern Egyptian Villa Facade + Lit Garden Path Bollards + Gate */}
+          <rect x="150" y="54" width="145" height="114" rx="4" fill="#0E1C30" stroke="rgba(148,163,184,0.3)" />
+          <rect x="172" y="74" width="46" height="36" rx="3" fill="rgba(251,191,36,0.22)" stroke="rgba(251,191,36,0.45)" />
+          <rect x="234" y="74" width="42" height="36" rx="3" fill="rgba(251,191,36,0.18)" stroke="rgba(251,191,36,0.4)" />
+          <rect x="86" y="102" width="54" height="66" rx="3" fill="#091322" stroke="rgba(45,212,191,0.45)" />
+          <circle cx="195" cy="186" r="11" fill="rgba(45,212,191,0.26)" />
+          <circle cx="248" cy="194" r="11" fill="rgba(45,212,191,0.26)" />
+          <rect x="193" y="178" width="4" height="14" rx="2" fill="#5EEAD4" />
+          <rect x="246" y="186" width="4" height="14" rx="2" fill="#5EEAD4" />
+        </g>
+      )}
+    </svg>
+  );
+}
 
 export function RoomExplorer() {
   const { isRTL, formatPrice } = useLanguage();
@@ -78,29 +190,31 @@ export function RoomExplorer() {
     >
       <div className="container px-4 sm:px-6 md:px-12 max-w-[1440px]">
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 mb-6">
-          <div>
+          <div className="max-w-2xl">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-xs font-semibold uppercase tracking-[0.14em] text-primary mb-2">
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              {isRTL ? 'جولة داخل غرف المنزل' : 'Room-by-Room Journey'}
+              {isRTL ? 'جولة داخل بيتك المصري' : 'Walk Through the Home'}
             </span>
-            <h2 id="room-explorer-heading" className="font-display text-2xl sm:text-3xl font-bold text-foreground">
-              {isRTL ? 'تجوّل في كل غرفة واكتشف حلولها' : 'Walk Through Every Smart Room'}
+            <h2 id="room-explorer-heading" className="font-display text-2xl sm:text-3xl font-bold text-foreground leading-snug">
+              {isRTL
+                ? 'من قعدة الكنبة آخر الليل لحد شمس الصبح في أوضتك'
+                : 'From midnight on the couch to first light in the bedroom'}
             </h2>
           </div>
           <Link
             to={room.shopHref}
-            className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-semibold text-primary hover:underline self-start sm:self-auto"
+            className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-semibold text-primary hover:underline self-start sm:self-auto shrink-0"
           >
             <span>{isRTL ? `عرض أجهزة ${room.nameAr}` : `All ${room.nameEn} Devices`}</span>
             <ArrowRight className={cn('h-4 w-4 shrink-0', isRTL && 'rotate-180')} aria-hidden="true" />
           </Link>
         </div>
 
-        {/* 6-Room Swipeable Selector Strip */}
+        {/* 6-Room Horizontal / Swipeable Selector Strip */}
         <div
           role="tablist"
           aria-label={isRTL ? 'اختر غرفة' : 'Select a room'}
-          className="flex items-center gap-2 overflow-x-auto snap-x snap-mandatory pb-2 mb-6 -mx-1 px-1"
+          className="flex lg:flex-wrap items-center gap-2 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-2 lg:pb-0 mb-6 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {SMART_ROOMS.map((item) => {
             const Icon = ROOM_ICONS[item.id];
@@ -140,7 +254,7 @@ export function RoomExplorer() {
           }}
         >
           <div className="grid gap-6 lg:grid-cols-[1.05fr_1.25fr] items-center">
-            {/* Emotional Headline + Short Note + Active Hotspot Link Card */}
+            {/* Emotional Scene Headline + One Short Sentence + Active Hotspot Link Card */}
             <div className="space-y-4 min-w-0">
               <div className="inline-flex items-center gap-2 rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs font-semibold text-teal-300">
                 <span className="h-2 w-2 rounded-full bg-teal-400" aria-hidden="true" />
@@ -167,16 +281,14 @@ export function RoomExplorer() {
                     {spotProduct && (
                       <Link
                         to={`/products/${spotProduct.slug}`}
-                        className="h-12 w-12 shrink-0 rounded-xl azka-studio-surface p-1 flex items-center justify-center"
+                        className="h-12 w-12 shrink-0 rounded-xl overflow-hidden"
                       >
-                        <img
+                        <SmartProductImage
                           src={getProductImage(spotProduct)}
                           alt={spotProduct.name}
-                          loading="lazy"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src = productPlaceholder;
-                          }}
-                          className="h-full w-full object-contain"
+                          variant="thumb"
+                          sizes="48px"
+                          className="h-full w-full rounded-xl"
                         />
                       </Link>
                     )}
@@ -224,43 +336,13 @@ export function RoomExplorer() {
               )}
             </div>
 
-            {/* Interactive Room Diagram Canvas with Tappable Hotspots */}
-            <div className="relative h-[210px] sm:h-[250px] rounded-2xl border border-slate-700/75 bg-gradient-to-br from-[#0F1B2E] via-[#09111E] to-[#060B14] overflow-hidden">
-              {/* Architectural Room Perspective Lines */}
-              <svg
-                viewBox="0 0 400 220"
-                aria-hidden="true"
-                className="absolute inset-0 h-full w-full opacity-45"
-                preserveAspectRatio="none"
-              >
-                <defs>
-                  <radialGradient id={`glow-${activeRoom}`} cx="50%" cy="30%" r="60%">
-                    <stop offset="0%" stopColor={room.accentFrom} stopOpacity="0.4" />
-                    <stop offset="100%" stopColor="#070D16" stopOpacity="0" />
-                  </radialGradient>
-                </defs>
-                <rect width="400" height="220" fill={`url(#glow-${activeRoom})`} />
-                <path
-                  d="M 55 32 L 345 32 L 345 162 L 55 162 Z"
-                  fill="none"
-                  stroke="rgba(148,163,184,0.28)"
-                  strokeWidth="1.2"
-                />
-                <line x1="0" y1="0" x2="55" y2="32" stroke="rgba(148,163,184,0.22)" strokeWidth="1" />
-                <line x1="400" y1="0" x2="345" y2="32" stroke="rgba(148,163,184,0.22)" strokeWidth="1" />
-                <line x1="0" y1="220" x2="55" y2="162" stroke="rgba(148,163,184,0.22)" strokeWidth="1" />
-                <line x1="400" y1="220" x2="345" y2="162" stroke="rgba(148,163,184,0.22)" strokeWidth="1" />
-                <rect
-                  x="130"
-                  y="48"
-                  width="140"
-                  height="88"
-                  rx="6"
-                  fill="rgba(23,207,185,0.06)"
-                  stroke="rgba(45,212,191,0.3)"
-                  strokeWidth="1"
-                />
-              </svg>
+            {/* Interactive Room Architectural Scene Canvas with Tappable Hotspots */}
+            <div className="relative h-[220px] sm:h-[260px] rounded-2xl border border-slate-700/75 bg-gradient-to-br from-[#0F1B2E] via-[#09111E] to-[#060B14] overflow-hidden shadow-inner">
+              <RoomArchitecturalScene
+                roomId={activeRoom}
+                accentFrom={room.accentFrom}
+                accentTo={room.accentTo}
+              />
 
               {/* Tappable Room Hotspots */}
               {room.hotspots.map((spot) => {
@@ -289,7 +371,7 @@ export function RoomExplorer() {
           </div>
         </div>
 
-        {/* 3 Live Room Products + 1 Live Room Bundle Card */}
+        {/* 3 Live Room Products + 1 Matched Room Bundle Card */}
         {isLoadingProducts ? (
           <div className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4" aria-busy="true">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -302,8 +384,12 @@ export function RoomExplorer() {
           </div>
         ) : (
           <div data-testid="room-cards-grid" className="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4">
-            {roomProducts.map((product) => (
-              <ProductCard key={`${activeRoom}-${product.id}`} product={product} />
+            {roomProducts.map((product, idx) => (
+              <ProductCard
+                key={`${activeRoom}-${product.id}`}
+                product={product}
+                priority={idx < 2}
+              />
             ))}
 
             {matchedBundle && (
@@ -321,15 +407,13 @@ export function RoomExplorer() {
                     )}
                   </div>
 
+                  <p className="text-xs sm:text-sm font-semibold text-primary leading-snug">
+                    {getBundleSceneMoment(matchedBundle.id, isRTL)}
+                  </p>
+
                   <h3 className="font-display text-base sm:text-lg font-bold text-foreground leading-snug">
                     {isRTL ? matchedBundle.nameAr : matchedBundle.nameEn}
                   </h3>
-
-                  <p className="text-xs text-muted-foreground">
-                    {isRTL
-                      ? `${matchedBundle.devicesAr.length} أجهزة متكاملة جاهزة للتركيب`
-                      : `${matchedBundle.devicesEn.length} matched devices ready to install`}
-                  </p>
                 </div>
 
                 <div className="mt-4 pt-3 border-t border-border/60 space-y-3">

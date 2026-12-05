@@ -3,7 +3,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { Layout } from '@/components/layout/Layout';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Check, Wifi, Sparkles, Settings2, Loader2, AlertTriangle } from 'lucide-react';
+import { Check, Sparkles, Settings2, Loader2, AlertTriangle, Home, ChevronDown } from 'lucide-react';
 import ShoppingCartIcon from '@/components/icons/shopping-cart-icon';
 import GearIcon from '@/components/icons/gear-icon';
 import { ShimmerButton } from '@/components/magicui/ShimmerButton';
@@ -25,10 +25,15 @@ import {
   defaultBundles,
   getBundleCompositionBreakdown,
   getBundleProductRefs,
+  getBundleSceneMoment,
   normalizeBundles,
   syncBundlesWithCatalog,
   type ResolvedBundleEntry,
 } from '@/lib/bundles';
+import { PACKAGE_VISUALS, getBundleDeviceChips } from '@/components/home/SmartBundles';
+import { SmartProductImage } from '@/components/products/SmartProductImage';
+import { getProductImage } from '@/lib/productImage';
+import { cn } from '@/lib/utils';
 import { supabase } from '@/integrations/supabase/client';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import { GlowBorderCard } from '@/components/vengeance/GlowBorderCard';
@@ -289,9 +294,11 @@ const Bundles = () => {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
-              className="font-display text-3xl md:text-5xl font-bold mb-4"
+              className="font-display text-3xl md:text-5xl font-bold mb-4 leading-snug"
             >
-              {isRTL ? 'باقات المنزل الذكي' : 'Smart Home Bundles'}
+              {isRTL
+                ? 'من أول ليلة في البيت… وكل أوضة بتشتغل مع التانية'
+                : 'Walk in on day one, and every room already responds together'}
             </motion.h1>
             <motion.p
               initial={{ opacity: 0, y: 20 }}
@@ -300,16 +307,29 @@ const Bundles = () => {
               className="text-muted-foreground max-w-2xl mx-auto"
             >
               {isRTL
-                ? 'باقات ذكية متكاملة بأسعار الأجهزة الفعلية في الكتالوج مع تركيب احترافي وبرمجة مجانية بالكامل (وفّر رسوم التركيب ٢٠٪).'
-                : 'Complete smart home bundles priced at the exact sum of their catalog devices — with FREE certified installation & setup (save the 20% installation fee).'}
+                ? 'باقات منزلية متكاملة بأسعار الكتالوج المباشرة، مع تركيب احترافي معتمد وبرمجة المشاهد مجاناً داخل الباقة.'
+                : 'Visual home packages priced directly from live catalog devices — with FREE certified installation and scene setup included.'}
             </motion.p>
           </div>
 
           {/* Bundles grid */}
-          <div className="container px-6 md:px-12">
+          <div className="container px-4 sm:px-6 md:px-12">
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-7xl mx-auto">
               {bundles.map((bundle, index) => {
                 const freeInstallValue = Math.max(0, bundle.originalPrice - bundle.priceEgp);
+                const visual = PACKAGE_VISUALS[bundle.id] ?? PACKAGE_VISUALS.studio;
+                const deviceChips = getBundleDeviceChips(bundle, isRTL);
+                const sceneMoment = getBundleSceneMoment(bundle.id, isRTL);
+                const itemThumbs = (bundle.items ?? [])
+                  .map(
+                    (it) =>
+                      allProducts.find((p) => p.id === it.productId) ||
+                      allProducts.find((p) => it.slug && p.slug === it.slug) ||
+                      null,
+                  )
+                  .filter(Boolean)
+                  .slice(0, 4);
+
                 const cardBody = (
                   <motion.div
                     id={bundle.popular ? undefined : bundle.id}
@@ -318,125 +338,182 @@ const Bundles = () => {
                     transition={{ delay: index * 0.05 }}
                     className={
                       bundle.popular
-                        ? 'relative p-6 flex flex-col h-full'
-                        : 'relative overflow-hidden rounded-2xl azka-glass border border-border/80 p-6 hover:border-primary/45 transition-all flex flex-col h-full'
+                        ? 'relative overflow-hidden rounded-2xl flex flex-col h-full'
+                        : 'relative overflow-hidden rounded-2xl azka-glass border border-border/80 hover:border-primary/45 transition-all flex flex-col h-full'
                     }
                   >
                     {bundle.popular && (
                       <BorderBeam size={180} duration={12} borderWidth={1.5} colorFrom="#2DD4BF" colorTo="#8B5CF6" />
                     )}
-                    <div className="flex items-start justify-between mb-3 gap-2">
-                      <div>
-                        {bundle.popular && (
-                          <span className="inline-flex items-center px-2.5 py-0.5 mb-2 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] text-[10px] font-bold">
-                            {isRTL ? 'الأكثر مبيعاً' : 'Most Popular'}
+
+                    {/* Visual Room Package Header — Scene Moment First */}
+                    <div
+                      className={cn(
+                        'p-5 pb-4 bg-gradient-to-br border-b border-border/50 space-y-3',
+                        visual.aura,
+                      )}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#070D16]/75 border border-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-slate-100">
+                            <Home className="h-3 w-3 text-teal-400 shrink-0" aria-hidden="true" />
+                            <span>{isRTL ? visual.roomBadgeAr : visual.roomBadgeEn}</span>
+                          </span>
+                          {bundle.popular && (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] text-[10px] font-bold">
+                              {isRTL ? 'الأكثر طلباً' : 'Most Popular'}
+                            </span>
+                          )}
+                        </div>
+
+                        {bundle.freeInstallation && (
+                          <span className="text-[11px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-0.5 rounded-full shrink-0">
+                            {isRTL ? 'تركيب مجاني' : 'FREE Install'}
                           </span>
                         )}
-                        <h3 className="font-display text-lg font-bold text-foreground">
-                          {isRTL ? bundle.nameAr : bundle.nameEn}
-                        </h3>
                       </div>
-                      <span className="text-xs font-bold text-success bg-success/10 border border-success/20 px-2.5 py-1 rounded-full shrink-0">
-                        {isRTL ? 'تركيب مجاني' : 'FREE Install'}
-                      </span>
+
+                      <div className="flex items-end justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <h2 className="font-display text-lg sm:text-xl font-bold text-white leading-snug">
+                            {sceneMoment}
+                          </h2>
+                          <p className="text-xs font-semibold text-teal-200/90">
+                            {isRTL ? bundle.nameAr : bundle.nameEn}
+                          </p>
+                        </div>
+
+                        {itemThumbs.length > 0 && (
+                          <div className="flex -space-x-2 rtl:space-x-reverse shrink-0">
+                            {itemThumbs.map((prod, idx) => (
+                              <div
+                                key={`${bundle.id}-pthumb-${idx}`}
+                                className="h-10 w-10 rounded-xl overflow-hidden ring-2 ring-[#0A1322] shadow-sm"
+                              >
+                                <SmartProductImage
+                                  src={getProductImage(prod!)}
+                                  alt={prod!.name}
+                                  priority={index < 3}
+                                  variant="thumb"
+                                  sizes="40px"
+                                  className="h-full w-full rounded-xl"
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
 
-                    <p className="text-sm text-muted-foreground mb-4 leading-relaxed">
-                      {isRTL ? bundle.descAr : bundle.descEn}
-                    </p>
+                    <div className="p-5 flex flex-col flex-1 justify-between gap-4">
+                      <div className="space-y-4">
+                        {/* Price & Free-Install Saving */}
+                        <div data-testid={`bundle-price-${bundle.id}`}>
+                          {bundlesSettled ? (
+                            <>
+                              <div className="flex items-baseline gap-3 flex-wrap">
+                                <span
+                                  dir={isRTL ? 'rtl' : 'ltr'}
+                                  style={{ unicodeBidi: 'isolate' }}
+                                  className="font-display text-2xl font-bold text-foreground tabular-nums"
+                                >
+                                  {formatPrice(bundle.priceEgp)}
+                                </span>
+                                <span
+                                  dir={isRTL ? 'rtl' : 'ltr'}
+                                  style={{ unicodeBidi: 'isolate' }}
+                                  className="text-sm azka-old-price"
+                                >
+                                  {formatPrice(bundle.originalPrice)}
+                                </span>
+                              </div>
+                              {bundle.freeInstallation && (
+                                <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                                  <GearIcon size={13} strokeWidth={2} />
+                                  <span>
+                                    {isRTL
+                                      ? `تركيب احترافي مجاناً (وفّر ${formatPrice(freeInstallValue)})`
+                                      : `FREE Pro Installation (save ${formatPrice(freeInstallValue)})`}
+                                  </span>
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <div className="space-y-2 py-1" aria-label={isRTL ? 'جاري احتساب السعر المباشر' : 'Calculating live total'}>
+                              <div className="h-7 w-32 rounded bg-muted animate-pulse" />
+                              <div className="h-4 w-48 rounded bg-muted animate-pulse" />
+                            </div>
+                          )}
+                        </div>
 
-                    {/* Price */}
-                    <div className="mb-4" data-testid={`bundle-price-${bundle.id}`}>
-                      {bundlesSettled ? (
-                        <>
-                          <div className="flex items-baseline gap-3">
-                            <span
-                              dir={isRTL ? 'rtl' : 'ltr'}
-                              style={{ unicodeBidi: 'isolate' }}
-                              className="font-display text-2xl font-bold text-foreground tabular-nums"
-                            >
-                              {formatPrice(bundle.priceEgp)}
-                            </span>
-                            <span
-                              dir={isRTL ? 'rtl' : 'ltr'}
-                              style={{ unicodeBidi: 'isolate' }}
-                              className="text-sm azka-old-price"
-                            >
-                              {formatPrice(bundle.originalPrice)}
-                            </span>
-                          </div>
-                          <div className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                            <GearIcon size={13} strokeWidth={2} />
+                        {/* Compact Included-Item Chips */}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {deviceChips.map((chip) => {
+                            const Icon = chip.icon;
+                            return (
+                              <span
+                                key={chip.label}
+                                className="inline-flex items-center gap-1.5 rounded-xl bg-background/65 border border-border/70 px-2.5 py-1 text-xs font-medium text-foreground/90"
+                              >
+                                <Icon className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+                                <span>{chip.label}</span>
+                              </span>
+                            );
+                          })}
+                        </div>
+
+                        {/* Collapsible Included Devices Accordion (never a wall of specs by default) */}
+                        <details className="group rounded-xl border border-border/70 bg-background/40 px-3 py-2">
+                          <summary className="flex min-h-[36px] cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold text-foreground/90 select-none">
                             <span>
                               {isRTL
-                                ? `شامل التركيب الاحترافي مجاناً (بقيمة ${formatPrice(freeInstallValue)})`
-                                : `Includes FREE Pro Installation (worth ${formatPrice(freeInstallValue)})`}
+                                ? `عرض تفاصيل الأجهزة (${bundle.devicesAr.length}) · تركيب ${bundle.installTimeAr}`
+                                : `See all included devices (${bundle.devicesEn.length}) · ${bundle.installTimeEn}`}
                             </span>
+                            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
+                          </summary>
+                          <div className="mt-2 pt-2 border-t border-border/50 space-y-1.5">
+                            {(isRTL ? bundle.devicesAr : bundle.devicesEn).map((device) => (
+                              <div key={device} className="flex items-start gap-2 text-xs text-muted-foreground">
+                                <Check className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+                                <span dir={getTextDirection(device)} style={{ unicodeBidi: 'isolate' }}>
+                                  {isolateBidiUnits(device)}
+                                </span>
+                              </div>
+                            ))}
                           </div>
-                        </>
-                      ) : (
-                        <div className="space-y-2 py-1" aria-label={isRTL ? 'جاري احتساب السعر المباشر' : 'Calculating live total'}>
-                          <div className="h-7 w-32 rounded bg-muted animate-pulse" />
-                          <div className="h-4 w-48 rounded bg-muted animate-pulse" />
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Devices */}
-                    <div className="space-y-1.5 mb-4 flex-1">
-                      {(isRTL ? bundle.devicesAr : bundle.devicesEn).map((device) => (
-                        <div key={device} className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <Check className="h-3 w-3 text-primary flex-shrink-0" />
-                          <span>{device}</span>
-                        </div>
-                      ))}
-                    </div>
-
-                    {/* Savings & install time */}
-                    <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-success/10 border border-success/20 mb-3">
-                      <Wifi className="h-3 w-3 text-success flex-shrink-0" />
-                      <span className="text-xs font-medium text-success">
-                        {isRTL ? bundle.savingsAr : bundle.savingsEn}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between text-xs text-muted-foreground mb-4">
-                      <span>⏱ {isRTL ? bundle.installTimeAr : bundle.installTimeEn}</span>
-                      <div className="flex gap-1 flex-wrap justify-end">
-                        {bundle.badges.map((b) => (
-                          <span key={b} className="px-2 py-0.5 rounded-full bg-secondary/80 border border-border/60 text-[10px] font-medium">{b}</span>
-                        ))}
+                        </details>
                       </div>
-                    </div>
 
-                    {/* CTA */}
-                    <div className="flex gap-2">
-                      {bundle.popular ? (
-                        <ShimmerButton
-                          className="flex-1 h-11 min-h-[44px] px-4 text-sm"
-                          onClick={() => handleOrderBundle(bundle)}
-                        >
-                          <ShoppingCartIcon size={15} strokeWidth={2} />
-                          <span>{isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}</span>
-                        </ShimmerButton>
-                      ) : (
+                      {/* CTA */}
+                      <div className="flex gap-2 pt-1">
+                        {bundle.popular ? (
+                          <ShimmerButton
+                            className="flex-1 h-11 min-h-[44px] px-4 text-sm"
+                            onClick={() => handleOrderBundle(bundle)}
+                          >
+                            <ShoppingCartIcon size={15} strokeWidth={2} />
+                            <span>{isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}</span>
+                          </ShimmerButton>
+                        ) : (
+                          <Button
+                            className="flex-1 rounded-full h-11 min-h-[44px] text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
+                            onClick={() => handleOrderBundle(bundle)}
+                          >
+                            <ShoppingCartIcon size={15} strokeWidth={2} className="me-1.5" />
+                            {isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}
+                          </Button>
+                        )}
                         <Button
-                          className="flex-1 rounded-full h-11 min-h-[44px] text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
-                          onClick={() => handleOrderBundle(bundle)}
+                          variant="outline"
+                          className="rounded-full h-11 w-11 min-h-[44px] min-w-[44px] p-0 shrink-0"
+                          onClick={() => openCustomize(bundle)}
+                          title={isRTL ? 'تخصيص الباقة' : 'Customize bundle'}
+                          aria-label={isRTL ? 'تخصيص الباقة' : 'Customize bundle'}
                         >
-                          <ShoppingCartIcon size={15} strokeWidth={2} className="me-1.5" />
-                          {isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}
+                          <Settings2 className="h-4 w-4" />
                         </Button>
-                      )}
-                      <Button
-                        variant="outline"
-                        className="rounded-full h-11 w-11 min-h-[44px] min-w-[44px] p-0"
-                        onClick={() => openCustomize(bundle)}
-                        title={isRTL ? 'تخصيص الباقة' : 'Customize bundle'}
-                        aria-label={isRTL ? 'تخصيص الباقة' : 'Customize bundle'}
-                      >
-                        <Settings2 className="h-4 w-4" />
-                      </Button>
+                      </div>
                     </div>
                   </motion.div>
                 );

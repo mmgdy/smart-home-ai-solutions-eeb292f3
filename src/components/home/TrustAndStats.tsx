@@ -78,19 +78,21 @@ export const TrustAndStats = () => {
           })}
         </div>
 
-        {/* Final Conversion Close */}
+        {/* Final Conversion Close — Scene-First Moment */}
         <div
           data-testid="conversion-close"
           className="rounded-3xl border border-primary/35 bg-gradient-to-r from-[#0C1728] via-[#0A1322] to-[#0D1A2B] p-6 sm:p-8 text-center space-y-5"
         >
-          <div className="space-y-1.5 max-w-xl mx-auto">
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white">
-              {isRTL ? 'جاهز لتحويل بيتك إلى منزل ذكي؟' : 'Ready to Make Your Home Respond?'}
+          <div className="space-y-2 max-w-2xl mx-auto">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold text-white leading-snug">
+              {isRTL
+                ? 'الليلة الجاية وانت على الكنبة… خلي البيت هو اللي يطفي ويقفل ويطمّنك'
+                : 'Tomorrow night on the couch, let the house lock the door and dim the lights for you'}
             </h2>
             <p className="text-xs sm:text-sm text-slate-300">
               {isRTL
-                ? 'ابدأ بخطة ذكية مخصصة، أو اختر باقة جاهزة بالتركيب المجاني، أو تواصل مع مهندسينا مباشرة.'
-                : 'Build a custom room plan, pick a ready kit with free installation, or chat directly with our engineers.'}
+                ? 'ابدأ بخطة ذكية على مقاس غرفك، أو اختار باقة جاهزة بالتركيب المجاني، أو ابعتلنا على واتساب.'
+                : 'Start a room plan in two minutes, pick a ready package with free installation, or message our New Cairo team.'}
             </p>
           </div>
 
@@ -101,7 +103,7 @@ export const TrustAndStats = () => {
                 className="w-full sm:w-auto min-h-[48px] h-12 px-6 rounded-full font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
               >
                 <Sparkles className="me-2 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{isRTL ? 'صمّم خطتي الذكية' : 'Build My Plan'}</span>
+                <span>{isRTL ? 'ابني خطتي' : 'Build my plan'}</span>
               </Button>
             </Link>
 
@@ -112,7 +114,7 @@ export const TrustAndStats = () => {
                 className="w-full sm:w-auto min-h-[48px] h-12 px-6 rounded-full font-semibold border-slate-600 bg-slate-900/80 text-slate-100 hover:border-teal-400/60 hover:bg-slate-800"
               >
                 <Package className="me-2 h-4 w-4 text-teal-400 shrink-0" aria-hidden="true" />
-                <span>{isRTL ? 'تسوق الباقات' : 'Shop Bundles'}</span>
+                <span>{isRTL ? 'تسوّق الباقات' : 'Shop bundles'}</span>
               </Button>
             </Link>
 
@@ -128,7 +130,7 @@ export const TrustAndStats = () => {
                 className="w-full sm:w-auto min-h-[48px] h-12 px-6 rounded-full font-semibold border-emerald-500/45 bg-emerald-500/12 text-emerald-300 hover:bg-emerald-500/22"
               >
                 <WhatsappIcon size={18} strokeWidth={2} className="me-2 shrink-0" />
-                <span>{isRTL ? 'واتساب أزكاسمارت' : 'WhatsApp Azka'}</span>
+                <span>{isRTL ? 'واتساب أزكا' : 'WhatsApp Azka'}</span>
               </Button>
             </a>
           </div>

@@ -7,22 +7,22 @@ const PROTOCOLS = [
     name: 'Matter',
     icon: Cpu,
     href: '/products?q=Matter',
-    noteEn: 'Cross-platform local standard',
-    noteAr: 'معيار موحّد محلي وسريع',
+    noteEn: 'Shared home standard across apps',
+    noteAr: 'لغة موحّدة بين تطبيقات البيت',
   },
   {
     name: 'Zigbee',
     icon: Radio,
     href: '/products?q=Zigbee',
-    noteEn: 'Low-power sensor & switch mesh',
-    noteAr: 'شبكة مستقرة للحساسات والمفاتيح',
+    noteEn: 'Quiet mesh that keeps Wi-Fi light',
+    noteAr: 'شبكة هادئة تريّح الراوتر',
   },
   {
     name: 'Wi-Fi',
     icon: Wifi,
     href: '/products?q=Wi-Fi',
-    noteEn: 'Direct router connection, no hub',
-    noteAr: 'اتصال مباشر بالراوتر بدون هاب',
+    noteEn: 'Pairs straight to your home router',
+    noteAr: 'يرتبط بالراوتر مباشرة بدون هاب',
   },
 ];
 
@@ -32,7 +32,6 @@ const PLATFORMS = [
   'Amazon Alexa',
   'SmartThings',
   'Home Assistant',
-  'eWeLink',
 ];
 
 export function EcosystemStrip() {
@@ -45,12 +44,14 @@ export function EcosystemStrip() {
       className="py-14 bg-card/25 border-t border-border/60"
     >
       <div className="container px-4 sm:px-6 md:px-12 max-w-[1440px]">
-        <div className="text-center max-w-2xl mx-auto mb-8">
-          <span className="inline-flex items-center px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-xs font-semibold uppercase tracking-[0.14em] text-primary mb-2">
-            {isRTL ? 'البروتوكولات والمنصات' : 'Protocols & Ecosystems'}
+        <div className="text-center max-w-2xl mx-auto mb-8 space-y-2">
+          <span className="inline-flex items-center px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-xs font-semibold uppercase tracking-[0.14em] text-primary">
+            {isRTL ? 'أجهزة مختلفة، لغة مشتركة واحدة' : 'Different Devices, One Shared Language'}
           </span>
-          <h2 id="ecosystem-strip-heading" className="font-display text-2xl sm:text-3xl font-bold text-foreground">
-            {isRTL ? 'أجهزة متنوعة، لغة ذكية واحدة' : 'Different Devices, One Shared Language'}
+          <h2 id="ecosystem-strip-heading" className="font-display text-2xl sm:text-3xl font-bold text-foreground leading-snug">
+            {isRTL
+              ? 'آيفون في جيبك وأندرويد على الترابيزة… والبيت كله بيسمع من الاتنين'
+              : 'An iPhone in one pocket, Android on the table — and the same living room answers both'}
           </h2>
         </div>
 
@@ -95,8 +96,8 @@ export function EcosystemStrip() {
 
         <p className="text-center text-xs text-muted-foreground max-w-2xl mx-auto">
           {isRTL
-            ? 'يتوقف توافق كل منصة (مثل Apple Home أو Google Home أو Alexa) على بروتوكول الموديل والهاب المستخدم — راجع شارات التوافق داخل صفحة كل منتج.'
-            : 'Platform support (Apple Home, Google Home, Alexa, SmartThings, Home Assistant) depends on each model’s protocol and hub — check verified badges on every product page.'}
+            ? 'يعتمد التوافق الفعلي مع Apple Home أو Google Home أو Alexa أو SmartThings أو Home Assistant على طراز الجهاز والهاب المستخدم — راجع تبويب التوافق داخل صفحة كل منتج.'
+            : 'Exact support for Apple Home, Google Home, Alexa, SmartThings, or Home Assistant depends on each specific model and hub — check verified compatibility tabs on every product page.'}
         </p>
       </div>
     </section>

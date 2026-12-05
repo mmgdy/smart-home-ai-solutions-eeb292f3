@@ -756,8 +756,8 @@ const Products = () => {
                       : `Showing ${Math.min(visibleCount, filteredProducts.length)} of ${filteredProducts.length} ${filteredProducts.length !== 1 ? 'products' : 'product'}`}
                   </p>
                   <div className="grid gap-3 sm:gap-4 grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4">
-                    {filteredProducts.slice(0, visibleCount).map((product) => (
-                      <ProductCard key={product.id} product={product} />
+                    {filteredProducts.slice(0, visibleCount).map((product, idx) => (
+                      <ProductCard key={product.id} product={product} priority={idx < 4} />
                     ))}
                   </div>
 

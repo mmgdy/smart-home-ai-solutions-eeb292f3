@@ -6,18 +6,19 @@ import { useCart } from '@/hooks/useCart';
 import { useToast } from '@/hooks/use-toast';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { getProductImage, productPlaceholder } from '@/lib/productImage';
-import { parseProtocols } from '@/lib/protocolIcon';
-import { normalizeBrand } from '@/lib/brands';
+import { getProductImage } from '@/lib/productImage';
+import { SmartProductImage } from '@/components/products/SmartProductImage';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
-import { getShortProductBenefit } from '@/lib/productSummary';
+import { getProductSceneMoment, getShortProductBenefit } from '@/lib/productSummary';
 
 interface ProductCardProps {
   product: Product;
+  /** Eager-load above-the-fold / first-row product images */
+  priority?: boolean;
   className?: string;
 }
 
-export function ProductCard({ product, className }: ProductCardProps) {
+export function ProductCard({ product, priority = false, className }: ProductCardProps) {
   const addItem = useCart((state) => state.addItem);
   const { toast } = useToast();
   const { t, formatPrice, isRTL } = useLanguage();
@@ -38,15 +39,16 @@ export function ProductCard({ product, className }: ProductCardProps) {
     ? Math.round(((product.original_price! - product.price) / product.original_price!) * 100)
     : 0;
 
-  const protocolTokens = parseProtocols(product.protocol);
-  const brandLabel = normalizeBrand(product.brand);
   const titleDir = getTextDirection(product.name);
+  const momentText = getProductSceneMoment(product, isRTL);
+  const momentDir = getTextDirection(momentText);
   const benefitText = getShortProductBenefit(product, isRTL);
   const benefitDir = getTextDirection(benefitText);
 
   return (
     <Link to={`/products/${product.slug}`} className="block h-full">
       <article
+        data-testid="product-card"
         className={cn(
           'group relative flex h-full flex-col overflow-hidden rounded-2xl border border-border/80 bg-card/85 backdrop-blur-md transition-all duration-200 hover:border-primary/60 hover:shadow-[0_14px_34px_-16px_rgba(45,212,191,0.35)]',
           className,
@@ -57,25 +59,24 @@ export function ProductCard({ product, className }: ProductCardProps) {
           className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-primary/45 to-transparent opacity-60 group-hover:opacity-100 transition-opacity"
         />
 
-        {/* Studio-framed Image Surface (clean integration for white & transparent photos) */}
-        <div className="relative m-2.5 mb-0 aspect-square overflow-hidden rounded-xl azka-studio-surface flex items-center justify-center p-3 sm:p-4">
-          <img
+        {/* Normalized Studio Image Surface — never blank white, never crops tall locks, keeps white hardware visible */}
+        <div className="relative m-2.5 mb-0 aspect-square overflow-hidden rounded-xl">
+          <SmartProductImage
             src={getProductImage(product)}
             alt={product.name}
-            loading="lazy"
-            decoding="async"
-            onError={(e) => { (e.currentTarget as HTMLImageElement).src = productPlaceholder; }}
-            className={cn(
-              'h-full w-full object-contain transition-transform duration-300 group-hover:scale-105 drop-shadow-sm',
-              isOutOfStock && 'opacity-65 grayscale-[25%]',
-            )}
+            priority={priority}
+            variant="card"
+            sizes="(max-width: 640px) 46vw, (max-width: 1024px) 31vw, 270px"
+            hoverZoom
+            dimmed={isOutOfStock}
+            className="h-full w-full rounded-xl"
           />
 
-          {/* Status Badges */}
+          {/* Compact Status Badges */}
           <div
             className={cn(
-              'absolute top-2.5 flex flex-col gap-1.5',
-              isRTL ? 'right-2.5' : 'left-2.5',
+              'pointer-events-none absolute top-2 z-10 flex flex-col gap-1',
+              isRTL ? 'right-2 items-end' : 'left-2 items-start',
             )}
           >
             {isOutOfStock && (
@@ -84,127 +85,87 @@ export function ProductCard({ product, className }: ProductCardProps) {
               </span>
             )}
             {discount > 0 && (
-              <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] font-semibold text-destructive-foreground shadow-sm">
+              <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] font-semibold text-destructive-foreground shadow-sm tabular-nums">
                 -{discount}%
               </span>
             )}
-            {product.featured && (
-              <span className="rounded-full bg-[#070D16] border border-teal-400/50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300 shadow-sm">
+            {product.featured && !isOutOfStock && (
+              <span className="rounded-full bg-[#070D16]/90 border border-teal-400/50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-300 shadow-sm">
                 {t('featured')}
               </span>
             )}
           </div>
-
-          {/* Protocol Badges */}
-          {protocolTokens.length > 0 && (
-            <div
-              className={cn(
-                'absolute bottom-2 flex flex-wrap items-center gap-1',
-                isRTL ? 'right-2 left-2 flex-row-reverse' : 'left-2 right-2',
-              )}
-            >
-              {protocolTokens.map(({ name, icon: Icon, bg, fg, description }) => (
-                <span
-                  key={name}
-                  title={description}
-                  aria-label={description}
-                  dir="ltr"
-                  style={{ unicodeBidi: 'isolate' }}
-                  className={cn(
-                    'inline-flex h-6 items-center gap-1 rounded-full px-2 text-[11px] font-semibold shadow-sm backdrop-blur-sm',
-                    bg,
-                    fg,
-                  )}
-                >
-                  <Icon className="h-3 w-3 shrink-0" strokeWidth={2.25} />
-                  <span className="leading-none">{name}</span>
-                </span>
-              ))}
-            </div>
-          )}
         </div>
 
-        {/* Content */}
+        {/* Light Card Content: 1. Scene Moment -> 2. One Short Benefit & Product Name -> Price & Stock -> Full-width Add to Cart */}
         <div className="flex flex-1 flex-col p-3 sm:p-3.5">
-          {/* Brand & Protocol */}
-          <div className="mb-1.5 flex items-center gap-1.5 flex-wrap text-xs">
-            {brandLabel && (
-              <span dir="ltr" style={{ unicodeBidi: 'isolate' }} className="font-medium text-foreground/75">
-                {brandLabel}
-              </span>
-            )}
-            {brandLabel && product.protocol?.trim() && (
-              <span className="text-foreground/45" aria-hidden="true">•</span>
-            )}
-            {product.protocol?.trim() && (
-              <span dir="ltr" style={{ unicodeBidi: 'isolate' }} className="font-medium text-primary">
-                {product.protocol.trim()}
-              </span>
-            )}
-          </div>
-
-          {/* Name (Bidi isolated so English model/titles never invert or put ... on wrong side) */}
-          <h3
-            dir={titleDir}
+          {/* First line: The picturable moment */}
+          <p
+            data-testid="product-card-moment"
+            dir={momentDir}
             style={{ unicodeBidi: 'isolate' }}
             className={cn(
-              'mb-1.5 font-display text-sm font-semibold text-foreground line-clamp-2 group-hover:text-primary transition-colors leading-snug',
-              isRTL && titleDir === 'ltr' ? 'text-right' : 'text-start',
+              'mb-1 text-xs font-semibold text-primary line-clamp-2 leading-snug',
+              isRTL && momentDir === 'ltr' ? 'text-right' : 'text-start',
             )}
           >
-            {isolateBidiUnits(product.name)}
-          </h3>
+            {isolateBidiUnits(momentText)}
+          </p>
 
-          {/* Short 1-line benefit (<= 90 chars, no full descriptions or spec dumps) */}
+          {/* Second line: One short benefit */}
           <p
             data-testid="product-card-benefit"
             dir={benefitDir}
             style={{ unicodeBidi: 'isolate' }}
             className={cn(
-              'mb-3 flex-1 text-xs text-muted-foreground line-clamp-1 leading-snug',
+              'mb-2 text-[11px] sm:text-xs text-muted-foreground line-clamp-1 leading-snug',
               isRTL && benefitDir === 'ltr' ? 'text-right' : 'text-start',
             )}
           >
             {isolateBidiUnits(benefitText)}
           </p>
 
-          {/* Price, Stock & Shipping Unit */}
-          <div className="space-y-1.5 rounded-xl bg-background/45 border border-border/50 px-2.5 py-2">
-            <div className="flex items-baseline gap-2 flex-wrap">
-              <span
-                dir={isRTL ? 'rtl' : 'ltr'}
-                style={{ unicodeBidi: 'isolate' }}
-                className="font-display text-base sm:text-lg font-bold text-foreground tabular-nums"
-              >
-                {formatPrice(product.price)}
-              </span>
-              {discount > 0 && product.original_price && (
+          {/* Product Name (Bidi isolated so Latin model names read cleanly in Arabic RTL) */}
+          <h3
+            dir={titleDir}
+            style={{ unicodeBidi: 'isolate' }}
+            className={cn(
+              'mb-3 flex-1 font-display text-xs sm:text-sm font-semibold text-foreground/95 line-clamp-2 group-hover:text-primary transition-colors leading-snug',
+              isRTL && titleDir === 'ltr' ? 'text-right' : 'text-start',
+            )}
+          >
+            {isolateBidiUnits(product.name)}
+          </h3>
+
+          {/* Price & Live Stock */}
+          <div className="flex items-end justify-between gap-2 pt-2 border-t border-border/55">
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-1.5 flex-wrap">
                 <span
                   dir={isRTL ? 'rtl' : 'ltr'}
                   style={{ unicodeBidi: 'isolate' }}
-                  className="text-xs sm:text-sm font-medium azka-old-price"
+                  className="font-display text-sm sm:text-base font-bold text-foreground tabular-nums"
                 >
-                  {formatPrice(product.original_price)}
+                  {formatPrice(product.price)}
                 </span>
-              )}
-              {discount > 0 && (
-                <span className="rounded-full bg-destructive/15 border border-destructive/30 px-1.5 py-0.5 text-[10px] font-bold text-destructive tabular-nums">
-                  -{discount}%
-                </span>
-              )}
-            </div>
-            <div className="flex items-center justify-between gap-2 text-[11px] leading-tight">
-              <span className={cn('font-semibold', isOutOfStock ? 'text-destructive' : 'text-success')}>
+                {discount > 0 && product.original_price && (
+                  <span
+                    dir={isRTL ? 'rtl' : 'ltr'}
+                    style={{ unicodeBidi: 'isolate' }}
+                    className="text-[11px] font-medium azka-old-price"
+                  >
+                    {formatPrice(product.original_price)}
+                  </span>
+                )}
+              </div>
+              <span className={cn('block text-[11px] font-semibold leading-tight mt-0.5', isOutOfStock ? 'text-destructive' : 'text-success')}>
                 {isOutOfStock ? t('outOfStock') : t('inStock')}
-              </span>
-              <span className="text-muted-foreground truncate">
-                {isRTL ? 'الشحن عند الدفع' : 'Shipping at checkout'}
               </span>
             </div>
           </div>
 
           {/* Full-width Add to Cart CTA (never truncated) */}
-          <div className="mt-3">
+          <div className="mt-2.5">
             <Button
               size="sm"
               data-testid="product-card-add-btn"
