@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -17,26 +17,41 @@ import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import {
-  defaultBundles,
-  getBundleProductRefs,
-  normalizeBundles,
-  syncBundlesWithCatalog,
-  type AdminBundle,
-} from '@/lib/bundles';
-import { supabase } from '@/integrations/supabase/client';
-import { Product } from '@/types/store';
+import { type AdminBundle } from '@/lib/bundles';
+import { useHomeCatalog } from '@/hooks/useHomeCatalog';
 import { useMotionPreferences } from '@/hooks/useMotionPreferences';
 import { BorderBeam } from '@/components/vengeance/BorderBeam';
 import { AnimatedButton } from '@/components/vengeance/AnimatedButton';
+import { getProductImage, productPlaceholder } from '@/lib/productImage';
 
-const ROOM_COUNT_LABELS: Record<string, { en: string; ar: string }> = {
-  studio: { en: '1 Room · Studio', ar: 'غرفة واحدة · استوديو' },
-  '2bed': { en: '2 Bedrooms', ar: 'غرفتين نوم' },
-  '3bed': { en: '3 Bedrooms', ar: '٣ غرف نوم' },
-  'villa-security': { en: 'Villa Perimeter', ar: 'تأمين الفيلا' },
-  energy: { en: 'Whole Home AC', ar: 'إدارة الطاقة والتكييف' },
-  'villa-full': { en: 'Full Villa', ar: 'فيلا كاملة' },
+const PACKAGE_VISUALS: Record<
+  string,
+  { roomBadgeEn: string; roomBadgeAr: string; aura: string; roomsCount: number }
+> = {
+  studio: {
+    roomBadgeEn: 'Studio · 1 Room',
+    roomBadgeAr: 'استوديو · غرفة واحدة',
+    aura: 'from-teal-500/20 via-cyan-500/8 to-[#0B1424]',
+    roomsCount: 1,
+  },
+  '2bed': {
+    roomBadgeEn: '2-Bedroom Home',
+    roomBadgeAr: 'شقة غرفتين',
+    aura: 'from-cyan-500/22 via-blue-500/10 to-[#0B1424]',
+    roomsCount: 3,
+  },
+  '3bed': {
+    roomBadgeEn: '3-Bedroom Home',
+    roomBadgeAr: 'شقة ٣ غرف',
+    aura: 'from-teal-400/25 via-violet-500/12 to-[#0B1424]',
+    roomsCount: 4,
+  },
+  'villa-security': {
+    roomBadgeEn: 'Villa Perimeter',
+    roomBadgeAr: 'حماية محيط الفيلا',
+    aura: 'from-emerald-500/22 via-teal-500/10 to-[#0B1424]',
+    roomsCount: 5,
+  },
 };
 
 function getBundleDeviceChips(bundle: AdminBundle, isRTL: boolean) {
@@ -73,77 +88,25 @@ function getBundleDeviceChips(bundle: AdminBundle, isRTL: boolean) {
 export function SmartBundles() {
   const { isRTL, formatPrice } = useLanguage();
   const { reducedMotion } = useMotionPreferences();
+  const { products, bundles, bundlesSettled } = useHomeCatalog();
   const { iconRef: viewAllArrowRef, triggerProps: viewAllTrigger } = useAnimatedIconTrigger();
-  const [displayBundles, setDisplayBundles] = useState(normalizeBundles(defaultBundles).slice(0, 4));
-  const [bundlesSettled, setBundlesSettled] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const [{ data: bundleRow }, { data: hiddenRow }] = await Promise.all([
-          supabase
-            .from('site_info')
-            .select('value')
-            .eq('section', 'bundles')
-            .eq('key', 'list')
-            .maybeSingle(),
-          supabase
-            .from('site_info')
-            .select('value')
-            .eq('section', 'products')
-            .eq('key', 'hidden_ids')
-            .maybeSingle(),
-        ]);
+  const displayBundles = useMemo(() => bundles.slice(0, 4), [bundles]);
 
-        let baseBundles = normalizeBundles(defaultBundles);
-        if (bundleRow?.value) {
-          try {
-            const parsed = JSON.parse(bundleRow.value);
-            if (Array.isArray(parsed) && parsed.length) baseBundles = normalizeBundles(parsed);
-          } catch {
-            // Keep built-in bundles as fallback.
-          }
-        }
-
-        let hiddenSet = new Set<string>();
-        if (hiddenRow?.value) {
-          try {
-            const parsedHidden = JSON.parse(hiddenRow.value);
-            if (Array.isArray(parsedHidden)) {
-              hiddenSet = new Set(parsedHidden.map((id) => String(id)));
-            }
-          } catch {
-            // Ignore malformed hidden_ids value.
-          }
-        }
-
-        const refs = getBundleProductRefs(baseBundles);
-        const cols = 'id, name, slug, price, original_price, image_url, brand, stock, featured, description, protocol, is_published';
-        const [{ data: byIdData }, { data: bySlugData }] = await Promise.all([
-          refs.ids.length
-            ? supabase.from('products').select(cols).in('id', refs.ids)
-            : Promise.resolve({ data: [] as any[] }),
-          refs.slugs.length
-            ? supabase.from('products').select(cols).in('slug', refs.slugs)
-            : Promise.resolve({ data: [] as any[] }),
-        ]);
-
-        const byId = new Map<string, Product>();
-        [...(byIdData ?? []), ...(bySlugData ?? [])].forEach((p: any) => {
-          if (p?.id && !byId.has(p.id)) byId.set(p.id, p as Product);
-        });
-
-        const prodList = Array.from(byId.values());
-        setDisplayBundles(syncBundlesWithCatalog(baseBundles, prodList, hiddenSet).slice(0, 4));
-      } finally {
-        setBundlesSettled(true);
-      }
-    })();
-  }, []);
+  const productLookup = useMemo(() => {
+    const byId = new Map<string, (typeof products)[number]>();
+    const bySlug = new Map<string, (typeof products)[number]>();
+    for (const p of products) {
+      byId.set(p.id, p);
+      if (p.slug) bySlug.set(p.slug, p);
+    }
+    return { byId, bySlug };
+  }, [products]);
 
   return (
     <section
       data-testid="homepage-bundles-section"
+      aria-labelledby="visual-bundles-heading"
       className="py-16 sm:py-20 bg-card/30 relative overflow-hidden"
     >
       <div
@@ -154,131 +117,172 @@ export function SmartBundles() {
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8 sm:mb-10">
           <div>
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary font-semibold text-xs uppercase tracking-[0.14em] mb-2">
-              {isRTL ? 'تركيب مجاني + أسعار الكتالوج المباشرة' : 'Free Certified Install · Live Totals'}
+              {isRTL ? 'باقات متكاملة · تركيب مجاني معتمد' : 'Complete Home Packages · Free Install'}
             </span>
-            <h2 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-foreground">
-              {isRTL ? 'باقات المنزل الذكي الجاهزة' : 'Smart Home Bundles'}
+            <h2 id="visual-bundles-heading" className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-foreground">
+              {isRTL ? 'اختر باقة جاهزة على مقاس بيتك' : 'Pick a Package Sized to Your Home'}
             </h2>
           </div>
 
           <Link to="/bundles" className="inline-flex items-center self-start sm:self-auto" {...viewAllTrigger}>
             <AnimatedButton azkaVariant="glass" className="min-h-[44px] h-11 px-6 text-sm">
-              <span>{isRTL ? 'عرض جميع الباقات' : 'View All Bundles'}</span>
+              <span>{isRTL ? 'عرض جميع الباقات' : 'Compare All 6 Packages'}</span>
               <ArrowNarrowRightIcon ref={viewAllArrowRef} size={16} strokeWidth={2} className={cn(isRTL && 'rotate-180')} />
             </AnimatedButton>
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {displayBundles.map((bundle) => {
             const installSaving = Math.max(0, bundle.originalPrice - bundle.priceEgp);
-            const roomLabel = ROOM_COUNT_LABELS[bundle.id];
+            const visual = PACKAGE_VISUALS[bundle.id] ?? PACKAGE_VISUALS.studio;
             const deviceChips = getBundleDeviceChips(bundle, isRTL);
+            const itemThumbs = (bundle.items ?? [])
+              .map(
+                (it) =>
+                  (it.productId && productLookup.byId.get(it.productId)) ||
+                  (it.slug && productLookup.bySlug.get(it.slug)) ||
+                  null,
+              )
+              .filter(Boolean)
+              .slice(0, 4);
 
             return (
               <article
                 key={bundle.id}
+                data-testid={`home-bundle-card-${bundle.id}`}
                 className={cn(
-                  'relative overflow-hidden rounded-2xl azka-glass border p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all hover:border-primary/50',
-                  bundle.popular ? 'border-primary/45' : 'border-border/80',
+                  'relative overflow-hidden rounded-3xl azka-glass border flex flex-col justify-between transition-all hover:border-primary/55',
+                  bundle.popular ? 'border-primary/50' : 'border-border/80',
                 )}
               >
                 {bundle.popular && !reducedMotion && (
                   <BorderBeam size={200} duration={12} borderWidth={1.5} colorFrom="#2DD4BF" colorTo="#8B5CF6" />
                 )}
 
-                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+                {/* Visual Home Package Header */}
+                <div
+                  className={cn(
+                    'relative p-5 pb-4 bg-gradient-to-br border-b border-border/50 flex items-center justify-between gap-4',
+                    visual.aura,
+                  )}
+                >
                   <div className="space-y-2 min-w-0">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {roomLabel && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-secondary/80 border border-border/70 px-2.5 py-0.5 text-[11px] font-semibold text-foreground/85">
-                          <Home className="h-3 w-3 text-primary shrink-0" aria-hidden="true" />
-                          <span>{isRTL ? roomLabel.ar : roomLabel.en}</span>
-                        </span>
-                      )}
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#070D16]/75 border border-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-slate-100">
+                        <Home className="h-3 w-3 text-teal-400 shrink-0" aria-hidden="true" />
+                        <span>{isRTL ? visual.roomBadgeAr : visual.roomBadgeEn}</span>
+                      </span>
                       {bundle.popular && (
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] text-[11px] font-bold">
-                          {isRTL ? 'الأكثر مبيعاً' : 'Popular'}
+                          {isRTL ? 'الأكثر طلباً' : 'Most Popular'}
                         </span>
                       )}
                     </div>
 
-                    <h3 className="font-display text-lg sm:text-xl font-bold text-foreground break-words">
+                    <h3 className="font-display text-lg sm:text-xl font-bold text-white break-words">
                       {isRTL ? bundle.nameAr : bundle.nameEn}
                     </h3>
                   </div>
 
-                  <div className={cn('shrink-0', isRTL ? 'text-right sm:text-left' : 'text-left sm:text-right')}>
-                    {bundlesSettled ? (
-                      <>
+                  {/* Live Device Thumbnails Stack */}
+                  {itemThumbs.length > 0 && (
+                    <div className="flex -space-x-2 rtl:space-x-reverse shrink-0">
+                      {itemThumbs.map((prod, idx) => (
                         <div
-                          dir={isRTL ? 'rtl' : 'ltr'}
-                          style={{ unicodeBidi: 'isolate' }}
-                          className="font-display text-2xl font-bold text-foreground tabular-nums"
+                          key={`${bundle.id}-thumb-${idx}`}
+                          className="h-11 w-11 rounded-xl azka-studio-surface p-1 ring-2 ring-[#0A1322] shadow-sm flex items-center justify-center"
                         >
-                          {formatPrice(bundle.priceEgp)}
+                          <img
+                            src={getProductImage(prod!)}
+                            alt={prod!.name}
+                            loading="lazy"
+                            onError={(e) => {
+                              (e.currentTarget as HTMLImageElement).src = productPlaceholder;
+                            }}
+                            className="h-full w-full object-contain"
+                          />
                         </div>
-                        <div
-                          dir={isRTL ? 'rtl' : 'ltr'}
-                          style={{ unicodeBidi: 'isolate' }}
-                          className="text-xs sm:text-sm azka-old-price"
-                        >
-                          {formatPrice(bundle.originalPrice)}
-                        </div>
-                      </>
-                    ) : (
-                      <div className="space-y-1.5" aria-label={isRTL ? 'جاري حساب السعر الفعلي' : 'Calculating live total'}>
-                        <div className="h-7 w-28 rounded bg-muted animate-pulse" />
-                        <div className="h-4 w-20 rounded bg-muted animate-pulse ms-auto" />
-                      </div>
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
-                {/* Device Icon Chips */}
-                <div className="flex flex-wrap items-center gap-2">
-                  {deviceChips.map((chip) => {
-                    const Icon = chip.icon;
-                    return (
-                      <span
-                        key={chip.label}
-                        className="inline-flex items-center gap-1.5 rounded-xl bg-background/60 border border-border/65 px-2.5 py-1.5 text-xs font-medium text-foreground/90"
-                      >
-                        <Icon className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-                        <span>{chip.label}</span>
-                      </span>
-                    );
-                  })}
-                </div>
-
-                {/* Savings Badges + Customize Action */}
-                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-2 border-t border-border/60">
-                  <div className="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-success/15 border border-success/30 px-2.5 py-1 text-[11px] font-semibold text-success">
-                      <GearIcon size={12} strokeWidth={2} />
-                      <span>{isRTL ? 'تركيب مجاني' : 'Free Install'}</span>
-                    </span>
-                    {bundlesSettled && installSaving > 0 && (
-                      <span
-                        dir={isRTL ? 'rtl' : 'ltr'}
-                        style={{ unicodeBidi: 'isolate' }}
-                        className="inline-flex items-center rounded-full bg-primary/10 border border-primary/25 px-2.5 py-1 text-[11px] font-semibold text-primary"
-                      >
-                        {isRTL ? `وفّر ${formatPrice(installSaving)}` : `Save ${formatPrice(installSaving)}`}
-                      </span>
-                    )}
+                {/* Package Body: Chips + Live Total + CTA */}
+                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {deviceChips.map((chip) => {
+                      const Icon = chip.icon;
+                      return (
+                        <span
+                          key={chip.label}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-background/65 border border-border/70 px-2.5 py-1.5 text-xs font-medium text-foreground/90"
+                        >
+                          <Icon className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+                          <span>{chip.label}</span>
+                        </span>
+                      );
+                    })}
                   </div>
 
-                  <Link to={`/bundles#${bundle.id}`} className="shrink-0">
-                    <Button
-                      size="sm"
-                      className="min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
-                    >
-                      <SlidersHorizontal className="me-1.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{isRTL ? 'تخصيص الباقة' : 'Customize'}</span>
-                      <ArrowRight className={cn('ms-1 h-3.5 w-3.5 shrink-0', isRTL && 'rotate-180')} aria-hidden="true" />
-                    </Button>
-                  </Link>
+                  <div className="pt-3 border-t border-border/60 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      {bundlesSettled ? (
+                        <div className="space-y-1">
+                          <div className="flex items-baseline gap-2 flex-wrap">
+                            <span
+                              data-testid={`bundle-live-price-${bundle.id}`}
+                              dir={isRTL ? 'rtl' : 'ltr'}
+                              style={{ unicodeBidi: 'isolate' }}
+                              className="font-display text-2xl font-bold text-foreground tabular-nums"
+                            >
+                              {formatPrice(bundle.priceEgp)}
+                            </span>
+                            <span
+                              dir={isRTL ? 'rtl' : 'ltr'}
+                              style={{ unicodeBidi: 'isolate' }}
+                              className="text-xs sm:text-sm azka-old-price"
+                            >
+                              {formatPrice(bundle.originalPrice)}
+                            </span>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {bundle.freeInstallation && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-success/15 border border-success/30 px-2 py-0.5 text-[11px] font-semibold text-success">
+                                <GearIcon size={11} strokeWidth={2} />
+                                <span>
+                                  {installSaving > 0
+                                    ? isRTL
+                                      ? `تركيب مجاني · وفّر ${formatPrice(installSaving)}`
+                                      : `Free Install · Save ${formatPrice(installSaving)}`
+                                    : isRTL
+                                      ? 'تركيب مجاني'
+                                      : 'Free Install'}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5" aria-label={isRTL ? 'جاري حساب السعر الفعلي' : 'Calculating live total'}>
+                          <div className="h-7 w-28 rounded bg-muted animate-pulse" />
+                          <div className="h-4 w-24 rounded bg-muted animate-pulse" />
+                        </div>
+                      )}
+                    </div>
+
+                    <Link to={`/bundles#${bundle.id}`} className="shrink-0">
+                      <Button
+                        size="sm"
+                        className="min-h-[44px] px-4 rounded-full text-xs sm:text-sm font-semibold whitespace-nowrap bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
+                      >
+                        <SlidersHorizontal className="me-1.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>{isRTL ? 'تخصيص الباقة' : 'Customize Kit'}</span>
+                        <ArrowRight className={cn('ms-1 h-3.5 w-3.5 shrink-0', isRTL && 'rotate-180')} aria-hidden="true" />
+                      </Button>
+                    </Link>
+                  </div>
                 </div>
               </article>
             );

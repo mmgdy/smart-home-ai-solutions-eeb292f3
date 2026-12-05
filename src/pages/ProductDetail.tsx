@@ -1363,8 +1363,8 @@ const ProductDetail = () => {
               </div>
             </div>
 
-            <div className="flex items-center gap-1.5 flex-1 justify-end min-w-0">
-              <div className="flex h-11 items-center rounded-full border border-border bg-card shrink-0">
+            <div className="flex items-center gap-2 flex-1 justify-end min-w-0">
+              <div className="hidden sm:flex h-11 items-center rounded-full border border-border bg-card shrink-0">
                 <button
                   type="button"
                   aria-label={isRTL ? 'تقليل الكمية' : 'Decrease quantity'}
@@ -1388,12 +1388,12 @@ const ProductDetail = () => {
 
               <Button
                 {...stickyCartTrigger}
-                className="h-11 flex-1 min-w-0 max-w-[140px] rounded-full gap-1 px-3 text-xs font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 shadow-[0_0_20px_-6px_rgba(45,212,191,0.55)] border-0"
+                className="h-11 min-h-[44px] rounded-full gap-1.5 px-4 text-xs sm:text-sm font-semibold whitespace-nowrap bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 shadow-[0_0_20px_-6px_rgba(45,212,191,0.55)] border-0"
                 onClick={handleAddToCart}
                 disabled={product.stock <= 0}
               >
                 <ShoppingCartIcon ref={stickyCartRef} size={15} strokeWidth={2} />
-                <span className="truncate">{t('addToCart')}</span>
+                <span>{t('addToCart')}</span>
               </Button>
 
               <Button
@@ -1401,7 +1401,7 @@ const ProductDetail = () => {
                 variant="outline"
                 aria-label={isRTL ? 'اشترِ الآن' : 'Buy Now'}
                 title={isRTL ? 'اشترِ الآن' : 'Buy Now'}
-                className="h-11 min-w-[44px] px-2.5 sm:px-3 rounded-full border-primary/50 text-foreground hover:bg-primary/15 shrink-0 gap-1 text-xs font-semibold"
+                className="h-11 min-h-[44px] min-w-[44px] px-3 rounded-full border-primary/50 text-foreground hover:bg-primary/15 shrink-0 gap-1 text-xs font-semibold whitespace-nowrap"
                 onClick={handleBuyNow}
                 disabled={product.stock <= 0}
               >

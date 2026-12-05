@@ -138,19 +138,7 @@ export function BrandShowcase() {
         {/* Vengeance LogoSlider marquee — transparent logos directly on canvas */}
         <LogoSlider logos={logoNodes} speed={38} direction="left" pauseOnHover showBlur />
 
-        {/* Ecosystem compatibility chips */}
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-          {ECOSYSTEMS.map((eco) => (
-            <span
-              key={eco}
-              className="px-3 py-1 rounded-full bg-card/70 border border-border/70 text-[11px] font-medium text-muted-foreground"
-            >
-              {eco}
-            </span>
-          ))}
-        </div>
-
-        <div className="text-center mt-7">
+        <div className="text-center mt-6">
           <Link to="/brands" className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-0 text-sm text-primary hover:underline font-semibold">
             <span>{isRTL ? 'عرض كل الماركات' : 'View all brands'}</span>
             <ArrowRight className={cn('h-4 w-4 shrink-0', isRTL && 'rotate-180')} />

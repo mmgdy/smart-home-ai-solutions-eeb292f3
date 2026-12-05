@@ -95,12 +95,14 @@ function buildFactualFallbackBenefit(product: Product, isRTL: boolean): string {
 
 /**
  * Guarantee a clean, scannable 1-line benefit (strictly <= 90 chars) for product cards.
+ * In Arabic mode (isRTL), uses Arabic description if present; otherwise generates natural Arabic benefit copy.
  */
 export function getShortProductBenefit(product: Product, isRTL: boolean): string {
-  const raw = isRTL && product.description_ar ? product.description_ar : product.description;
+  const raw = isRTL ? product.description_ar : product.description;
   const plain = stripDescriptionHtml(raw);
+  const hasArabicChars = /[\u0600-\u06FF]/.test(plain);
 
-  if (plain && !looksLikeSpecDump(plain)) {
+  if (plain && (!isRTL || hasArabicChars) && !looksLikeSpecDump(plain)) {
     const firstSentence = plain.split(/[.!؟\n]/)[0]?.trim() || '';
     if (firstSentence.length >= 18 && !looksLikeSpecDump(firstSentence)) {
       return trimToMaxChars(firstSentence, 90);

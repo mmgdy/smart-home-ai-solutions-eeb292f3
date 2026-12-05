@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Minus, Plus, ShoppingCart } from 'lucide-react';
+import { ShoppingCart } from 'lucide-react';
 import { Product } from '@/types/store';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/hooks/useCart';
@@ -22,18 +21,11 @@ export function ProductCard({ product, className }: ProductCardProps) {
   const addItem = useCart((state) => state.addItem);
   const { toast } = useToast();
   const { t, formatPrice, isRTL } = useLanguage();
-  const [quantity, setQuantity] = useState(1);
-
-  const updateQuantity = (e: React.MouseEvent, next: number) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setQuantity(Math.max(1, Math.min(product.stock || 1, next)));
-  };
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    addItem(product, quantity);
+    addItem(product, 1);
     toast({
       title: t('addedToCart'),
       description: `${product.name} ${t('hasBeenAdded')}`,
@@ -211,37 +203,17 @@ export function ProductCard({ product, className }: ProductCardProps) {
             </div>
           </div>
 
-          {/* Quantity + CTA */}
-          <div className="mt-3 flex items-center gap-2">
-            <div className="hidden lg:flex h-9 items-center rounded-full border border-border/80 bg-background/70 shrink-0">
-              <button
-                type="button"
-                aria-label="Decrease quantity"
-                className="grid h-9 w-8 place-items-center text-foreground/75 hover:text-foreground disabled:opacity-40"
-                onClick={(e) => updateQuantity(e, quantity - 1)}
-                disabled={isOutOfStock || quantity <= 1}
-              >
-                <Minus className="h-3.5 w-3.5" />
-              </button>
-              <span className="w-7 text-center text-sm font-semibold text-foreground">{quantity}</span>
-              <button
-                type="button"
-                aria-label="Increase quantity"
-                className="grid h-9 w-8 place-items-center text-foreground/75 hover:text-foreground disabled:opacity-40"
-                onClick={(e) => updateQuantity(e, quantity + 1)}
-                disabled={isOutOfStock || quantity >= product.stock}
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            </div>
+          {/* Full-width Add to Cart CTA (never truncated) */}
+          <div className="mt-3">
             <Button
               size="sm"
-              className="min-w-0 flex-1 h-11 lg:h-9 gap-1.5 rounded-full px-3 text-xs sm:text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0 shadow-sm"
+              data-testid="product-card-add-btn"
+              className="w-full min-h-[44px] lg:h-10 gap-1.5 rounded-full px-3 text-xs sm:text-sm font-semibold whitespace-nowrap bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0 shadow-sm"
               onClick={handleAddToCart}
               disabled={isOutOfStock}
             >
               <ShoppingCart className="h-4 w-4 shrink-0" />
-              <span className="truncate">{t('addToCart')}</span>
+              <span>{t('addToCart')}</span>
             </Button>
           </div>
         </div>
