@@ -102,19 +102,6 @@ const Services = () => {
             <p className="mx-auto max-w-2xl text-lg text-muted-foreground">{t('servicesDesc')}</p>
           </div>
 
-          <AnswerFirstSummary
-            heading={servicesAeo.heading}
-            summary={servicesAeo.summary}
-            egyptNote={servicesAeo.egyptNote}
-            compact
-            className="mb-10 max-w-4xl mx-auto"
-            links={[
-              { label: isRTL ? 'باقات شاملة التركيب المجاني' : 'Bundles with Free Installation', to: '/bundles' },
-              { label: isRTL ? 'حاسبة المنزل الذكي' : 'Smart Home Calculator', to: '/calculator' },
-              { label: isRTL ? 'تواصل معنا' : 'Contact Us', to: '/contact' },
-            ]}
-          />
-
           <div className="grid gap-8 md:grid-cols-3">
             {services.map((service) => (
               <div
@@ -161,6 +148,18 @@ const Services = () => {
             </div>
           </div>
 
+          <AnswerFirstSummary
+            heading={servicesAeo.heading}
+            summary={servicesAeo.summary}
+            compact
+            className="mt-12 max-w-4xl mx-auto"
+            links={[
+              { label: isRTL ? 'باقات شاملة التركيب المجاني' : 'Bundles with Free Installation', to: '/bundles' },
+              { label: isRTL ? 'الأدلة والأسئلة' : 'Smart Home Guides', to: '/guides' },
+              { label: isRTL ? 'تواصل معنا' : 'Contact Us', to: '/contact' },
+            ]}
+          />
+
           <FaqSection
             title={
               isRTL
@@ -168,8 +167,8 @@ const Services = () => {
                 : 'Frequently Asked Questions About AzkaSmart Installation'
             }
             items={servicesAeo.faqs}
-            defaultOpenAll
-            className="mt-14 max-w-4xl mx-auto"
+            defaultOpenAll={false}
+            className="mt-8 max-w-4xl mx-auto"
           />
         </div>
       </Layout>

@@ -11,6 +11,7 @@ import { getProductImage, productPlaceholder } from '@/lib/productImage';
 import { parseProtocols } from '@/lib/protocolIcon';
 import { normalizeBrand } from '@/lib/brands';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
+import { getShortProductBenefit } from '@/lib/productSummary';
 
 interface ProductCardProps {
   product: Product;
@@ -48,7 +49,8 @@ export function ProductCard({ product, className }: ProductCardProps) {
   const protocolTokens = parseProtocols(product.protocol);
   const brandLabel = normalizeBrand(product.brand);
   const titleDir = getTextDirection(product.name);
-  const descDir = getTextDirection(product.description);
+  const benefitText = getShortProductBenefit(product, isRTL);
+  const benefitDir = getTextDirection(benefitText);
 
   return (
     <Link to={`/products/${product.slug}`} className="block h-full">
@@ -161,21 +163,18 @@ export function ProductCard({ product, className }: ProductCardProps) {
             {isolateBidiUnits(product.name)}
           </h3>
 
-          {/* Description */}
-          {product.description ? (
-            <p
-              dir={descDir}
-              style={{ unicodeBidi: 'isolate' }}
-              className={cn(
-                'mb-3 flex-1 text-xs text-foreground/75 line-clamp-2 leading-relaxed',
-                isRTL && descDir === 'ltr' ? 'text-right' : 'text-start',
-              )}
-            >
-              {isolateBidiUnits(product.description)}
-            </p>
-          ) : (
-            <div className="flex-1" />
-          )}
+          {/* Short 1-line benefit (<= 90 chars, no full descriptions or spec dumps) */}
+          <p
+            data-testid="product-card-benefit"
+            dir={benefitDir}
+            style={{ unicodeBidi: 'isolate' }}
+            className={cn(
+              'mb-3 flex-1 text-xs text-muted-foreground line-clamp-1 leading-snug',
+              isRTL && benefitDir === 'ltr' ? 'text-right' : 'text-start',
+            )}
+          >
+            {isolateBidiUnits(benefitText)}
+          </p>
 
           {/* Price, Stock & Shipping Unit */}
           <div className="space-y-1.5 rounded-xl bg-background/45 border border-border/50 px-2.5 py-2">

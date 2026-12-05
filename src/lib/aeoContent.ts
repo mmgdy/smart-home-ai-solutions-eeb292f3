@@ -18,19 +18,17 @@ export interface PageAeoBlock {
 export function getHomepageAnswerSummary(isRTL: boolean) {
   if (isRTL) {
     return {
-      heading: 'ما هي منصة أزكاسمارت (AzkaSmart)؟',
+      heading: 'ما هي أزكاسمارت (AzkaSmart)؟',
       summary:
-        'أزكاسمارت هي متجر مصري متخصص في أجهزة المنزل الذكي وخدمة التركيب الاحترافي المعتمدة في القاهرة والقاهرة الجديدة ومصر. تساعد المنصة أصحاب الشقق والفلل في اختيار المفاتيح والأقفال والكاميرات والحساسات والباقات المتوافقة بالذكاء الاصطناعي.',
-      egyptNote:
-        'الأسعار بالجنيه المصري (EGP) مع الدفع الإلكتروني بالبطاقة عبر XPay أو التحويل عبر إنستاباي (azkasmart@instapay)، وشحن يُحسب بوضوح عند إتمام الطلب.',
+        'أزكاسمارت هو متجر مصري لأجهزة المنزل الذكي مع خدمة تركيب احترافي معتمدة في القاهرة الجديدة ومصر. تسوّق أجهزة Matter وZigbee وWi-Fi والباقات الجاهزة بالجنيه المصري مع الدفع عبر XPay وإنستاباي.',
+      egyptNote: '',
     };
   }
   return {
     heading: 'What is AzkaSmart?',
     summary:
-      'AzkaSmart is an Egyptian smart-home store and certified installation service based in New Cairo, serving homeowners and apartments across Cairo and Egypt. It combines AI-guided system planning, compatible Wi-Fi, Zigbee, Matter, and Z-Wave devices, and ready-made smart bundles.',
-    egyptNote:
-      'All catalog prices are shown in EGP with online card payment via XPay and InstaPay (azkasmart@instapay), plus optional certified installation at checkout.',
+      'AzkaSmart is an Egyptian smart-home store and certified installation service based in New Cairo. Shop compatible Matter, Zigbee, and Wi-Fi devices or ready-made bundles in EGP with XPay and InstaPay.',
+    egyptNote: '',
   };
 }
 
@@ -189,32 +187,36 @@ export function getHomepageTopicGuides(isRTL: boolean): AeoTopicCard[] {
 }
 
 export function getHomepageFaqs(isRTL: boolean): AeoFaqItem[] {
+  return getAllSmartHomeFaqs(isRTL).slice(0, 4);
+}
+
+export function getAllSmartHomeFaqs(isRTL: boolean): AeoFaqItem[] {
   if (isRTL) {
     return [
       {
-        question: 'ما هو معيار Matter في المنزل الذكي؟',
+        question: 'ما هو معيار Matter؟',
         answer:
-          'Matter هو معيار عالمي موحّد لأجهزة المنزل الذكي يتيح للأجهزة المتوافقة العمل بسلاسة مع Apple Home وGoogle Home وAmazon Alexa وSmartThings من دون الاعتماد على تطبيق مغلق واحد. يمكنك تصفح أجهزة Matter مثل SONOFF MINI Extreme MINIR4M مباشرة من متجر أزكاسمارت.',
+          'Matter هو معيار موحّد يربط الأجهزة الذكية مع Apple Home وGoogle Home وAlexa بسهولة. يمكنك تصفح أجهزة Matter مثل SONOFF MINIR4M مباشرة في المتجر.',
       },
       {
-        question: 'هل أحتاج إلى سلك محايد (نيوترال) لتركيب المفاتيح الذكية؟',
+        question: 'هل أحتاج إلى سلك محايد (نيوترال)؟',
         answer:
-          'بعض المفاتيح الذكية مثل سلسلة SONOFF TX وMINIR4M تتطلب وجود سلك محايد (نيوترال) في علبة الحائط، بينما توجد موديلات أخرى مصممة للعمل بدون نيوترال. افحص جدول المواصفات في صفحة كل منتج أو استشر فريق أزكاسمارت قبل الطلب لتأكيد التوافق مع تأسيس الكهرباء في شقتك.',
+          'بعض المفاتيح الذكية مثل سلسلة SONOFF TX وMINIR4M تتطلب سلك نيوترال، بينما توجد موديلات تعمل بدونه. راجع مواصفات المنتج أو أرسل صورة العلبة لفريقنا قبل الطلب.',
       },
       {
-        question: 'هل تستطيع أزكاسمارت التركيب في القاهرة والقاهرة الجديدة؟',
+        question: 'هل توفر أزكاسمارت التركيب في القاهرة؟',
         answer:
-          'نعم، مقر أزكاسمارت في القاهرة الجديدة ويقدم فريقنا التركيب والبرمجة الاحترافية في القاهرة والقاهرة الجديدة ومناطق مصر. يمكنك إضافة خدمة التركيب عند إتمام الطلب أو التواصل على واتساب 01501896456 لتحديد المعاينة.',
+          'نعم، يقدم فريق أزكاسمارت في القاهرة الجديدة تركيباً وبرمجة معتمدة في القاهرة وأنحاء مصر. اختر التركيب عند الدفع أو تواصل عبر واتساب 01501896456.',
       },
       {
-        question: 'أي قفل ذكي يناسب الأبواب المصفحة في مصر؟',
+        question: 'أي قفل ذكي يناسب الباب المصفح؟',
         answer:
-          'تناسب عدة موديلات من الأقفال الذكية مثل Levana وLEZN وBosch الأبواب المصفحة بشرط مطابقة سماكة الضلفة ومقاس الكالون الداخلي. يُنصح دائماً بإرسال صورة للباب ومقاس الكالون إلى أزكاسمارت عبر واتساب 01501896456 قبل الطلب لتحديد القفل المناسب.',
+          'تناسب أقفال Levana وLEZN وBosch الأبواب المصفحة عند مطابقة السماكة ومقاس الكالون. أرسل صورة الباب على 01501896456 لتأكيد المقاس قبل الشراء.',
       },
       {
         question: 'ماذا تشمل باقة الاستوديو الذكية (Studio Kit)؟',
         answer:
-          'تشمل باقة الاستوديو ٤ مفاتيح إضاءة ذكية SONOFF MINI Extreme MINIR4M (داعمة لـ Matter) وريموت تكييف ذكي WiFi IR وهاب SONOFF Zigbee Bridge Pro وحساس حركة وحساس باب وشباك Zigbee، مع حساب السعر الفوري من الكتالوج وتركيب احترافي مجاني.',
+          'تشمل باقة الاستوديو ٤ مفاتيح إضاءة ذكية SONOFF MINI Extreme MINIR4M وريموت تكييف ذكي WiFi IR وهاب SONOFF Zigbee Bridge Pro وحساس حركة وحساس باب وشباك Zigbee، مع حساب السعر الفوري من الكتالوج وتركيب احترافي مجاني.',
       },
     ];
   }
@@ -223,22 +225,22 @@ export function getHomepageFaqs(isRTL: boolean): AeoFaqItem[] {
     {
       question: 'What is Matter?',
       answer:
-        'Matter is an open smart-home interoperability standard supported by Apple Home, Google Home, Amazon Alexa, and Samsung SmartThings. It lets certified smart devices work reliably across ecosystems instead of locking your home into a single vendor app.',
+        'Matter is a universal smart-home standard supported by Apple Home, Google Home, and Alexa. It lets certified devices from brands like SONOFF work smoothly across ecosystems.',
     },
     {
       question: 'Do I need a neutral wire?',
       answer:
-        'Many Wi-Fi touch and Matter switches—such as the SONOFF MINIR4M and TX series—require a neutral wire inside the wall box, while no-neutral modules are built for older Egyptian apartment wiring. Check each product’s specifications or send a switch-box photo to AzkaSmart on 01501896456 before ordering.',
+        'Switches like SONOFF MINIR4M and TX series require a neutral wire, while no-neutral modules fit older Egyptian wiring. Check each product’s specs or message 01501896456 before ordering.',
     },
     {
       question: 'Can AzkaSmart install in Cairo?',
       answer:
-        'Yes. AzkaSmart is based in New Cairo and provides certified smart-home installation and configuration across Cairo, New Cairo, and Egypt. Select professional installation during checkout or message 01501896456 on WhatsApp to coordinate setup.',
+        'Yes—our New Cairo team provides certified installation and app setup across Cairo, New Cairo, and Egypt. Select installation at checkout or book via WhatsApp 01501896456.',
     },
     {
       question: 'Which smart lock fits an armored door?',
       answer:
-        'Smart mortise locks from brands like Levana, LEZN, and Bosch can fit armored doors in Egypt depending on door thickness, mortise backset, and frame clearance. Always check the product specs and share door photos with AzkaSmart on 01501896456 before ordering so a technician verifies fitment.',
+        'Biometric locks from Levana, LEZN, and Bosch fit many Egyptian armored doors depending on slab thickness and mortise size. Share a door-edge photo on 01501896456 so we verify fitment.',
     },
     {
       question: 'What is included in the Studio Kit?',

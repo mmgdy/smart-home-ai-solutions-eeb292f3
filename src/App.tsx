@@ -39,6 +39,7 @@ const HomeDesigner = lazy(() => import("./pages/HomeDesigner"));
 const AppSimulator = lazy(() => import("./pages/AppSimulator"));
 const OAuthConsent = lazy(() => import("./pages/OAuthConsent"));
 const CompanyProfile = lazy(() => import("./pages/CompanyProfile"));
+const Guides = lazy(() => import("./pages/Guides"));
 
 const PageLoader = () => (
   <div className="min-h-[50vh] flex items-center justify-center">
@@ -144,6 +145,7 @@ const App = () => (
                     <Route path="/contact" element={<Contact />} />
                     <Route path="/company-profile" element={<CompanyProfile />} />
                     <Route path="/brands" element={<Brands />} />
+                    <Route path="/guides" element={<Guides />} />
                     <Route path="/home-designer" element={<HomeDesigner />} />
                     <Route path="/app-simulator" element={<AppSimulator />} />
                     <Route path="/admin" element={<Admin />} />

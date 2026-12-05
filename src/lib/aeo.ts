@@ -244,6 +244,80 @@ function detectEcosystemsFromText(text: string): string[] {
   return found;
 }
 
+export interface ProductCompatibilityInfo {
+  ecosystems: string[];
+  hubStatus: 'required' | 'no-hub' | 'unknown';
+  hubProtocol: string | null;
+  neutralStatus: 'required' | 'no-neutral' | 'check-box' | 'not-applicable';
+  neutralDetail: string | null;
+}
+
+export function getProductCompatibilityInfo(params: {
+  product: Product;
+  protocolNames: string[];
+  formattedSpecs: Array<[string, string]>;
+  plainDescription: string;
+  isRTL: boolean;
+}): ProductCompatibilityInfo {
+  const { product, protocolNames, formattedSpecs, plainDescription, isRTL } = params;
+  const combinedText = `${product.name} ${plainDescription} ${protocolNames.join(' ')} ${formattedSpecs.map(([k, v]) => `${k} ${v}`).join(' ')}`;
+
+  const ecosystemSet = new Set<string>();
+  for (const proto of protocolNames) {
+    ecosystemSet.add(proto);
+  }
+  for (const eco of detectEcosystemsFromText(combinedText)) {
+    ecosystemSet.add(eco);
+  }
+  const ecosystems = Array.from(ecosystemSet).slice(0, 6);
+
+  const isHubDevice = /\b(bridge|hub|gateway|coordinator|host)\b/i.test(product.name);
+  const hubProto = protocolNames.find((p) => /zigbee|z-wave|rf 433|thread/i.test(p)) || null;
+  const hasDirectProto = protocolNames.some((p) => /wi-fi|wifi|bluetooth|ethernet|matter/i.test(p));
+
+  let hubStatus: ProductCompatibilityInfo['hubStatus'] = 'unknown';
+  if (!isHubDevice && hubProto && !/wi-fi|wifi/i.test(protocolNames.join(' '))) {
+    hubStatus = 'required';
+  } else if (hasDirectProto || isHubDevice) {
+    hubStatus = 'no-hub';
+  }
+
+  const isSwitch = /switch|relay|dimmer|breaker/i.test(`${product.name} ${product.category?.slug || ''}`);
+  const neutralSpec = formattedSpecs.find(([k]) => /neutral/i.test(k));
+  const neutralText = `${neutralSpec?.[1] || ''} ${plainDescription}`.toLowerCase();
+
+  let neutralStatus: ProductCompatibilityInfo['neutralStatus'] = 'not-applicable';
+  let neutralDetail: string | null = null;
+  if (isSwitch) {
+    if (
+      /no[\s-]?neutral|without\s+neutral|بدون\s+نيوترال|لا\s+يتطلب\s+سلك\s+محايد/i.test(neutralText) ||
+      (neutralSpec && /^no$/i.test(neutralSpec[1].trim()))
+    ) {
+      neutralStatus = 'no-neutral';
+      neutralDetail = neutralSpec?.[1] || (isRTL ? 'يعمل بدون سلك محايد (نيوترال)' : 'Supports no-neutral wiring');
+    } else if (
+      /neutral\s+required|requires?\s+(a\s+)?neutral|يتطلب\s+سلك\s+محايد|يحتاج\s+نيوترال/i.test(neutralText) ||
+      (neutralSpec && /^yes$/i.test(neutralSpec[1].trim()))
+    ) {
+      neutralStatus = 'required';
+      neutralDetail = neutralSpec?.[1] || (isRTL ? 'يتطلب سلك محايد (نيوترال) في العلبة' : 'Requires neutral wire in wall box');
+    } else {
+      neutralStatus = 'check-box';
+      neutralDetail = isRTL
+        ? 'راجع جدول المواصفات أو أرسل صورة العلبة على واتساب 01501896456'
+        : 'Check specs or message switch-box photo to 01501896456';
+    }
+  }
+
+  return {
+    ecosystems,
+    hubStatus,
+    hubProtocol: hubProto,
+    neutralStatus,
+    neutralDetail,
+  };
+}
+
 export function buildProductAnswerSummary(params: {
   product: Product;
   displayBrand: string | null;
@@ -253,37 +327,36 @@ export function buildProductAnswerSummary(params: {
 }): { heading: string; summary: string; egyptNote: string } {
   const { product, displayBrand, protocolNames, formattedSpecs, isRTL } = params;
   const protoText = protocolNames.length > 0 ? protocolNames.join(' / ') : '';
-  const catName = product.category?.name || '';
+  const catName = product.category?.name && product.category.slug !== 'uncategorized' ? product.category.name : '';
   const neutralSpec = formattedSpecs.find(([k]) => /neutral/i.test(k));
 
   if (isRTL) {
     const brandPart = displayBrand ? ` من ${displayBrand}` : '';
-    const protoPart = protoText ? ` ويعمل ببروتوكول ${protoText}` : '';
-    const neutralPart = neutralSpec ? ` (${neutralSpec[0]}: ${neutralSpec[1]})` : '';
-    const stockPart = Number(product.stock) > 0 ? 'متوفر حالياً للشراء داخل مصر' : 'غير متوفر حالياً في المخزون';
+    const protoPart = protoText ? ` (${protoText})` : '';
+    const neutralPart = neutralSpec ? ` · ${neutralSpec[1]}` : '';
+    const stockPart = Number(product.stock) > 0 ? 'متوفر في مصر' : 'غير متوفر حالياً';
 
     return {
-      heading: `ملخص سريع: ${product.name}`,
-      summary: `${product.name}${brandPart} هو جهاز منزل ذكي${catName ? ` ضمن فئة ${catName}` : ''}${protoPart}${neutralPart}. يناسب المنازل والشقق المصرية للتحكم الذكي والأتمتة اليومية.`,
-      egyptNote: `${stockPart} بسعر معروض بالجنيه المصري مع خيار الدفع بالبطاقة (XPay) أو إنستاباي وإمكانية طلب التركيب المعتمد في القاهرة والقاهرة الجديدة ومصر.`,
+      heading: product.name,
+      summary: `${product.name}${brandPart}${catName ? ` ضمن ${catName}` : ''}${protoPart}${neutralPart}. ${stockPart} مع دفع إلكتروني عبر XPay وإنستاباي وتركيب اختياري في القاهرة ومصر.`,
+      egyptNote: '',
     };
   }
 
   const brandPart = displayBrand ? ` by ${displayBrand}` : '';
-  const protoPart = protoText ? ` using ${protoText} connectivity` : '';
-  const neutralPart = neutralSpec ? ` (${neutralSpec[0]}: ${neutralSpec[1]})` : '';
-  const stockPart = Number(product.stock) > 0 ? 'Currently in stock in Egypt' : 'Currently out of stock';
+  const protoPart = protoText ? ` (${protoText})` : '';
+  const neutralPart = neutralSpec ? ` · ${neutralSpec[1]}` : '';
+  const stockPart = Number(product.stock) > 0 ? 'In stock in Egypt' : 'Currently out of stock';
 
   return {
-    heading: `Quick Answer: ${product.name}`,
-    summary: `${product.name}${brandPart} is a smart-home device${catName ? ` in ${catName}` : ''}${protoPart}${neutralPart}. It is designed for apartments, villas, and automated spaces looking for reliable app and scene control.`,
-    egyptNote: `${stockPart} in EGP with online card payment (XPay) or InstaPay, plus optional certified installation in Cairo, New Cairo, and across Egypt.`,
+    heading: product.name,
+    summary: `${product.name}${brandPart}${catName ? ` in ${catName}` : ''}${protoPart}${neutralPart}. ${stockPart} in EGP with XPay & InstaPay checkout and optional Cairo installation.`,
+    egyptNote: '',
   };
 }
 
 /**
- * Generate factual, product-specific FAQs (2–4 sentences each) derived strictly
- * from live catalog attributes. Never guesses missing specs or warranty terms.
+ * Generate up to 3 factual, buying-relevant FAQs per product from live attributes.
  */
 export function buildProductFaqs(params: {
   product: Product;
@@ -293,7 +366,7 @@ export function buildProductFaqs(params: {
   plainDescription: string;
   isRTL: boolean;
 }): AeoFaqItem[] {
-  const { product, displayBrand, protocolNames, formattedSpecs, plainDescription, isRTL } = params;
+  const { product, protocolNames, formattedSpecs, plainDescription, isRTL } = params;
   const combinedText = `${product.name} ${plainDescription} ${protocolNames.join(' ')} ${formattedSpecs.map(([k, v]) => `${k} ${v}`).join(' ')}`;
   const ecosystems = detectEcosystemsFromText(combinedText);
   const protoText = protocolNames.join(', ');
@@ -308,90 +381,79 @@ export function buildProductFaqs(params: {
 
   if (isRTL) {
     faqs.push({
-      question: `ما هو استخدام ${product.name} ولمن يناسب؟`,
-      answer: `${product.name}${displayBrand ? ` من علامة ${displayBrand}` : ''} مخصص لتطوير التحكم الذكي والأتمتة في الشقق والفلل بمصر.${protoText ? ` يعتمد على اتصال ${protoText} لدمجه ضمن منظومة المنزل الذكي.` : ' يمكنك مراجعة جدول المواصفات بالصفحة أو استشارة فريق أزكاسمارت لتأكيد ملاءمته لغرفتك.'}`,
-    });
-
-    faqs.push({
       question: `ما الأنظمة والتطبيقات المتوافقة مع ${product.name}؟`,
-      answer: `${protoText ? `يعمل هذا الجهاز عبر بروتوكول ${protoText}.` : 'يرجى مراجعة قسم المواصفات للتأكد من بروتوكول الاتصال المطلوب.'}${ecosystems.length > 0 ? ` يذكر المنتج أو وصفه دعم: ${ecosystems.join('، ')}.` : ''}${needsHub ? ' الأجهزة التي تعتمد على Zigbee أو Z-Wave تحتاج إلى هاب (Bridge/Hub) متوافق لتعمل مع الشبكة المنزلية.' : ' إذا لم يكن نظامك مذكوراً في المواصفات، تواصل مع أزكاسمارت على واتساب 01501896456 قبل الطلب لتأكيد التوافق.'}`,
+      answer: `${protoText ? `يعمل هذا الجهاز عبر بروتوكول ${protoText}.` : 'راجع قسم المواصفات لتأكيد بروتوكول الاتصال.'}${ecosystems.length > 0 ? ` يذكر دعم: ${ecosystems.join('، ')}.` : ''}${needsHub ? ' يحتاج إلى هاب (Bridge/Hub) متوافق للعمل على الشبكة.' : ' للتأكد من التوافق قبل الطلب تواصل معنا على واتساب 01501896456.'}`,
     });
 
     if (isSwitch) {
       faqs.push({
-        question: `هل يحتاج ${product.name} إلى سلك محايد (نيوترال) عند التركيب؟`,
+        question: `هل يحتاج ${product.name} إلى سلك محايد (نيوترال)؟`,
         answer: neutralSpec
-          ? `تشير مواصفات هذا المنتج إلى: ${neutralSpec[1]}. تأكد من فحص علبة الكهرباء أو إرسال صورة التوصيل لفني أزكاسمارت قبل الشراء لضمان ملاءمة التأسيس في منزلك.`
-          : 'متطلب السلك المحايد (النيوترال) لم يُذكر صراحة في بيانات هذا المفتاح الحالية. يُنصح بفحص جدول المواصفات أو استشارة فريق أزكاسمارت على 01501896456 قبل الطلب للتأكد مما إذا كان يدعم التوصيل بدون نيوترال أم يتطلبه.',
+          ? `تشير المواصفات إلى: ${neutralSpec[1]}. تأكد من علبة الكهرباء أو أرسل صورة لفني أزكاسمارت قبل الطلب.`
+          : 'متطلب النيوترال غير محدد في المواصفات الحالية؛ يُنصح بمراجعة الوصف أو إرسال صورة العلبة على 01501896456 قبل الشراء.',
       });
     } else if (isLock) {
       faqs.push({
         question: `هل يناسب ${product.name} الأبواب المصفحة في مصر؟`,
         answer: doorSpec
-          ? `تشير بيانات المنتج إلى: ${doorSpec[0]}: ${doorSpec[1]}. تختلف سماكة الأبواب المصفحة والكالون في مصر، لذا أرسل صورة من الباب والجانب لمقاس الكالون لفريق أزكاسمارت قبل الطلب.`
-          : 'يعتمد تركيب أي قفل ذكي على الأبواب المصفحة على سماكة ضلفة الباب ومقاس الكالون الداخلي. إذا لم تكن المقاسات محددة في المواصفات، أرسل صورة الباب لفريق أزكاسمارت عبر واتساب 01501896456 قبل الطلب للتأكد من التوافق.',
+          ? `بيانات القفل المذكورة: ${doorSpec[0]}: ${doorSpec[1]}. أرسل صورة الباب ومقاس الكالون لأزكاسمارت على 01501896456 لتأكيد التوافق.`
+          : 'تختلف سماكة الأبواب المصفحة ومقاس الكالون في مصر؛ أرسل صورة للباب على واتساب 01501896456 قبل الطلب لتأكيد التركيب.',
       });
     } else if (needsHub) {
       faqs.push({
-        question: `هل يعمل ${product.name} مباشرة بدون هاب؟`,
-        answer: `يعتمد هذا المنتج على بروتوكول ${protoText}، لذا يتطلب وجود بوابة أو هاب (Bridge / Hub) متوافق للربط بالإنترنت وإنشاء الأتمتة. راجع جدول المواصفات أو تواصل مع أزكاسمارت لاختيار الهاب المناسب إذا لم يكن لديك واحد بالفعل.`,
+        question: `هل يعمل ${product.name} بدون هاب؟`,
+        answer: `يعتمد الجهاز على ${protoText} ويتطلب هاب (Bridge / Hub) متوافق للربط بالتطبيق والأتمتة. راجع المواصفات أو اسأل أزكاسمارت لاختيار الهاب المناسب.`,
+      });
+    } else {
+      faqs.push({
+        question: `ما استخدام ${product.name} ولمن يناسب؟`,
+        answer: `${product.name} مصمم لتطوير التحكم الذكي والأتمتة في الشقق والفلل بمصر.${protoText ? ` يعمل عبر ${protoText}.` : ' راجع تبويب المواصفات للتفاصيل الكاملة.'}`,
       });
     }
 
     faqs.push({
-      question: `هل يتوفر تركيب احترافي لهذا المنتج في القاهرة والقاهرة الجديدة؟`,
-      answer: `نعم، تقدم أزكاسمارت خدمة تركيب وبرمجة احترافية للأجهزة الذكية داخل مصر مع تغطية القاهرة والقاهرة الجديدة. تظهر رسوم التركيب الاختيارية بوضوح عند إتمام الطلب (أو تُحسب مجاناً عند طلب الباقات الجاهزة المؤهلة).`,
+      question: `كيف يعمل التركيب والشحن والضمان لهذا المنتج؟`,
+      answer: `${explicitWarranty ? `الضمان الموضح: ${explicitWarranty[1]}. ` : 'راجع سياسة الضمان والاسترجاع قبل الطلب. '}تتوفر خدمة التركيب في القاهرة والقاهرة الجديدة ومصر وتُحسب تكلفة الشحن عند الدفع عبر XPay أو إنستاباي.`,
     });
 
-    faqs.push({
-      question: `ما خيارات الشحن والضمان لهذا المنتج؟`,
-      answer: `${explicitWarranty ? `الضمان الموضح ببيانات المنتج: ${explicitWarranty[1]}. ` : 'يمكنك مراجعة صفحة سياسة الضمان والاسترجاع قبل إتمام الطلب، أو سؤال أزكاسمارت عن تفاصيل الضمان لهذا الموديل تحديداً. '}تُحسب تكلفة الشحن النهائية وتُعرض بوضوح في صفحة الدفع قبل تأكيد السداد بالبطاقة (XPay) أو إنستاباي.`,
-    });
-
-    return faqs;
+    return faqs.slice(0, 3);
   }
-
-  // English FAQs
-  faqs.push({
-    question: `What is ${product.name} used for and who is it for?`,
-    answer: `${product.name}${displayBrand ? ` by ${displayBrand}` : ''} is a smart-home product designed for apartments, villas, and automated spaces in Egypt.${protoText ? ` It uses ${protoText} so you can monitor, schedule, or automate daily routines.` : ' Review the technical specifications on this page or message AzkaSmart to confirm it matches your setup.'}`,
-  });
 
   faqs.push({
     question: `Which ecosystems and hubs work with ${product.name}?`,
-    answer: `${protoText ? `This device uses ${protoText}.` : 'Check the product specifications section for supported connectivity.'}${ecosystems.length > 0 ? ` Supported or referenced ecosystems include ${ecosystems.join(', ')}.` : ''}${needsHub ? ' Because it uses a hub-based protocol, a compatible Zigbee/Z-Wave/RF bridge is required.' : ' Always verify ecosystem compatibility in the specifications or ask AzkaSmart on WhatsApp (01501896456) before ordering.'}`,
+    answer: `${protoText ? `This device uses ${protoText}.` : 'Check the Specs tab for connectivity details.'}${ecosystems.length > 0 ? ` Listed ecosystems include ${ecosystems.join(', ')}.` : ''}${needsHub ? ' A compatible Zigbee/Z-Wave/RF bridge is required.' : ' Ask AzkaSmart on 01501896456 to verify compatibility before ordering.'}`,
   });
 
   if (isSwitch) {
     faqs.push({
       question: `Do I need a neutral wire for ${product.name}?`,
       answer: neutralSpec
-        ? `Listed wiring details for this product state: ${neutralSpec[1]}. Have your electrician or an AzkaSmart technician verify your wall box wiring before installation.`
-        : 'A neutral-wire requirement is not explicitly specified in this product’s structured specs. Please check the product specifications and description or message AzkaSmart on WhatsApp (01501896456) with a photo of your switch box before ordering.',
+        ? `Listed wiring details state: ${neutralSpec[1]}. Verify your wall-box wiring before installation.`
+        : 'Neutral-wire requirement is not explicitly listed in specs. Check the Details tab or send a switch-box photo to 01501896456 before ordering.',
     });
   } else if (isLock) {
     faqs.push({
       question: `Will ${product.name} fit an armored door in Egypt?`,
       answer: doorSpec
-        ? `Listed lock details state ${doorSpec[0]}: ${doorSpec[1]}. Door thickness, mortise size, and frame clearance vary across Egyptian armored doors, so confirm measurements with AzkaSmart before installation.`
-        : 'Smart lock fitment on Egyptian armored or steel doors depends on door thickness, mortise dimensions, and handle direction. Because door-specific measurements vary, check the product specifications or send door photos to AzkaSmart on 01501896456 before ordering.',
+        ? `Listed lock details state ${doorSpec[0]}: ${doorSpec[1]}. Send door-edge photos to AzkaSmart on 01501896456 to confirm mortise fit.`
+        : 'Armored-door fitment depends on door thickness and mortise size. Send a door photo to AzkaSmart on 01501896456 before ordering.',
     });
   } else if (needsHub) {
     faqs.push({
       question: `Does ${product.name} require a smart hub?`,
-      answer: `Yes—this device relies on ${protoText} connectivity and needs a compatible gateway/bridge to connect to your app and automations. Check the product specifications or ask AzkaSmart for compatible hub options in our catalog.`,
+      answer: `Yes—this device uses ${protoText} and needs a compatible gateway/bridge to connect to your app and scenes. Check Specs or ask AzkaSmart for compatible hubs.`,
+    });
+  } else {
+    faqs.push({
+      question: `What is ${product.name} used for?`,
+      answer: `${product.name} is built for smart monitoring and daily home automation in Egyptian apartments and villas.${protoText ? ` It connects via ${protoText}.` : ' Review the Details and Specs tabs for full specs.'}`,
     });
   }
 
   faqs.push({
-    question: `Does AzkaSmart install ${product.name} in Cairo and New Cairo?`,
-    answer: 'Yes. AzkaSmart provides optional certified installation and scene configuration in Cairo, New Cairo, and across Egypt. You can toggle professional installation directly during checkout or contact our team on 01501896456.',
+    question: `How do installation, shipping, and warranty work?`,
+    answer: `${explicitWarranty ? `Stated warranty: ${explicitWarranty[1]}. ` : 'See our Warranty & Returns pages for policy terms. '}Certified installation is available in Cairo and New Cairo, and shipping is calculated at checkout for XPay card or InstaPay payment.`,
   });
 
-  faqs.push({
-    question: `How do shipping and warranty work when ordering ${product.name}?`,
-    answer: `${explicitWarranty ? `Stated warranty information: ${explicitWarranty[1]}. ` : 'Review AzkaSmart’s Warranty and Returns policies or contact us before ordering if a model-specific warranty period is not listed in the specs. '}Shipping cost is calculated at checkout and displayed clearly before you pay in EGP via card (XPay) or InstaPay (azkasmart@instapay).`,
-  });
-
-  return faqs;
+  return faqs.slice(0, 3);
 }

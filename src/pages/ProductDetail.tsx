@@ -3,7 +3,7 @@ import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Helmet } from 'react-helmet-async';
 import { 
-  ArrowRight, Loader2, Award, CreditCard, Maximize2, X, ChevronLeft, ChevronRight, Minus, Plus, Play, Zap 
+  ArrowRight, Loader2, Award, CreditCard, Maximize2, X, ChevronLeft, ChevronRight, Minus, Plus, Play, Zap, Check 
 } from 'lucide-react';
 import ArrowNarrowLeftIcon from '@/components/icons/arrow-narrow-left-icon';
 import ShoppingCartIcon from '@/components/icons/shopping-cart-icon';
@@ -28,15 +28,18 @@ import { getVideoEmbedInfo, type VideoEmbedInfo } from '@/lib/productGallery';
 import { normalizeBrand } from '@/lib/brands';
 import { sanitizeProductDescription, stripDescriptionHtml } from '@/lib/sanitizeDescription';
 import { CompleteYourSetup } from '@/components/products/CompleteYourSetup';
-import { AnswerFirstSummary } from '@/components/aeo/AnswerFirstSummary';
+import { CompatibilityStrip } from '@/components/products/CompatibilityStrip';
 import { FaqSection } from '@/components/aeo/FaqSection';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   buildBreadcrumbSchema,
   buildProductAnswerSummary,
   buildProductFaqs,
   buildProductSchema,
+  getProductCompatibilityInfo,
   SITE_URL,
 } from '@/lib/aeo';
+import { extractProductHighlights } from '@/lib/productSummary';
 import { fetchHiddenProductIds, filterPublicProducts, isProductHidden } from '@/lib/productVisibility';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import { cn } from '@/lib/utils';
@@ -400,6 +403,7 @@ const ProductDetail = () => {
   const [brokenImages, setBrokenImages] = useState<Set<string>>(() => new Set());
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [quantity, setQuantity] = useState(1);
+  const [activeInfoTab, setActiveInfoTab] = useState<'details' | 'specs' | 'delivery'>('details');
   const viewerSwipeStart = useRef<{ x: number; y: number } | null>(null);
   const lightboxSwipeStart = useRef<{ x: number; y: number } | null>(null);
 
@@ -428,14 +432,20 @@ const ProductDetail = () => {
     return master;
   }, [master, familyVariants, selectedVariantId, hasVariants]);
 
-  // Reset active slide and broken-image tracker when variant changes
+  // Reset active slide, broken-image tracker, and info tab when variant/product changes
   useEffect(() => {
     if (activeProduct) {
       setActiveMediaIndex(0);
       setBrokenImages(new Set());
       setQuantity(1);
+      const rawDesc = isRTL && activeProduct.description_ar?.trim()
+        ? activeProduct.description_ar
+        : activeProduct.description;
+      const hasDetails = Boolean(sanitizeProductDescription(rawDesc));
+      const hasSpecs = getFormattedSpecifications(activeProduct).length > 0;
+      setActiveInfoTab(hasDetails ? 'details' : hasSpecs ? 'specs' : 'delivery');
     }
-  }, [activeProduct?.id]);
+  }, [activeProduct?.id, isRTL]);
 
   // Aggregate all unique product images (primary image_url first, then images[], plus variants)
   const allImages = useMemo(() => {
@@ -643,6 +653,14 @@ const ProductDetail = () => {
   const productFaqs = buildProductFaqs({
     product,
     displayBrand,
+    protocolNames,
+    formattedSpecs,
+    plainDescription: plainDescriptionText,
+    isRTL,
+  });
+  const productHighlights = extractProductHighlights(product, displayBrand, protocolNames, isRTL);
+  const compatibilityInfo = getProductCompatibilityInfo({
+    product,
     protocolNames,
     formattedSpecs,
     plainDescription: plainDescriptionText,
@@ -1174,20 +1192,67 @@ const ProductDetail = () => {
                 </div>
               </div>
 
-              <AnswerFirstSummary
-                heading={answerSummary.heading}
-                summary={answerSummary.summary}
-                egyptNote={answerSummary.egyptNote}
-                compact
-                className="order-2 lg:order-2 mb-5"
-              />
+              {/* Short 1-2 sentence summary + 3 factual highlights */}
+              <div
+                data-testid="pdp-short-summary"
+                className="order-2 lg:order-2 mb-4 space-y-2.5 px-1"
+              >
+                <p className="text-sm text-foreground/90 leading-relaxed">
+                  {answerSummary.summary}
+                </p>
+                <ul className="space-y-1.5">
+                  {productHighlights.map((bullet) => (
+                    <li key={bullet} className="flex items-start gap-2 text-xs sm:text-sm text-muted-foreground">
+                      <Check className="h-4 w-4 text-primary shrink-0 mt-0.5" aria-hidden="true" />
+                      <span>{bullet}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-              {sanitizedDescriptionHtml && (
+              {/* "Works in your home" interactive compatibility strip */}
+              <div className="order-3 lg:order-3">
+                <CompatibilityStrip info={compatibilityInfo} />
+              </div>
+            </div>
+          </div>
+
+          {/* Details, Specifications & Delivery organized in clean tabs below */}
+          <Tabs
+            value={activeInfoTab}
+            onValueChange={(v) => setActiveInfoTab(v as 'details' | 'specs' | 'delivery')}
+            dir={isRTL ? 'rtl' : 'ltr'}
+            data-testid="pdp-info-tabs"
+            className="mt-8"
+          >
+            <TabsList className="w-full sm:w-auto h-auto p-1 rounded-2xl bg-card/80 border border-border/75 grid grid-cols-3 sm:inline-flex gap-1">
+              <TabsTrigger
+                value="details"
+                className="min-h-[44px] rounded-xl px-4 text-xs sm:text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                {isRTL ? 'التفاصيل' : 'Details'}
+              </TabsTrigger>
+              <TabsTrigger
+                value="specs"
+                className="min-h-[44px] rounded-xl px-4 text-xs sm:text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                {isRTL ? 'المواصفات' : 'Specs'}
+              </TabsTrigger>
+              <TabsTrigger
+                value="delivery"
+                className="min-h-[44px] rounded-xl px-4 text-xs sm:text-sm font-semibold data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+              >
+                {isRTL ? 'التوصيل والتركيب' : 'Delivery & Install'}
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="details" className="mt-4">
+              {sanitizedDescriptionHtml ? (
                 <div
                   dir={hasArabicDescription ? "rtl" : getTextDirection(plainDescriptionText)}
                   style={{ unicodeBidi: 'isolate' }}
                   className={cn(
-                    "order-2 lg:order-2 product-description mb-5 text-sm sm:text-base text-foreground/85 whitespace-pre-line break-words leading-relaxed",
+                    "rounded-2xl azka-glass p-5 sm:p-6 product-description text-sm sm:text-base text-foreground/85 whitespace-pre-line break-words leading-relaxed",
                     hasArabicDescription ? "text-right" : isRTL ? "text-left" : undefined,
                     "[&_p]:mb-3 [&_p:last-child]:mb-0",
                     "[&_h3]:text-lg [&_h3]:font-semibold [&_h3]:text-foreground [&_h3]:mt-4 [&_h3]:mb-2",
@@ -1199,53 +1264,66 @@ const ProductDetail = () => {
                   )}
                   dangerouslySetInnerHTML={{ __html: sanitizedDescriptionHtml }}
                 />
+              ) : (
+                <div className="rounded-2xl azka-glass p-5 text-sm text-muted-foreground">
+                  {answerSummary.summary}
+                </div>
               )}
+            </TabsContent>
 
-              <div className="order-3 lg:order-3">
-                {/* Delivery info */}
-                <div className="p-4 rounded-2xl azka-glass mb-4" {...deliveryTrigger}>
-                  <div className="flex items-center gap-2 text-sm">
+            <TabsContent value="specs" className="mt-4">
+              {formattedSpecs.length > 0 ? (
+                <div className="rounded-2xl azka-glass p-5 sm:p-6">
+                  <h3 className="mb-3 font-display text-base font-semibold text-foreground">{t('specifications')}</h3>
+                  <dl className="divide-y divide-border/50">
+                    {formattedSpecs.map(([label, val]) => {
+                      const valDir = getTextDirection(val);
+                      return (
+                        <div key={label} className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 sm:gap-4 py-2.5 first:pt-0 last:pb-0 text-sm">
+                          <dt className="text-foreground/75 font-medium shrink-0">{label}</dt>
+                          <dd
+                            dir={valDir}
+                            style={{ unicodeBidi: 'isolate' }}
+                            className="font-medium text-foreground sm:text-end break-words"
+                          >
+                            {isolateBidiUnits(val)}
+                          </dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                </div>
+              ) : (
+                <div className="rounded-2xl azka-glass p-5 text-sm text-muted-foreground">
+                  {isRTL
+                    ? 'راجع مواصفات البروتوكول بالأعلى أو تواصل معنا عبر واتساب 01501896456 لأي تفاصيل فنية.'
+                    : 'Check protocol compatibility above or message AzkaSmart on WhatsApp 01501896456 for detailed hardware measurements.'}
+                </div>
+              )}
+            </TabsContent>
+
+            <TabsContent value="delivery" className="mt-4">
+              <div className="grid gap-4 md:grid-cols-2">
+                <div className="p-5 rounded-2xl azka-glass" {...deliveryTrigger}>
+                  <div className="flex items-center gap-2 text-sm mb-2">
                     <TruckElectricIcon ref={deliveryTruckRef} size={18} strokeWidth={2} className="text-primary" />
-                    <span className="font-medium text-foreground">{isRTL ? 'التوصيل' : 'Delivery'}</span>
+                    <span className="font-semibold text-foreground">{isRTL ? 'التوصيل داخل مصر' : 'Delivery Across Egypt'}</span>
                   </div>
-                  <p className="text-xs text-foreground/80 mt-1 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-foreground/80 leading-relaxed">
                     {isRTL ? 'القاهرة والجيزة: ١-٣ أيام عمل | الإسكندرية: ٢-٤ أيام عمل | باقي المحافظات: ٣-٧ أيام عمل' : 'Greater Cairo: 1-3 business days | Alexandria: 2-4 business days | Other governorates: 3-7 business days'}
                   </p>
                 </div>
 
-                {/* Specs */}
-                {formattedSpecs.length > 0 && (
-                  <div className="rounded-2xl azka-glass p-4 sm:p-5">
-                    <h3 className="mb-3 font-display text-base font-semibold text-foreground">{t('specifications')}</h3>
-                    <dl className="divide-y divide-border/50">
-                      {formattedSpecs.map(([label, val]) => {
-                        const valDir = getTextDirection(val);
-                        return (
-                          <div key={label} className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1 sm:gap-4 py-2.5 first:pt-0 last:pb-0 text-sm">
-                            <dt className="text-foreground/75 font-medium shrink-0">{label}</dt>
-                            <dd
-                              dir={valDir}
-                              style={{ unicodeBidi: 'isolate' }}
-                              className="font-medium text-foreground sm:text-end break-words"
-                            >
-                              {isolateBidiUnits(val)}
-                            </dd>
-                          </div>
-                        );
-                      })}
-                    </dl>
+                <div className="p-5 rounded-2xl azka-glass border border-primary/25 flex flex-col justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground mb-1">
+                      {isRTL ? 'وفّر أكثر مع الباقات الجاهزة' : 'Save more with bundles'}
+                    </p>
+                    <p className="text-xs text-foreground/80 leading-relaxed">
+                      {isRTL ? 'باقات متكاملة بأسعار الكتالوج المباشرة + تركيب احترافي مجاني' : 'Complete room bundles at live catalog prices + free certified installation'}
+                    </p>
                   </div>
-                )}
-
-                {/* Bundle suggestion */}
-                <div className="mt-4 p-4 rounded-2xl azka-glass border border-primary/25">
-                  <p className="text-sm font-medium text-foreground mb-1">
-                    {isRTL ? '💡 وفّر أكثر مع الباقات' : '💡 Save more with bundles'}
-                  </p>
-                  <p className="text-xs text-foreground/80 mb-2.5 leading-relaxed">
-                    {isRTL ? 'اشترِ باقة كاملة بأسعار حقيقية مع خصم مميز وتركيب معتمد' : 'Buy a complete bundle with package discounts & certified installation'}
-                  </p>
-                  <Link to="/bundles" className="inline-flex items-center">
+                  <Link to="/bundles" className="inline-flex items-center self-start">
                     <Button variant="outline" size="sm" className="rounded-full min-h-[44px] lg:min-h-0 lg:h-9 text-xs px-4">
                       {isRTL ? 'عرض الباقات' : 'View Bundles'}
                       <ArrowRight className={cn("ms-1 h-3 w-3", isRTL && "rotate-180")} />
@@ -1253,8 +1331,8 @@ const ProductDetail = () => {
                   </Link>
                 </div>
               </div>
-            </div>
-          </div>
+            </TabsContent>
+          </Tabs>
 
           <CompleteYourSetup mainProduct={product} mainQuantity={quantity} />
 
@@ -1262,47 +1340,45 @@ const ProductDetail = () => {
             title={
               isRTL
                 ? `الأسئلة الشائعة حول ${product.name}`
-                : `Frequently Asked Questions About ${product.name}`
+                : `Quick FAQ: ${product.name}`
             }
             items={productFaqs}
-            defaultOpenAll
+            defaultOpenAll={false}
             className="mt-10"
           />
         </div>
 
-        {/* Sticky bottom price + Add to Cart bar on mobile (< lg) */}
+        {/* Sticky bottom price + stock + quantity + Add to Cart + Buy Now bar on mobile (< lg) */}
         <div
           data-testid="mobile-sticky-add-to-cart"
           className="fixed bottom-0 left-0 right-0 z-40 lg:hidden bg-background/95 backdrop-blur-2xl border-t border-primary/25 px-3 py-2.5 shadow-[0_-10px_35px_rgba(0,0,0,0.4)]"
         >
-          <div className="container px-0 flex items-center justify-between gap-2.5">
+          <div className="container px-0 flex items-center justify-between gap-2">
             <div className="min-w-0 shrink-0">
-              <div className="font-display text-base sm:text-lg font-bold text-foreground leading-tight tabular-nums" dir={isRTL ? 'rtl' : 'ltr'} style={{ unicodeBidi: 'isolate' }}>
+              <div className="font-display text-sm sm:text-base font-bold text-foreground leading-tight tabular-nums" dir={isRTL ? 'rtl' : 'ltr'} style={{ unicodeBidi: 'isolate' }}>
                 {formatPrice(product.price * quantity)}
               </div>
-              {discount > 0 && product.original_price && (
-                <div className="text-xs azka-old-price leading-tight" dir={isRTL ? 'rtl' : 'ltr'} style={{ unicodeBidi: 'isolate' }}>
-                  {formatPrice(product.original_price * quantity)}
-                </div>
-              )}
+              <div className={cn('text-[11px] font-semibold leading-tight', product.stock > 0 ? 'text-success' : 'text-destructive')}>
+                {product.stock > 0 ? t('inStock') : t('outOfStock')}
+              </div>
             </div>
 
-            <div className="flex items-center gap-2 flex-1 justify-end">
+            <div className="flex items-center gap-1.5 flex-1 justify-end min-w-0">
               <div className="flex h-11 items-center rounded-full border border-border bg-card shrink-0">
                 <button
                   type="button"
                   aria-label={isRTL ? 'تقليل الكمية' : 'Decrease quantity'}
-                  className="grid h-11 w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
+                  className="grid h-11 w-10 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
                   disabled={product.stock <= 0 || quantity <= 1}
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
-                <span className="w-6 text-center text-sm font-semibold text-foreground">{quantity}</span>
+                <span className="w-5 text-center text-xs sm:text-sm font-semibold text-foreground">{quantity}</span>
                 <button
                   type="button"
                   aria-label={isRTL ? 'زيادة الكمية' : 'Increase quantity'}
-                  className="grid h-11 w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
+                  className="grid h-11 w-10 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                   onClick={() => setQuantity((q) => Math.min(product.stock || 1, q + 1))}
                   disabled={product.stock <= 0 || quantity >= product.stock}
                 >
@@ -1312,12 +1388,25 @@ const ProductDetail = () => {
 
               <Button
                 {...stickyCartTrigger}
-                className="h-11 flex-1 max-w-[190px] rounded-full gap-1.5 px-4 text-xs sm:text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 shadow-[0_0_20px_-6px_rgba(45,212,191,0.55)] border-0"
+                className="h-11 flex-1 min-w-0 max-w-[140px] rounded-full gap-1 px-3 text-xs font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 shadow-[0_0_20px_-6px_rgba(45,212,191,0.55)] border-0"
                 onClick={handleAddToCart}
                 disabled={product.stock <= 0}
               >
-                <ShoppingCartIcon ref={stickyCartRef} size={16} strokeWidth={2} />
+                <ShoppingCartIcon ref={stickyCartRef} size={15} strokeWidth={2} />
                 <span className="truncate">{t('addToCart')}</span>
+              </Button>
+
+              <Button
+                type="button"
+                variant="outline"
+                aria-label={isRTL ? 'اشترِ الآن' : 'Buy Now'}
+                title={isRTL ? 'اشترِ الآن' : 'Buy Now'}
+                className="h-11 min-w-[44px] px-2.5 sm:px-3 rounded-full border-primary/50 text-foreground hover:bg-primary/15 shrink-0 gap-1 text-xs font-semibold"
+                onClick={handleBuyNow}
+                disabled={product.stock <= 0}
+              >
+                <Zap className="h-4 w-4 text-primary shrink-0" />
+                <span className="hidden sm:inline">{isRTL ? 'اشترِ' : 'Buy'}</span>
               </Button>
             </div>
           </div>

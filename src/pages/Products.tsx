@@ -2,7 +2,20 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { X } from 'lucide-react';
+import {
+  X,
+  LayoutGrid,
+  Lightbulb,
+  Lock,
+  Camera,
+  Blinds,
+  Thermometer,
+  Plug,
+  Radio,
+  Router,
+  Shield,
+  RotateCcw,
+} from 'lucide-react';
 import SlidersHorizontalIcon from '@/components/icons/sliders-horizontal-icon';
 import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Layout } from '@/components/layout/Layout';
@@ -23,7 +36,24 @@ import { useLanguage } from '@/lib/i18n';
 import { normalizeBrand } from '@/lib/brands';
 import { getPublicShopCategories, sortCategories } from '@/lib/categories';
 import { fetchHiddenProductIds, filterPublicProducts } from '@/lib/productVisibility';
+import { SMART_ROOMS, isRoomId, matchesProductRoom, type RoomId } from '@/lib/rooms';
 import { cn } from '@/lib/utils';
+
+type QuickProtoId = 'matter' | 'zigbee' | 'wifi';
+
+function getCategoryTileIcon(slug: string) {
+  const s = slug.toLowerCase();
+  if (s.includes('switch') || s.includes('light')) return Lightbulb;
+  if (s.includes('lock')) return Lock;
+  if (s.includes('camera') || s.includes('intercom')) return Camera;
+  if (s.includes('curtain') || s.includes('blind')) return Blinds;
+  if (s.includes('climate') || s.includes('energy')) return Thermometer;
+  if (s.includes('plug')) return Plug;
+  if (s.includes('sensor')) return Radio;
+  if (s.includes('hub') || s.includes('network')) return Router;
+  if (s.includes('security')) return Shield;
+  return LayoutGrid;
+}
 
 const Products = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -31,6 +61,11 @@ const Products = () => {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(
     searchParams.get('category')
   );
+  const initialRoomParam = searchParams.get('room');
+  const [selectedRoom, setSelectedRoom] = useState<RoomId | null>(
+    isRoomId(initialRoomParam) ? initialRoomParam : null
+  );
+  const [quickProtocol, setQuickProtocol] = useState<QuickProtoId | null>(null);
   const [filters, setFilters] = useState<FilterState>({
     ...defaultFilters,
     priceRange: [0, 150000],
@@ -41,8 +76,13 @@ const Products = () => {
   const { iconRef: filterIconRef, triggerProps: filterTrigger } = useAnimatedIconTrigger();
 
   useEffect(() => {
+    const paramRoom = searchParams.get('room');
+    setSelectedRoom(isRoomId(paramRoom) ? paramRoom : null);
+  }, [searchParams]);
+
+  useEffect(() => {
     setVisibleCount(32);
-  }, [selectedCategory, search, filters.brands, filters.protocols, filters.availability, filters.sortBy]);
+  }, [selectedCategory, selectedRoom, quickProtocol, search, filters.brands, filters.protocols, filters.availability, filters.sortBy]);
 
   const { data: rawCategories } = useQuery({
     queryKey: ['categories'],
@@ -121,6 +161,15 @@ const Products = () => {
   const maxPrice = useMemo(() => {
     if (!products) return 150000;
     return Math.max(...products.map((p) => p.price), 150000);
+  }, [products]);
+
+  // Category product counts for visual category tiles
+  const categoryCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of products) {
+      if (p.category_id) counts.set(p.category_id, (counts.get(p.category_id) || 0) + 1);
+    }
+    return counts;
   }, [products]);
 
   // Apply all filters, search, sorting
@@ -211,9 +260,22 @@ const Products = () => {
       result = result.filter((p) => p.brand && filters.brands.includes(p.brand));
     }
 
-    // Protocols
+    // Protocols (sidebar exact + quick tactile chips)
     if (filters.protocols.length > 0) {
       result = result.filter((p) => p.protocol && filters.protocols.includes(p.protocol));
+    }
+    if (quickProtocol) {
+      result = result.filter((p) => {
+        const text = `${p.protocol || ''} ${p.name || ''}`.toLowerCase();
+        if (quickProtocol === 'matter') return /matter/.test(text);
+        if (quickProtocol === 'zigbee') return /zigbee/.test(text);
+        return /wi-fi|wifi/.test(text);
+      });
+    }
+
+    // Room filter
+    if (selectedRoom) {
+      result = result.filter((p) => matchesProductRoom(p, selectedRoom));
     }
 
     // Availability
@@ -244,7 +306,22 @@ const Products = () => {
     }
 
     return result;
-  }, [products, rawCategories, categories, search, selectedCategory, filters]);
+  }, [products, rawCategories, categories, search, selectedCategory, selectedRoom, quickProtocol, filters]);
+
+  const handleRoomChange = useCallback((roomId: RoomId | null) => {
+    setSelectedRoom(roomId);
+    if (roomId) {
+      setSearchParams((prev) => {
+        prev.set('room', roomId);
+        return prev;
+      });
+    } else {
+      setSearchParams((prev) => {
+        prev.delete('room');
+        return prev;
+      });
+    }
+  }, [setSearchParams]);
 
   const handleCategoryChange = useCallback((slug: string | null) => {
     setSelectedCategory(slug);
@@ -272,10 +349,26 @@ const Products = () => {
 
   const activeFilterCount =
     (selectedCategory ? 1 : 0) +
+    (selectedRoom ? 1 : 0) +
+    (quickProtocol ? 1 : 0) +
     filters.brands.length +
     filters.protocols.length +
     (filters.availability !== 'all' ? 1 : 0) +
     (filters.priceRange[0] > 0 || filters.priceRange[1] < maxPrice ? 1 : 0);
+
+  const resetAllFilters = useCallback(() => {
+    setSearch('');
+    setSelectedCategory(null);
+    setSelectedRoom(null);
+    setQuickProtocol(null);
+    setFilters({ ...defaultFilters, priceRange: [0, maxPrice] });
+    setSearchParams((prev) => {
+      prev.delete('q');
+      prev.delete('category');
+      prev.delete('room');
+      return prev;
+    });
+  }, [maxPrice, setSearchParams]);
 
   const activeCategoryObj = useMemo(
     () => (selectedCategory ? rawCategories?.find((c) => c.slug === selectedCategory || c.id === selectedCategory) : undefined),
@@ -318,15 +411,14 @@ const Products = () => {
       <Layout>
         <div className="container max-w-[1440px] py-24 md:py-28">
           {/* Header */}
-          <div className="mb-6 rounded-2xl azka-glass p-5 sm:p-7 relative overflow-hidden">
-            <div className="relative z-10 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+          <div className="mb-5 rounded-2xl azka-glass p-5 sm:p-6 relative overflow-hidden">
+            <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <h1 className="mb-2 font-display text-2xl font-bold text-foreground md:text-3xl">
+                <h1 className="font-display text-2xl font-bold text-foreground md:text-3xl">
                   {categoryNameForDisplay
                     ? (isRTL ? `${t('smartHomeProducts')} — ${categoryNameForDisplay}` : `${categoryNameForDisplay} | Smart Home Egypt`)
                     : t('smartHomeProducts')}
                 </h1>
-                <p className="text-sm text-foreground/80 max-w-2xl">{t('discoverPremium')}</p>
               </div>
               {!isLoading && (
                 <span className="inline-flex items-center self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-primary/15 border border-primary/30 text-xs font-semibold text-primary shrink-0">
@@ -336,101 +428,200 @@ const Products = () => {
             </div>
           </div>
 
-          <AnswerFirstSummary
-            heading={categoryAeo.heading}
-            summary={categoryAeo.summary}
-            egyptNote={categoryAeo.egyptNote}
-            compact
-            className="mb-6"
-            links={[
-              { label: isRTL ? 'باقات التوفير والتركيب المجاني' : 'Smart Bundles (Free Install)', to: '/bundles' },
-              { label: isRTL ? 'خدمات التركيب في مصر' : 'Installation Services', to: '/services' },
-              { label: isRTL ? 'الشحن والاسترجاع' : 'Shipping & Returns', to: '/legal/shipping' },
-            ]}
-          />
+          {/* Visual Category Tiles */}
+          <div
+            data-testid="shop-category-tiles"
+            className="mb-5 flex items-center gap-2.5 overflow-x-auto pb-1.5 -mx-1 px-1"
+          >
+            <button
+              type="button"
+              aria-pressed={selectedCategory === null}
+              onClick={() => handleCategoryChange(null)}
+              className={cn(
+                'inline-flex items-center gap-2 min-h-[44px] px-4 rounded-2xl border text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all',
+                selectedCategory === null
+                  ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                  : 'bg-card/80 text-foreground/85 border-border/80 hover:border-primary/50',
+              )}
+            >
+              <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{t('allProducts')}</span>
+              {!isLoading && (
+                <span className="text-[11px] opacity-80 tabular-nums">({products.length})</span>
+              )}
+            </button>
 
-          {/* Search, Sort & Filter Bar */}
-          <div className="mb-6 flex flex-col gap-3 sm:gap-4 md:flex-row md:items-center md:justify-between rounded-2xl azka-glass p-3 sm:p-4">
-            <SearchBar
-              value={search}
-              onChange={handleSearchChange}
-              className="flex-1 md:max-w-md"
-            />
+            {categories.map((cat) => {
+              const Icon = getCategoryTileIcon(cat.slug);
+              const isSelected = selectedCategory === cat.slug;
+              const count = categoryCounts.get(cat.id) || 0;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => handleCategoryChange(isSelected ? null : cat.slug)}
+                  className={cn(
+                    'inline-flex items-center gap-2 min-h-[44px] px-4 rounded-2xl border text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0 transition-all',
+                    isSelected
+                      ? 'bg-primary text-primary-foreground border-primary shadow-sm'
+                      : 'bg-card/80 text-foreground/85 border-border/80 hover:border-primary/50',
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{cat.name}</span>
+                  <span className="text-[11px] opacity-80 tabular-nums">({count})</span>
+                </button>
+              );
+            })}
+          </div>
 
-            <div className="flex items-center gap-3">
-              <SortSelect
-                value={filters.sortBy}
-                onChange={(sortBy) => setFilters((f) => ({ ...f, sortBy }))}
+          {/* Sticky Mobile & Desktop Search, Sort & Quick Filter Bar */}
+          <div
+            data-testid="shop-sticky-filter-bar"
+            className="sticky top-16 md:top-20 z-30 -mx-4 px-4 sm:mx-0 sm:px-4 py-3 mb-6 rounded-none sm:rounded-2xl bg-background/92 backdrop-blur-2xl border-y sm:border border-border/75 space-y-3 shadow-sm"
+          >
+            <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+              <SearchBar
+                value={search}
+                onChange={handleSearchChange}
+                className="flex-1 md:max-w-md"
               />
 
-              {/* Mobile filter button */}
-              <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
-                <SheetTrigger asChild>
-                  <Button variant="outline" className="gap-2 lg:hidden relative h-11 min-w-[44px] px-4 shrink-0" {...filterTrigger}>
-                    <SlidersHorizontalIcon ref={filterIconRef} size={16} strokeWidth={2} />
-                    {isRTL ? 'الفلاتر' : 'Filters'}
-                    {activeFilterCount > 0 && (
-                      <span className={cn(
-                        "absolute -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground",
-                        isRTL ? "-left-2" : "-right-2",
-                      )}>
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </Button>
-                </SheetTrigger>
-                <SheetContent side={isRTL ? 'right' : 'left'} className="w-[88vw] max-w-sm flex flex-col p-0">
-                  <SheetHeader className="px-5 pt-5 pb-3 border-b border-border">
-                    <SheetTitle>{isRTL ? 'الفلاتر' : 'Filters'}</SheetTitle>
-                  </SheetHeader>
-                  <div className="flex-1 overflow-y-auto px-5 py-4">
-                    {/* Category buttons in mobile */}
-                    <div className="mb-6">
-                      <h4 className="mb-3 font-display font-semibold text-foreground text-sm">{t('categories')}</h4>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          variant={selectedCategory === null ? 'secondary' : 'ghost'}
-                          size="sm"
-                          className="min-h-[44px]"
-                          onClick={() => { handleCategoryChange(null); }}
-                        >
-                          {t('allProducts')}
-                        </Button>
-                        {categories?.map((category) => (
+              <div className="flex items-center gap-3">
+                <SortSelect
+                  value={filters.sortBy}
+                  onChange={(sortBy) => setFilters((f) => ({ ...f, sortBy }))}
+                />
+
+                {/* Mobile filter button */}
+                <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
+                  <SheetTrigger asChild>
+                    <Button variant="outline" className="gap-2 lg:hidden relative h-11 min-w-[44px] px-4 shrink-0" {...filterTrigger}>
+                      <SlidersHorizontalIcon ref={filterIconRef} size={16} strokeWidth={2} />
+                      {isRTL ? 'الفلاتر' : 'Filters'}
+                      {activeFilterCount > 0 && (
+                        <span className={cn(
+                          "absolute -top-2 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground",
+                          isRTL ? "-left-2" : "-right-2",
+                        )}>
+                          {activeFilterCount}
+                        </span>
+                      )}
+                    </Button>
+                  </SheetTrigger>
+                  <SheetContent side={isRTL ? 'right' : 'left'} className="w-[88vw] max-w-sm flex flex-col p-0">
+                    <SheetHeader className="px-5 pt-5 pb-3 border-b border-border">
+                      <SheetTitle>{isRTL ? 'الفلاتر' : 'Filters'}</SheetTitle>
+                    </SheetHeader>
+                    <div className="flex-1 overflow-y-auto px-5 py-4">
+                      {/* Category buttons in mobile */}
+                      <div className="mb-6">
+                        <h4 className="mb-3 font-display font-semibold text-foreground text-sm">{t('categories')}</h4>
+                        <div className="flex flex-wrap gap-2">
                           <Button
-                            key={category.id}
-                            variant={selectedCategory === category.slug ? 'secondary' : 'ghost'}
+                            variant={selectedCategory === null ? 'secondary' : 'ghost'}
                             size="sm"
                             className="min-h-[44px]"
-                            onClick={() => { handleCategoryChange(category.slug); }}
+                            onClick={() => { handleCategoryChange(null); }}
                           >
-                            {category.name}
+                            {t('allProducts')}
                           </Button>
-                        ))}
+                          {categories?.map((category) => (
+                            <Button
+                              key={category.id}
+                              variant={selectedCategory === category.slug ? 'secondary' : 'ghost'}
+                              size="sm"
+                              className="min-h-[44px]"
+                              onClick={() => { handleCategoryChange(category.slug); }}
+                            >
+                              {category.name}
+                            </Button>
+                          ))}
+                        </div>
                       </div>
-                    </div>
 
-                    <ProductFilters
-                      filters={filters}
-                      onFiltersChange={setFilters}
-                      availableBrands={availableBrands}
-                      availableProtocols={availableProtocols}
-                      maxPrice={maxPrice}
-                      isMobile
-                    />
-                  </div>
-                  <div className="p-4 border-t border-border bg-background/95 backdrop-blur">
-                    <Button
-                      className="w-full h-11 rounded-full font-semibold"
-                      onClick={() => setMobileFiltersOpen(false)}
-                    >
-                      {isRTL
-                        ? `تطبيق الفلاتر (${filteredProducts.length})`
-                        : `Apply Filters (${filteredProducts.length})`}
-                    </Button>
-                  </div>
-                </SheetContent>
-              </Sheet>
+                      <ProductFilters
+                        filters={filters}
+                        onFiltersChange={setFilters}
+                        availableBrands={availableBrands}
+                        availableProtocols={availableProtocols}
+                        maxPrice={maxPrice}
+                        isMobile
+                      />
+                    </div>
+                    <div className="p-4 border-t border-border bg-background/95 backdrop-blur">
+                      <Button
+                        className="w-full h-11 rounded-full font-semibold"
+                        onClick={() => setMobileFiltersOpen(false)}
+                      >
+                        {isRTL
+                          ? `تطبيق الفلاتر (${filteredProducts.length})`
+                          : `Apply Filters (${filteredProducts.length})`}
+                      </Button>
+                    </div>
+                  </SheetContent>
+                </Sheet>
+              </div>
+            </div>
+
+            {/* Quick Room & Protocol Chips + Reset */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-0.5">
+              {SMART_ROOMS.map((r) => {
+                const active = selectedRoom === r.id;
+                return (
+                  <button
+                    key={r.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleRoomChange(active ? null : r.id)}
+                    className={cn(
+                      'inline-flex items-center min-h-[44px] lg:min-h-[34px] px-3 rounded-full border text-xs font-medium whitespace-nowrap shrink-0 transition-colors',
+                      active
+                        ? 'bg-teal-400/15 text-primary border-primary/50'
+                        : 'bg-card/70 text-muted-foreground border-border/75 hover:border-primary/40 hover:text-foreground',
+                    )}
+                  >
+                    {isRTL ? r.nameAr : r.nameEn}
+                  </button>
+                );
+              })}
+
+              <span className="h-4 w-px bg-border/80 shrink-0" aria-hidden="true" />
+
+              {(['matter', 'zigbee', 'wifi'] as QuickProtoId[]).map((proto) => {
+                const label = proto === 'matter' ? 'Matter' : proto === 'zigbee' ? 'Zigbee' : 'Wi-Fi';
+                const active = quickProtocol === proto;
+                return (
+                  <button
+                    key={proto}
+                    type="button"
+                    dir="ltr"
+                    aria-pressed={active}
+                    onClick={() => setQuickProtocol(active ? null : proto)}
+                    className={cn(
+                      'inline-flex items-center min-h-[44px] lg:min-h-[34px] px-3 rounded-full border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors',
+                      active
+                        ? 'bg-sky-500/20 text-sky-300 border-sky-400/60'
+                        : 'bg-card/70 text-muted-foreground border-border/75 hover:border-primary/40 hover:text-foreground',
+                    )}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+
+              {(activeFilterCount > 0 || search) && (
+                <button
+                  type="button"
+                  data-testid="shop-reset-filters"
+                  onClick={resetAllFilters}
+                  className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[34px] px-3 rounded-full border border-destructive/40 bg-destructive/10 text-xs font-semibold text-destructive whitespace-nowrap shrink-0 hover:bg-destructive/20 transition-colors"
+                >
+                  <RotateCcw className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{isRTL ? 'مسح الكل' : 'Reset'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -482,6 +673,21 @@ const Products = () => {
                   {selectedCategory && (
                     <Button variant="secondary" size="sm" className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7" onClick={() => handleCategoryChange(null)}>
                       {rawCategories?.find((c) => c.slug === selectedCategory || c.id === selectedCategory)?.name || selectedCategory}
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  {selectedRoom && (
+                    <Button variant="secondary" size="sm" className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7" onClick={() => handleRoomChange(null)}>
+                      {(() => {
+                        const r = SMART_ROOMS.find((item) => item.id === selectedRoom);
+                        return r ? (isRTL ? r.nameAr : r.nameEn) : selectedRoom;
+                      })()}
+                      <X className="h-3.5 w-3.5" />
+                    </Button>
+                  )}
+                  {quickProtocol && (
+                    <Button variant="secondary" size="sm" className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7" onClick={() => setQuickProtocol(null)}>
+                      {quickProtocol === 'matter' ? 'Matter' : quickProtocol === 'zigbee' ? 'Zigbee' : 'Wi-Fi'}
                       <X className="h-3.5 w-3.5" />
                     </Button>
                   )}
@@ -577,17 +783,20 @@ const Products = () => {
                       ? 'لم نعثر على منتجات مطابقة لبحثك أو الفلاتر الحالية. امسح الفلاتر أو اختر فئة أو تواصل معنا على واتساب.'
                       : 'No products matched your current search or filters. Clear filters, browse categories, or ask us on WhatsApp.'
                   }
-                  onClearFilters={() => {
-                    handleSearchChange('');
-                    handleCategoryChange(null);
-                    setFilters({ ...defaultFilters, priceRange: [0, maxPrice] });
-                  }}
+                  onClearFilters={resetAllFilters}
                   browseTo="/bundles"
                   browseLabel={isRTL ? 'تصفح الباقات' : 'Browse Bundles'}
                 />
               )}
             </div>
           </div>
+
+          <AnswerFirstSummary
+            heading={categoryAeo.heading}
+            summary={categoryAeo.summary}
+            compact
+            className="mt-12"
+          />
 
           <FaqSection
             title={
@@ -596,8 +805,8 @@ const Products = () => {
                 : (isRTL ? 'الأسئلة الشائعة حول منتجات أزكاسمارت' : 'Frequently Asked Questions About AzkaSmart Products')
             }
             items={categoryAeo.faqs}
-            defaultOpenAll
-            className="mt-14"
+            defaultOpenAll={false}
+            className="mt-8"
           />
         </div>
       </Layout>

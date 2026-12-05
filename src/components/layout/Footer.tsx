@@ -113,6 +113,7 @@ export function Footer() {
     { label: isRTL ? 'المستشار الذكي' : 'AI Advisor', href: '/ai-consultant' },
     { label: isRTL ? 'حاسبة التكلفة' : 'Cost Calculator', href: '/calculator' },
     { label: isRTL ? 'خدمات التركيب' : 'Installation Services', href: '/services' },
+    { label: isRTL ? 'الأدلة والأسئلة الشائعة' : 'Guides & FAQ', href: '/guides' },
     { label: isRTL ? 'الماركات' : 'Brands', href: '/brands' },
     { label: isRTL ? 'عن أزكاسمارت' : 'About AzkaSmart', href: '/about' },
     { label: isRTL ? 'الملف التعريفي للشركة' : 'Company Profile', href: '/company-profile' },

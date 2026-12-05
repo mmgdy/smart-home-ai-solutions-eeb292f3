@@ -18,7 +18,7 @@ export function FaqSection({
   subtitle,
   items,
   emitSchema = true,
-  defaultOpenAll = true,
+  defaultOpenAll = false,
   className,
 }: FaqSectionProps) {
   const { isRTL } = useLanguage();

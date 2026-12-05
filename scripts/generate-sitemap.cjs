@@ -11,6 +11,7 @@ const STATIC_ROUTES = [
   { path: '/bundles', changefreq: 'weekly', priority: '0.8' },
   { path: '/brands', changefreq: 'weekly', priority: '0.7' },
   { path: '/services', changefreq: 'monthly', priority: '0.7' },
+  { path: '/guides', changefreq: 'weekly', priority: '0.8' },
   { path: '/ai-consultant', changefreq: 'monthly', priority: '0.8' },
   { path: '/calculator', changefreq: 'monthly', priority: '0.7' },
   { path: '/home-designer', changefreq: 'monthly', priority: '0.7' },

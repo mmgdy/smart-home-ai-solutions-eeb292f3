@@ -306,20 +306,6 @@ const Bundles = () => {
           </div>
 
           {/* Bundles grid */}
-          <div className="container px-6 md:px-12 mb-10">
-            <AnswerFirstSummary
-              heading={bundlesAeo.heading}
-              summary={bundlesAeo.summary}
-              egyptNote={bundlesAeo.egyptNote}
-              compact
-              className="max-w-5xl mx-auto mb-10"
-              links={[
-                { label: isRTL ? 'تصفح جميع الأجهزة' : 'Browse All Devices', to: '/products' },
-                { label: isRTL ? 'خدمات التركيب' : 'Installation Services', to: '/services' },
-                { label: isRTL ? 'تواصل معنا' : 'Contact AzkaSmart', to: '/contact' },
-              ]}
-            />
-          </div>
           <div className="container px-6 md:px-12">
             <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-7xl mx-auto">
               {bundles.map((bundle, index) => {
@@ -493,6 +479,18 @@ const Bundles = () => {
               </Link>
             </motion.div>
 
+            <AnswerFirstSummary
+              heading={bundlesAeo.heading}
+              summary={bundlesAeo.summary}
+              compact
+              className="mt-12 max-w-5xl mx-auto"
+              links={[
+                { label: isRTL ? 'تصفح جميع الأجهزة' : 'Browse All Devices', to: '/products' },
+                { label: isRTL ? 'خدمات التركيب' : 'Installation Services', to: '/services' },
+                { label: isRTL ? 'الأدلة والأسئلة' : 'Smart Home Guides', to: '/guides' },
+              ]}
+            />
+
             <FaqSection
               title={
                 isRTL
@@ -500,8 +498,8 @@ const Bundles = () => {
                   : 'Frequently Asked Questions About AzkaSmart Bundles'
               }
               items={bundlesAeo.faqs}
-              defaultOpenAll
-              className="mt-14 max-w-5xl mx-auto"
+              defaultOpenAll={false}
+              className="mt-8 max-w-5xl mx-auto"
             />
           </div>
         </div>
