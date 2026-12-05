@@ -30,6 +30,7 @@ const Index = () => {
         />
         <link rel="canonical" href={`${SITE_URL}/`} />
         <meta property="og:url" content={`${SITE_URL}/`} />
+        <link rel="preload" as="image" href="/scenes/01-hero-morning.jpg" fetchPriority="high" />
       </Helmet>
       <Layout>
         <HeroSection />

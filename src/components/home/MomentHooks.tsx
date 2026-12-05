@@ -14,10 +14,15 @@ import { cn } from '@/lib/utils';
 import { useHomeCatalog } from '@/hooks/useHomeCatalog';
 import { getProductImage } from '@/lib/productImage';
 import { SmartProductImage } from '@/components/products/SmartProductImage';
+import { ScenePhoto } from '@/components/home/InteractiveSceneStage';
+import { SCENE_IMAGES } from '@/lib/sceneVisuals';
 
 interface MomentCardDef {
   id: string;
   icon: typeof Sun;
+  sceneSrc: string;
+  sceneAltEn: string;
+  sceneAltAr: string;
   tagEn: string;
   tagAr: string;
   hookEn: string;
@@ -25,8 +30,6 @@ interface MomentCardDef {
   ctaLabelEn: string;
   ctaLabelAr: string;
   to: string;
-  gradientClass: string;
-  orbClass: string;
   accentTextClass: string;
   productMatch: RegExp;
 }
@@ -35,6 +38,9 @@ const MOMENTS: MomentCardDef[] = [
   {
     id: 'wake-up',
     icon: Sun,
+    sceneSrc: SCENE_IMAGES.heroMorning,
+    sceneAltEn: 'Morning sunlight streaming through smart sheer curtains',
+    sceneAltAr: 'ضوء شمس الصباح يدخل عبر الستائر الذكية',
     tagEn: 'Wake up to sunlight',
     tagAr: 'تصحى على نور الشمس',
     hookEn: 'Sunlight arrives five minutes before you',
@@ -42,14 +48,15 @@ const MOMENTS: MomentCardDef[] = [
     ctaLabelEn: 'See Curtain Devices',
     ctaLabelAr: 'شوف الستائر الذكية',
     to: '/products?category=curtains-blinds',
-    gradientClass: 'from-amber-500/28 via-orange-500/10 to-[#0A1322]',
-    orbClass: 'bg-amber-400/25',
     accentTextClass: 'text-amber-300',
     productMatch: /\b(curtain|blind|shutter)\b/i,
   },
   {
     id: 'movie-tap',
     icon: Film,
+    sceneSrc: SCENE_IMAGES.heroMovieNight,
+    sceneAltEn: 'Warm dimmed living room ready for movie night in one tap',
+    sceneAltAr: 'صالة معيشة بإضاءة سينما دافئة بضغطة واحدة',
     tagEn: 'Movie night in one tap',
     tagAr: 'سهرة الفيلم بلمسة',
     hookEn: 'One tap, and the living room becomes a cinema',
@@ -57,14 +64,15 @@ const MOMENTS: MomentCardDef[] = [
     ctaLabelEn: 'Explore Living Kit',
     ctaLabelAr: 'استكشف باقة المعيشة',
     to: '/bundles#2bed',
-    gradientClass: 'from-violet-500/30 via-indigo-500/12 to-[#0A1322]',
-    orbClass: 'bg-violet-400/25',
-    accentTextClass: 'text-violet-300',
+    accentTextClass: 'text-amber-200',
     productMatch: /\b(switchman|tx ultimate|minir4m)\b/i,
   },
   {
     id: 'check-door',
     icon: DoorClosed,
+    sceneSrc: SCENE_IMAGES.heroAway,
+    sceneAltEn: 'Smart front door lock and entrance camera checked on smartphone',
+    sceneAltAr: 'فحص قفل الباب الذكي والمدخل من الهاتف',
     tagEn: 'Left home? Check the door',
     tagAr: 'نزلت ونسيت الباب؟',
     hookEn: 'Forgot the door? Check your phone and relax',
@@ -72,14 +80,15 @@ const MOMENTS: MomentCardDef[] = [
     ctaLabelEn: 'See Smart Locks',
     ctaLabelAr: 'شوف الأقفال الذكية',
     to: '/products?category=smart-locks',
-    gradientClass: 'from-emerald-500/26 via-teal-500/10 to-[#0A1322]',
-    orbClass: 'bg-emerald-400/25',
     accentTextClass: 'text-emerald-300',
     productMatch: /\b(levana|lezn|lock)\b/i,
   },
   {
     id: 'kids-check',
     icon: Baby,
+    sceneSrc: SCENE_IMAGES.heroSleep,
+    sceneAltEn: 'Quiet dimmed home at night for peaceful room check',
+    sceneAltAr: 'أجواء ليلية هادئة للاطمئنان على الغرف',
     tagEn: 'Kids room check',
     tagAr: 'تطمّن على أوضة الأولاد',
     hookEn: 'A small sound from the room, and you can see everything',
@@ -87,14 +96,15 @@ const MOMENTS: MomentCardDef[] = [
     ctaLabelEn: 'Kids Room Setup',
     ctaLabelAr: 'أجهزة أوضة الأطفال',
     to: '/products?room=kids-room',
-    gradientClass: 'from-sky-500/26 via-cyan-500/10 to-[#0A1322]',
-    orbClass: 'bg-sky-400/25',
     accentTextClass: 'text-sky-300',
     productMatch: /\b(ezviz c6|cam-pt2|indoor)\b/i,
   },
   {
     id: 'ac-left-on',
     icon: Snowflake,
+    sceneSrc: SCENE_IMAGES.livingRoom,
+    sceneAltEn: 'Cairo apartment living room climate and lighting managed remotely',
+    sceneAltAr: 'التحكم عن بعد في تكييف وإضاءة غرفة المعيشة',
     tagEn: 'AC left on',
     tagAr: 'التكييف اتنسى شغّال',
     hookEn: 'Remembered the AC after leaving? Turn it off on the way',
@@ -102,14 +112,15 @@ const MOMENTS: MomentCardDef[] = [
     ctaLabelEn: 'Plan with AI Advisor',
     ctaLabelAr: 'رتّبها مع المستشار الذكي',
     to: '/ai-consultant',
-    gradientClass: 'from-cyan-500/26 via-blue-500/10 to-[#0A1322]',
-    orbClass: 'bg-cyan-400/25',
     accentTextClass: 'text-cyan-300',
     productMatch: /\b(wifi ir remote|thermostat|mcohome)\b/i,
   },
   {
     id: 'bill-shock',
     icon: Zap,
+    sceneSrc: SCENE_IMAGES.villaExterior,
+    sceneAltEn: 'Smart Egyptian home watching exterior lighting and energy automatically',
+    sceneAltAr: 'منزل ذكي يراقب الإضاءة واستهلاك الطاقة تلقائياً',
     tagEn: 'Bill shock',
     tagAr: 'مفاجأة الفاتورة',
     hookEn: 'Month-end feels lighter when the home watches its own energy',
@@ -117,8 +128,6 @@ const MOMENTS: MomentCardDef[] = [
     ctaLabelEn: 'Energy Saving Kit',
     ctaLabelAr: 'باقة توفير الطاقة',
     to: '/bundles#energy',
-    gradientClass: 'from-teal-500/28 via-emerald-500/10 to-[#0A1322]',
-    orbClass: 'bg-teal-400/25',
     accentTextClass: 'text-teal-300',
     productMatch: /\b(pow elite|powr320d|snzb-06p)\b/i,
   },
@@ -130,11 +139,7 @@ export function MomentHooks() {
 
   const momentProducts = useMemo(() => {
     const inStock = products.filter((p) => (p.stock ?? 0) > 0);
-    return MOMENTS.map((m) =>
-      inStock.find((p) => m.productMatch.test(p.name)) ||
-      products.find((p) => m.productMatch.test(p.name)) ||
-      null,
-    );
+    return MOMENTS.map((m) => inStock.find((p) => m.productMatch.test(p.name)) || null);
   }, [products]);
 
   return (
@@ -166,7 +171,7 @@ export function MomentHooks() {
         </div>
 
         {/* Mobile horizontal swipe rail / Desktop 3-column visual story poster grid */}
-        <div className="flex lg:grid lg:grid-cols-3 gap-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-2 lg:pb-0 -mx-1 px-1">
+        <div className="flex lg:grid lg:grid-cols-3 gap-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-2 lg:pb-0 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {MOMENTS.map((moment, idx) => {
             const Icon = moment.icon;
             const matchedProd = momentProducts[idx];
@@ -175,57 +180,53 @@ export function MomentHooks() {
                 key={moment.id}
                 to={moment.to}
                 data-testid={`moment-card-${moment.id}`}
-                className={cn(
-                  'group snap-start shrink-0 w-[82vw] max-w-[332px] lg:w-auto lg:max-w-none relative overflow-hidden rounded-3xl border border-slate-700/75 bg-gradient-to-br p-5 sm:p-6 flex flex-col justify-between min-h-[225px] transition-all hover:border-primary/60 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                  moment.gradientClass,
-                )}
+                className="group snap-start shrink-0 w-[84vw] max-w-[340px] lg:w-auto lg:max-w-none overflow-hidden rounded-3xl border border-slate-700/75 bg-[#0A1322] flex flex-col justify-between transition-all hover:border-primary/60 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                {/* Atmospheric Scene Poster Glow */}
-                <div
-                  aria-hidden="true"
-                  className={cn(
-                    'pointer-events-none absolute -top-12 -end-10 h-36 w-36 rounded-full blur-3xl opacity-80 transition-opacity group-hover:opacity-100',
-                    moment.orbClass,
-                  )}
+                {/* Unmodified 16:9 Supplied Scene Photograph (zero text/watermarks baked on image) */}
+                <ScenePhoto
+                  src={moment.sceneSrc}
+                  alt={isRTL ? moment.sceneAltAr : moment.sceneAltEn}
+                  sizes="(max-width: 1024px) 84vw, 33vw"
+                  imgClassName="transition-transform duration-500 group-hover:scale-[1.03]"
                 />
 
-                <div className="relative z-10 flex items-start justify-between gap-3">
-                  <div className="inline-flex items-center gap-2 rounded-full bg-[#070D16]/75 border border-white/10 px-3 py-1.5">
-                    <Icon className={cn('h-4 w-4 shrink-0', moment.accentTextClass)} aria-hidden="true" />
-                    <span className="text-xs font-semibold text-slate-200">
-                      {isRTL ? moment.tagAr : moment.tagEn}
-                    </span>
+                {/* Clean Story Copy & Live Product Thumbnail Below Image */}
+                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="space-y-2 min-w-0">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                        <Icon className={cn('h-3.5 w-3.5 shrink-0', moment.accentTextClass)} aria-hidden="true" />
+                        <span>{isRTL ? moment.tagAr : moment.tagEn}</span>
+                      </span>
+
+                      <h3 className="font-display text-base sm:text-lg font-bold text-white leading-snug">
+                        {isRTL ? moment.hookAr : moment.hookEn}
+                      </h3>
+                    </div>
+
+                    {matchedProd && (
+                      <div className="h-12 w-12 rounded-xl overflow-hidden shadow-md shrink-0">
+                        <SmartProductImage
+                          src={getProductImage(matchedProd)}
+                          alt={matchedProd.name}
+                          variant="thumb"
+                          sizes="48px"
+                          className="h-full w-full rounded-xl"
+                        />
+                      </div>
+                    )}
                   </div>
 
-                  {matchedProd && (
-                    <div className="h-14 w-14 rounded-2xl overflow-hidden shadow-md shrink-0">
-                      <SmartProductImage
-                        src={getProductImage(matchedProd)}
-                        alt={matchedProd.name}
-                        variant="thumb"
-                        sizes="56px"
-                        hoverZoom
-                        className="h-full w-full rounded-2xl"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                <div className="relative z-10 mt-6">
-                  <h3 className="font-display text-lg sm:text-xl font-bold text-white leading-snug">
-                    {isRTL ? moment.hookAr : moment.hookEn}
-                  </h3>
-                </div>
-
-                <div className={cn('relative z-10 mt-4 inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold', moment.accentTextClass)}>
-                  <span>{isRTL ? moment.ctaLabelAr : moment.ctaLabelEn}</span>
-                  <ArrowRight
-                    className={cn(
-                      'h-4 w-4 transition-transform group-hover:translate-x-1',
-                      isRTL && 'rotate-180 group-hover:-translate-x-1',
-                    )}
-                    aria-hidden="true"
-                  />
+                  <div className={cn('inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold', moment.accentTextClass)}>
+                    <span>{isRTL ? moment.ctaLabelAr : moment.ctaLabelEn}</span>
+                    <ArrowRight
+                      className={cn(
+                        'h-4 w-4 transition-transform group-hover:translate-x-1',
+                        isRTL && 'rotate-180 group-hover:-translate-x-1',
+                      )}
+                      aria-hidden="true"
+                    />
+                  </div>
                 </div>
               </Link>
             );

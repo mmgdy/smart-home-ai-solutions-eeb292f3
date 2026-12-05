@@ -31,6 +31,7 @@ import {
   type ResolvedBundleEntry,
 } from '@/lib/bundles';
 import { PACKAGE_VISUALS, getBundleDeviceChips } from '@/components/home/SmartBundles';
+import { ScenePhoto } from '@/components/home/InteractiveSceneStage';
 import { SmartProductImage } from '@/components/products/SmartProductImage';
 import { getProductImage } from '@/lib/productImage';
 import { cn } from '@/lib/utils';
@@ -346,10 +347,18 @@ const Bundles = () => {
                       <BorderBeam size={180} duration={12} borderWidth={1.5} colorFrom="#2DD4BF" colorTo="#8B5CF6" />
                     )}
 
+                    {/* Unmodified 16:9 Supplied Room/Home Photograph */}
+                    <ScenePhoto
+                      src={visual.sceneSrc}
+                      alt={isRTL ? visual.sceneAltAr : visual.sceneAltEn}
+                      priority={index < 3}
+                      sizes="(max-width: 768px) 94vw, (max-width: 1200px) 46vw, 31vw"
+                    />
+
                     {/* Visual Room Package Header — Scene Moment First */}
                     <div
                       className={cn(
-                        'p-5 pb-4 bg-gradient-to-br border-b border-border/50 space-y-3',
+                        'p-5 pb-4 bg-gradient-to-br border-y border-border/50 space-y-3',
                         visual.aura,
                       )}
                     >

@@ -25,40 +25,67 @@ import { BorderBeam } from '@/components/vengeance/BorderBeam';
 import { AnimatedButton } from '@/components/vengeance/AnimatedButton';
 import { getProductImage } from '@/lib/productImage';
 import { SmartProductImage } from '@/components/products/SmartProductImage';
+import { ScenePhoto } from '@/components/home/InteractiveSceneStage';
+import { SCENE_IMAGES } from '@/lib/sceneVisuals';
 
 export const PACKAGE_VISUALS: Record<
   string,
-  { roomBadgeEn: string; roomBadgeAr: string; aura: string }
+  {
+    roomBadgeEn: string;
+    roomBadgeAr: string;
+    aura: string;
+    sceneSrc: string;
+    sceneAltEn: string;
+    sceneAltAr: string;
+  }
 > = {
   studio: {
     roomBadgeEn: 'Studio · 1 Room',
     roomBadgeAr: 'استوديو · غرفة واحدة',
-    aura: 'from-teal-500/24 via-cyan-500/10 to-[#0B1424]',
+    aura: 'from-teal-500/20 via-cyan-500/8 to-[#0B1424]',
+    sceneSrc: SCENE_IMAGES.heroMorning,
+    sceneAltEn: 'Sunlit studio living room smart kit scene',
+    sceneAltAr: 'مشهد باقة الاستوديو الذكية',
   },
   '2bed': {
     roomBadgeEn: '2-Bedroom Home',
     roomBadgeAr: 'شقة غرفتين',
-    aura: 'from-cyan-500/24 via-blue-500/10 to-[#0B1424]',
+    aura: 'from-cyan-500/20 via-blue-500/8 to-[#0B1424]',
+    sceneSrc: SCENE_IMAGES.livingRoom,
+    sceneAltEn: 'Cairo 2-bedroom apartment living room smart package scene',
+    sceneAltAr: 'مشهد باقة شقة غرفتين في غرفة المعيشة',
   },
   '3bed': {
     roomBadgeEn: '3-Bedroom Home',
     roomBadgeAr: 'شقة ٣ غرف',
-    aura: 'from-teal-400/26 via-violet-500/12 to-[#0B1424]',
+    aura: 'from-teal-400/22 via-violet-500/10 to-[#0B1424]',
+    sceneSrc: SCENE_IMAGES.heroMovieNight,
+    sceneAltEn: '3-bedroom family smart apartment cinema and comfort scene',
+    sceneAltAr: 'مشهد باقة شقة ٣ غرف المتكاملة',
   },
   'villa-security': {
     roomBadgeEn: 'Villa Perimeter',
     roomBadgeAr: 'حماية محيط الفيلا',
-    aura: 'from-emerald-500/24 via-teal-500/10 to-[#0B1424]',
+    aura: 'from-emerald-500/20 via-teal-500/8 to-[#0B1424]',
+    sceneSrc: SCENE_IMAGES.villaExterior,
+    sceneAltEn: 'Modern Egyptian villa entrance security package scene',
+    sceneAltAr: 'مشهد باقة أمان الفيلا عند المدخل الخارجي',
   },
   energy: {
     roomBadgeEn: 'Smart Energy Home',
     roomBadgeAr: 'منزل ذكي موفّر',
-    aura: 'from-amber-500/22 via-teal-500/10 to-[#0B1424]',
+    aura: 'from-amber-500/18 via-teal-500/8 to-[#0B1424]',
+    sceneSrc: SCENE_IMAGES.heroSleep,
+    sceneAltEn: 'Calm evening energy-monitored smart home scene',
+    sceneAltAr: 'مشهد باقة توفير الطاقة للمنزل الذكي',
   },
   'villa-full': {
     roomBadgeEn: 'Full Villa Estate',
     roomBadgeAr: 'فيلا ذكية متكاملة',
-    aura: 'from-violet-500/26 via-sky-500/12 to-[#0B1424]',
+    aura: 'from-violet-500/22 via-sky-500/10 to-[#0B1424]',
+    sceneSrc: SCENE_IMAGES.heroAway,
+    sceneAltEn: 'Whole-villa smart automation, locks, curtains, and cameras scene',
+    sceneAltAr: 'مشهد باقة الفيلا الذكية الكاملة',
   },
 };
 
@@ -106,6 +133,7 @@ export function SmartBundles() {
     const byId = new Map<string, (typeof products)[number]>();
     const bySlug = new Map<string, (typeof products)[number]>();
     for (const p of products) {
+      if ((p.stock ?? 0) <= 0) continue;
       byId.set(p.id, p);
       if (p.slug) bySlug.set(p.slug, p);
     }
@@ -164,7 +192,7 @@ export function SmartBundles() {
                 key={bundle.id}
                 data-testid={`home-bundle-card-${bundle.id}`}
                 className={cn(
-                  'relative overflow-hidden rounded-3xl azka-glass border flex flex-col justify-between transition-all hover:border-primary/55',
+                  'group relative overflow-hidden rounded-3xl azka-glass border flex flex-col justify-between transition-all hover:border-primary/55',
                   bundle.popular ? 'border-primary/55' : 'border-border/80',
                 )}
               >
@@ -172,14 +200,24 @@ export function SmartBundles() {
                   <BorderBeam size={200} duration={12} borderWidth={1.5} colorFrom="#2DD4BF" colorTo="#8B5CF6" />
                 )}
 
+                {/* Unmodified 16:9 Supplied Room/Home Photograph */}
+                <Link to={`/bundles#${bundle.id}`} className="block overflow-hidden">
+                  <ScenePhoto
+                    src={visual.sceneSrc}
+                    alt={isRTL ? visual.sceneAltAr : visual.sceneAltEn}
+                    sizes="(max-width: 768px) 94vw, (max-width: 1200px) 46vw, 31vw"
+                    imgClassName="transition-transform duration-500 group-hover:scale-[1.03]"
+                  />
+                </Link>
+
                 {/* Visual Home Package Header — Scene Moment First */}
                 <div
                   className={cn(
-                    'relative p-5 pb-4 bg-gradient-to-br border-b border-border/50 space-y-3',
+                    'relative p-4 sm:p-5 pb-4 bg-gradient-to-br border-y border-border/50 space-y-2.5',
                     visual.aura,
                   )}
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="inline-flex items-center gap-1 rounded-full bg-[#070D16]/75 border border-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-slate-100">
                         <Home className="h-3 w-3 text-teal-400 shrink-0" aria-hidden="true" />
@@ -192,19 +230,18 @@ export function SmartBundles() {
                       )}
                     </div>
 
-                    {/* Live Device Thumbnails Stack */}
                     {itemThumbs.length > 0 && (
                       <div className="flex -space-x-2 rtl:space-x-reverse shrink-0">
                         {itemThumbs.map((prod, idx) => (
                           <div
                             key={`${bundle.id}-thumb-${idx}`}
-                            className="h-10 w-10 rounded-xl overflow-hidden ring-2 ring-[#0A1322] shadow-sm"
+                            className="h-9 w-9 rounded-xl overflow-hidden ring-2 ring-[#0A1322] shadow-sm"
                           >
                             <SmartProductImage
                               src={getProductImage(prod!)}
                               alt={prod!.name}
                               variant="thumb"
-                              sizes="40px"
+                              sizes="36px"
                               className="h-full w-full rounded-xl"
                             />
                           </div>
@@ -213,10 +250,10 @@ export function SmartBundles() {
                     )}
                   </div>
 
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     <h3
                       data-testid={`bundle-moment-${bundle.id}`}
-                      className="font-display text-lg sm:text-xl font-bold text-white leading-snug"
+                      className="font-display text-base sm:text-lg font-bold text-white leading-snug"
                     >
                       {sceneMoment}
                     </h3>
@@ -227,7 +264,7 @@ export function SmartBundles() {
                 </div>
 
                 {/* Package Body: Compact Included Chips + Live Total + CTA */}
-                <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {deviceChips.map((chip) => {
                       const Icon = chip.icon;
