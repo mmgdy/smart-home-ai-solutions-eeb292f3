@@ -154,9 +154,6 @@ export function InteractiveSceneStage({
     ? resolveHotspotTarget(activeSpot, products, bundles, bundlesSettled, isRTL)
     : null;
 
-  // On desktop, place the compact floating card on the opposite horizontal side of the tapped hotspot so it never covers the pin!
-  const placeCardOnRight = activeSpot ? activeSpot.x < 50 : false;
-
   return (
     <div
       data-testid={stageTestId}
@@ -260,18 +257,13 @@ export function InteractiveSceneStage({
         )}
       </div>
 
-      {/* Single Responsive Hotspot Discovery Card:
-          - Mobile (< md): docked cleanly below the 16:9 image (covers 0% of the photo)
-          - Desktop (>= md): floats compactly in the opposite bottom corner */}
+      {/* Compact Hotspot Discovery Card — docked cleanly below the 16:9 scene on all viewports
+          so it never covers the photograph or any hotspot pin, and fits cleanly on 375px mobile */}
       {activeSpot && resolved && (
         <div
           data-testid={cardTestId}
           dir={isRTL ? 'rtl' : 'ltr'}
-          className={cn(
-            'border-t border-teal-400/35 bg-[#091322]/96 px-3.5 py-3 flex items-center justify-between gap-2.5',
-            'md:absolute md:bottom-3 md:z-30 md:w-[395px] md:max-w-[calc(100%-1.5rem)] md:rounded-2xl md:border md:border-teal-400/45 md:p-3 md:backdrop-blur-xl md:shadow-[0_18px_45px_rgba(0,0,0,0.75)]',
-            placeCardOnRight ? 'md:right-3' : 'md:left-3',
-          )}
+          className="border-t border-teal-400/35 bg-[#091322]/96 px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4"
         >
           <HotspotCardInner
             spot={activeSpot}
@@ -306,11 +298,11 @@ function HotspotCardInner({
 
   return (
     <>
-      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+      <div className="flex items-center gap-3 min-w-0 flex-1">
         {resolved.previewProduct ? (
           <Link
             to={resolved.href}
-            className="h-13 w-13 sm:h-14 sm:w-14 shrink-0 rounded-xl overflow-hidden"
+            className="h-12 w-12 sm:h-14 sm:w-14 shrink-0 rounded-xl overflow-hidden"
           >
             <SmartProductImage
               src={getProductImage(resolved.previewProduct)}
@@ -324,7 +316,7 @@ function HotspotCardInner({
         ) : (
           <Link
             to={resolved.href}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-teal-400/15 border border-teal-400/35 text-teal-300"
+            className="flex h-12 w-12 sm:h-14 sm:w-14 shrink-0 items-center justify-center rounded-xl bg-teal-400/15 border border-teal-400/35 text-teal-300"
           >
             {resolved.kind === 'bundle' ? (
               <Package className="h-5 w-5" aria-hidden="true" />
@@ -350,14 +342,14 @@ function HotspotCardInner({
             dir={titleDir}
             style={{ unicodeBidi: 'isolate' }}
             className={cn(
-              'block text-xs sm:text-sm font-bold text-white hover:text-teal-300 truncate',
+              'block text-xs sm:text-sm font-bold text-white hover:text-teal-300 line-clamp-2 leading-snug',
               isRTL && titleDir === 'ltr' ? 'text-right' : 'text-start',
             )}
           >
             {isolateBidiUnits(resolved.title)}
           </Link>
 
-          <p className="text-[11px] text-slate-300 line-clamp-1 leading-snug">
+          <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-2 sm:line-clamp-1 leading-snug">
             {resolved.benefit}
           </p>
 
@@ -373,11 +365,11 @@ function HotspotCardInner({
         </div>
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      <div className="flex items-center justify-end gap-2 shrink-0">
         <Link
           to={resolved.href}
           data-testid="hotspot-card-cta"
-          className="inline-flex items-center gap-1 min-h-[40px] px-3 rounded-full bg-teal-400 text-[#070D16] text-xs font-bold hover:bg-teal-300 transition-colors whitespace-nowrap"
+          className="inline-flex items-center justify-center gap-1.5 min-h-[40px] flex-1 sm:flex-initial px-4 rounded-full bg-teal-400 text-[#070D16] text-xs font-bold hover:bg-teal-300 transition-colors whitespace-nowrap"
         >
           <span>{resolved.ctaLabel}</span>
           <ArrowRight className={cn('h-3.5 w-3.5 shrink-0', isRTL && 'rotate-180')} aria-hidden="true" />
@@ -387,7 +379,7 @@ function HotspotCardInner({
           type="button"
           onClick={onClose}
           aria-label={isRTL ? 'إغلاق البطاقة' : 'Close card'}
-          className="inline-flex items-center justify-center min-h-[38px] min-w-[38px] rounded-full text-slate-300 hover:text-white hover:bg-slate-800/80"
+          className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] rounded-full text-slate-300 hover:text-white hover:bg-slate-800/80 shrink-0"
         >
           <X className="h-4 w-4" />
         </button>
