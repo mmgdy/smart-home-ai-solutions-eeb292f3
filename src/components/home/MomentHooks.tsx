@@ -12,7 +12,12 @@ import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useHomeCatalog } from '@/hooks/useHomeCatalog';
 import { InteractiveSceneStage, ScenePhoto } from '@/components/home/InteractiveSceneStage';
-import { SCENE_IMAGES, type SceneHotspotConfig } from '@/lib/sceneVisuals';
+import {
+  MINI_DIM_SLUG,
+  MINIR4M_SLUG,
+  SCENE_IMAGES,
+  type SceneHotspotConfig,
+} from '@/lib/sceneVisuals';
 import { BEDROOM_SCENE_HOTSPOTS, KITCHEN_ENERGY_HOTSPOTS } from '@/lib/rooms';
 
 interface MomentCardDef {
@@ -35,8 +40,8 @@ interface MomentCardDef {
 const KIDS_CHECK_HOTSPOTS: SceneHotspotConfig[] = [
   {
     id: 'kids-check-camera',
-    x: 31,
-    y: 12,
+    x: 32,
+    y: 13,
     pinLabelEn: 'Indoor Camera',
     pinLabelAr: 'كاميرا داخلية ذكية',
     targetKind: 'category',
@@ -55,10 +60,10 @@ const KIDS_CHECK_HOTSPOTS: SceneHotspotConfig[] = [
   },
   {
     id: 'kids-check-sensor',
-    x: 33,
+    x: 41,
     y: 33,
-    pinLabelEn: 'Motion & Door Sensor',
-    pinLabelAr: 'حساس الحركة والباب',
+    pinLabelEn: 'Doorway Motion & Entry Sensor',
+    pinLabelAr: 'حساس الحركة وباب الغرفة',
     targetKind: 'category',
     preferredSlugs: [
       'sonoff-zigbee-motion-sensor-snzb-03p',
@@ -75,8 +80,8 @@ const KIDS_CHECK_HOTSPOTS: SceneHotspotConfig[] = [
   },
   {
     id: 'kids-check-doorway',
-    x: 58,
-    y: 45,
+    x: 60,
+    y: 47,
     pinLabelEn: 'Kids Room Check Plan',
     pinLabelAr: 'خطة غرفة الأطفال',
     targetKind: 'advisor',
@@ -94,19 +99,19 @@ const KIDS_CHECK_HOTSPOTS: SceneHotspotConfig[] = [
     id: 'kids-check-lamp',
     x: 25,
     y: 50,
-    pinLabelEn: 'Hallway Lamp Switch',
-    pinLabelAr: 'مفتاح الإضاءة الجانبية',
+    pinLabelEn: 'Side Lamp Dimmer · MINI-DIM',
+    pinLabelAr: 'ديمر الإضاءة الجانبية · MINI-DIM',
     targetKind: 'product',
-    preferredSlugs: ['sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m'],
-    productMatch: /\b(minir4m|tx ultimate|switch)\b/i,
+    preferredSlugs: [MINI_DIM_SLUG],
+    productMatch: /\b(mini-dim|dimmer)\b/i,
     categorySlug: 'smart-switches',
     fallbackHref: '/products?category=smart-switches',
-    fallbackTitleEn: 'Smart Switches',
-    fallbackTitleAr: 'المفاتيح الذكية',
-    benefitEn: 'Keeps a gentle evening glow outside their doorway without harsh overhead glare.',
-    benefitAr: 'يحافظ على إضاءة دافئة وهادئة أمام غرفتهم بدون إزعاج.',
-    ctaLabelEn: 'View Switch',
-    ctaLabelAr: 'عرض المفتاح',
+    fallbackTitleEn: 'Smart Dimmer Switches',
+    fallbackTitleAr: 'مفاتيح التعتيم الذكية',
+    benefitEn: 'Dims the side lamp to a gentle evening glow outside their doorway without harsh glare.',
+    benefitAr: 'يهدّي الإضاءة الجانبية لنور دافئ وهادئ أمام غرفتهم بدون إزعاج.',
+    ctaLabelEn: 'View Dimmer',
+    ctaLabelAr: 'عرض الديمر',
   },
 ];
 
@@ -150,11 +155,11 @@ const AC_LEFT_HOTSPOTS: SceneHotspotConfig[] = [
     id: 'ac-left-switch',
     x: 91,
     y: 39,
-    pinLabelEn: 'Wall Switch',
+    pinLabelEn: 'Wall Switch (On/Off)',
     pinLabelAr: 'مفتاح الحائط الذكي',
     targetKind: 'product',
-    preferredSlugs: ['sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m'],
-    productMatch: /\b(minir4m|tx ultimate|switch)\b/i,
+    preferredSlugs: [MINIR4M_SLUG],
+    productMatch: /\b(minir4m)\b/i,
     categorySlug: 'smart-switches',
     fallbackHref: '/products?category=smart-switches',
     fallbackTitleEn: 'Smart Switches',

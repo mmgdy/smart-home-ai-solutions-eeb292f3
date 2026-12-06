@@ -7,6 +7,9 @@ import type { SyncedBundle } from '@/hooks/useHomeCatalog';
  * - 07..12: 819x1024 (4:5 portrait)
  * Used verbatim without cropping, watermarks, or stock replacements.
  */
+export const MINI_DIM_SLUG = 'sonoff-mini-extreme-matter-over-wifi-dimmer-switch-mini-dim';
+export const MINIR4M_SLUG = 'sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m';
+
 export const SCENE_IMAGES = {
   heroMorning: '/scenes/01-hero-morning.jpg',
   heroMovieNight: '/scenes/02-hero-movie-night.jpg',

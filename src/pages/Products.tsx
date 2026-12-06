@@ -41,6 +41,10 @@ import { cn } from '@/lib/utils';
 
 type QuickProtoId = 'matter' | 'zigbee' | 'wifi';
 
+function isQuickProtoId(value: string | null | undefined): value is QuickProtoId {
+  return value === 'matter' || value === 'zigbee' || value === 'wifi';
+}
+
 function getCategoryTileIcon(slug: string) {
   const s = slug.toLowerCase();
   if (s.includes('switch') || s.includes('light')) return Lightbulb;
@@ -65,7 +69,10 @@ const Products = () => {
   const [selectedRoom, setSelectedRoom] = useState<RoomId | null>(
     isRoomId(initialRoomParam) ? initialRoomParam : null
   );
-  const [quickProtocol, setQuickProtocol] = useState<QuickProtoId | null>(null);
+  const initialProtoParam = searchParams.get('protocol')?.toLowerCase();
+  const [quickProtocol, setQuickProtocol] = useState<QuickProtoId | null>(
+    isQuickProtoId(initialProtoParam) ? initialProtoParam : null
+  );
   const [filters, setFilters] = useState<FilterState>({
     ...defaultFilters,
     priceRange: [0, 150000],
@@ -78,6 +85,10 @@ const Products = () => {
   useEffect(() => {
     const paramRoom = searchParams.get('room');
     setSelectedRoom(isRoomId(paramRoom) ? paramRoom : null);
+    const paramProto = searchParams.get('protocol')?.toLowerCase();
+    if (isQuickProtoId(paramProto)) {
+      setQuickProtocol(paramProto);
+    }
   }, [searchParams]);
 
   useEffect(() => {

@@ -4,9 +4,9 @@ import { HeroSection } from '@/components/home/HeroSection';
 import { RoomExplorer } from '@/components/home/RoomExplorer';
 import { MomentHooks } from '@/components/home/MomentHooks';
 import { FlagshipStories } from '@/components/home/FlagshipStories';
+import { MatterSection } from '@/components/home/MatterSection';
 import { SmartBundles } from '@/components/home/SmartBundles';
 import { AIRoomPlannerStrip } from '@/components/home/AIRoomPlannerStrip';
-import { EcosystemStrip } from '@/components/home/EcosystemStrip';
 import { BrandShowcase } from '@/components/home/BrandShowcase';
 import { TrustAndStats } from '@/components/home/TrustAndStats';
 import { AeoKnowledgeSection } from '@/components/home/AeoKnowledgeSection';
@@ -37,9 +37,9 @@ const Index = () => {
         <RoomExplorer />
         <MomentHooks />
         <FlagshipStories />
+        <MatterSection />
         <SmartBundles />
         <AIRoomPlannerStrip />
-        <EcosystemStrip />
         <BrandShowcase />
         <TrustAndStats />
         <AeoKnowledgeSection />

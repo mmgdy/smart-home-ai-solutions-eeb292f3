@@ -61,6 +61,13 @@ export function RoomExplorer() {
     : isRTL
       ? room.headlineAr
       : room.headlineEn;
+  const activeShortNote = alt
+    ? isRTL
+      ? alt.shortNoteAr
+      : alt.shortNoteEn
+    : isRTL
+      ? room.shortNoteAr
+      : room.shortNoteEn;
   const activeHotspots = alt ? alt.hotspots : room.hotspots;
   const sceneMeta = getSceneImageMeta(activeImageSrc);
 
@@ -202,8 +209,11 @@ export function RoomExplorer() {
                 {activeHeadline}
               </h3>
 
-              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-lg">
-                {isRTL ? room.shortNoteAr : room.shortNoteEn}
+              <p
+                data-testid="room-short-note"
+                className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-lg"
+              >
+                {activeShortNote}
               </p>
 
               <div className="flex flex-wrap items-center gap-2 pt-1">

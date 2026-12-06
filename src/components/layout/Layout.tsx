@@ -12,8 +12,8 @@ export function Layout({ children }: LayoutProps) {
     <div className="flex min-h-screen flex-col scroll-smooth">
       <Header />
       <main className="flex-1 scroll-margin-top-16 md:scroll-margin-top-20">{children}</main>
-      <Footer />
       <WhatsAppButton />
+      <Footer />
     </div>
   );
 }

@@ -27,6 +27,7 @@ import { getProductImage, productPlaceholder } from '@/lib/productImage';
 import { SmartProductImage } from '@/components/products/SmartProductImage';
 import { getVideoEmbedInfo, type VideoEmbedInfo } from '@/lib/productGallery';
 import { normalizeBrand } from '@/lib/brands';
+import { getLocalizedCategoryName } from '@/lib/categories';
 import { sanitizeProductDescription, stripDescriptionHtml } from '@/lib/sanitizeDescription';
 import { CompleteYourSetup } from '@/components/products/CompleteYourSetup';
 import { CompatibilityStrip } from '@/components/products/CompatibilityStrip';
@@ -649,12 +650,15 @@ const ProductDetail = () => {
     formattedSpecs,
   });
   const hasValidCategory = Boolean(product.category?.name && product.category.slug && product.category.slug !== 'uncategorized');
+  const localizedCategoryName = hasValidCategory
+    ? getLocalizedCategoryName(product.category, isRTL)
+    : '';
   const breadcrumbItems = [
     { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
     { name: isRTL ? 'المنتجات' : 'Products', url: `${SITE_URL}/products` },
     ...(hasValidCategory
       ? [{
-          name: product.category!.name,
+          name: localizedCategoryName,
           url: `${SITE_URL}/products?category=${encodeURIComponent(product.category!.slug)}`,
         }]
       : []),
@@ -930,7 +934,7 @@ const ProductDetail = () => {
                     data-testid="product-category-label"
                     className="inline-flex min-h-[44px] lg:min-h-0 lg:h-7 items-center rounded-full border border-border bg-card/80 px-3 lg:px-2.5 text-xs font-medium text-foreground/85 hover:border-primary/50 hover:text-primary transition-colors"
                   >
-                    {product.category.name}
+                    {localizedCategoryName}
                   </Link>
                 )}
               </div>

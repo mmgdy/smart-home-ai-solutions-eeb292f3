@@ -1,4 +1,5 @@
 import type { Product } from '@/types/store';
+import { getLocalizedCategoryName } from '@/lib/categories';
 
 export interface ProductSceneStory {
   moment: string;
@@ -153,8 +154,21 @@ export function getProductSceneStory(product: Product, isRTL: boolean): ProductS
         };
   }
 
-  // 11. Power Meters & Smart Plugs
-  if (/\b(pow|power meter|meter|plug|socket|outlet)\b/.test(text) || catSlug === 'smart-plugs' || catSlug === 'climate-energy') {
+  // 11a. High-Power Energy Monitors & Power Meter Switches (e.g. SONOFF POWR3, POW Elite POWR320D)
+  if (/\b(powr\w*|pow\b|power[- ]?meter|high[- ]?power.*switch|energy[- ]?monitor)\b/.test(text)) {
+    return isRTL
+      ? {
+          moment: 'آخر الشهر ييجي أخف لما تتابع سحب السخان والتكييف والأحمال الثقيلة لحظياً.',
+          benefit: 'يقيس استهلاك الطاقة العالية مباشرة ويفصل الأحمال المنسية من موبايلك.',
+        }
+      : {
+          moment: 'Month-end bills stay calm when heavy AC and kitchen loads are tracked live.',
+          benefit: 'Monitors high-power energy draw in real time and cuts forgotten loads remotely.',
+        };
+  }
+
+  // 11b. Smart Plugs & Climate/Energy Outlets
+  if (/\b(meter|plug|socket|outlet)\b/.test(text) || catSlug === 'smart-plugs' || catSlug === 'climate-energy') {
     return isRTL
       ? {
           moment: 'آخر الشهر ييجي أخف لما تعرف إيه اللي بيسحب كهرباء.',
@@ -244,15 +258,28 @@ export function getProductSceneStory(product: Product, isRTL: boolean): ProductS
         };
   }
 
-  // 18. Smart Switches & Inline Relays (default core smart-home category)
+  // 17b. Smart Dimmer Switches & Modules (e.g. SONOFF MINI-DIM)
+  if (/\b(mini-dim|dimmer|dimming)\b/.test(text)) {
+    return isRTL
+      ? {
+          moment: '٩:٣٠ بالليل على الكنبة، ووهج السقف يهدى لدرجة تريّح العين.',
+          benefit: 'يتحكم في درجة سطوع الإضاءة بسلاسة من الموبايل أو مشاهد اليوم.',
+        }
+      : {
+          moment: '9:30pm on the sofa, and overhead glare softens into a calm evening glow.',
+          benefit: 'Smoothly dims compatible room lights from your phone or daily scenes.',
+        };
+  }
+
+  // 18. Smart Switches & Inline Relays (plain on/off switching)
   return isRTL
     ? {
         moment: 'نص الليل تحت البطانية، وتطفي نور الطرقة المنسي من مكانك.',
-        benefit: 'يحوّل مفتاح حيطتك لتحكم سهل من الموبايل أو بجدول يومي.',
+        benefit: 'يحوّل مفتاح حيطتك لتحكم تشغيل وإيقاف من الموبايل أو بجدول يومي.',
       }
     : {
         moment: 'Midnight under the covers, and you turn off the hallway light in a tap.',
-        benefit: 'Brings effortless phone and schedule control to your wall lights.',
+        benefit: 'Brings effortless on/off phone and schedule control to your wall lights.',
       };
 }
 
@@ -277,7 +304,7 @@ export function extractProductHighlights(
   const protoText = protocolNames.join(' · ');
   const categoryName =
     product.category?.name && product.category.slug !== 'uncategorized'
-      ? product.category.name
+      ? getLocalizedCategoryName(product.category, isRTL)
       : null;
   const inStock = Number(product.stock) > 0;
 

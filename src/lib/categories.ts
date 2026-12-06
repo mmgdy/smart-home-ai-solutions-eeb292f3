@@ -1,3 +1,36 @@
+const CATEGORY_ARABIC_NAMES: Record<string, string> = {
+  'smart-switches': 'المفاتيح الذكية',
+  'smart-plugs': 'الفيش والبرايز الذكية',
+  'smart-sensors': 'الحساسات الذكية',
+  'smart-hubs': 'الهاب والبوابات الذكية',
+  'smart-locks': 'الأقفال الذكية',
+  'smart-panels': 'شاشات ولوحات التحكم',
+  cameras: 'كاميرات المراقبة',
+  'video-intercom-doorbells': 'الإنتركم وجرس الباب الذكي',
+  'security-access-control': 'الأمان والتحكم في الدخول',
+  networking: 'الشبكات والواي فاي',
+  'smart-speakers-displays': 'السماعات والشاشات الذكية',
+  'audio-speakers': 'الصوتيات والسماعات',
+  lighting: 'الإضاءة الذكية',
+  'curtains-blinds': 'الستائر والشيش الذكي',
+  'climate-energy': 'التكييف والطاقة',
+  'health-wellness': 'الصحة والعناية',
+  accessories: 'الملحقات والإكسسوارات',
+  'art-furniture': 'الأثاث الذكي',
+  'raspberry-pi-orange-pi': 'لوحات التطوير الذكية',
+};
+
+export function getLocalizedCategoryName(
+  category: { slug?: string | null; name?: string | null } | null | undefined,
+  isRTL: boolean,
+): string {
+  if (!category) return '';
+  const rawName = String(category.name || '').trim();
+  if (!isRTL) return rawName;
+  const slug = String(category.slug || categoryToSlug(rawName)).trim().toLowerCase();
+  return CATEGORY_ARABIC_NAMES[slug] || rawName;
+}
+
 export function categoryToSlug(name: string): string {
   return String(name || "")
     .toLowerCase()

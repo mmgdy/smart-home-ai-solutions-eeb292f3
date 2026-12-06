@@ -23,22 +23,26 @@ export function WhatsAppButton() {
   if (!phone) return null;
 
   return (
-    <a
-      href={`https://wa.me/${phone}?text=${message}`}
-      target="_blank"
-      rel="noopener noreferrer"
-      aria-label={isRTL ? 'تحدث معنا عبر واتساب' : 'Chat with us on WhatsApp'}
-      {...triggerProps}
-      className={cn(
-        "fixed z-whatsapp flex items-center justify-center gap-2 min-h-[48px] min-w-[48px] px-3.5 sm:px-5 py-3 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white border border-emerald-300/30 shadow-[0_10px_30px_-8px_rgba(16,185,129,0.65)] hover:shadow-[0_14px_38px_-8px_rgba(16,185,129,0.85)] transition-all duration-300 hover:scale-105 group",
-        hasBottomActionArea ? "bottom-24 lg:bottom-6" : "bottom-6",
-        isRTL ? "left-4 sm:left-6" : "right-4 sm:right-6",
-      )}
-    >
-      <WhatsappIcon ref={iconRef} size={20} strokeWidth={2} />
-      <span className="text-sm font-semibold hidden sm:inline">
-        {isRTL ? 'تحدث معنا' : 'Chat with us'}
-      </span>
-    </a>
+    <div className="w-full bg-background border-t border-border/50 px-4 py-3.5 flex justify-center lg:p-0 lg:border-0 lg:bg-transparent lg:contents">
+      <a
+        href={`https://wa.me/${phone}?text=${message}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        data-testid="whatsapp-cta-button"
+        aria-label={isRTL ? 'تحدث معنا عبر واتساب' : 'Chat with us on WhatsApp'}
+        title={isRTL ? 'تحدث معنا عبر واتساب' : 'Chat with us on WhatsApp'}
+        {...triggerProps}
+        className={cn(
+          'inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white border border-emerald-300/30 shadow-[0_10px_28px_-8px_rgba(16,185,129,0.65)] hover:shadow-[0_14px_34px_-8px_rgba(16,185,129,0.85)] transition-all duration-300 lg:fixed lg:z-whatsapp lg:min-h-[40px] lg:h-10 lg:w-10 lg:p-0 2xl:w-auto 2xl:px-4 2xl:h-11 lg:hover:scale-105 group',
+          hasBottomActionArea ? 'lg:bottom-24 xl:bottom-5' : 'lg:bottom-5',
+          isRTL ? 'lg:left-1.5 2xl:left-5' : 'lg:right-1.5 2xl:right-5',
+        )}
+      >
+        <WhatsappIcon ref={iconRef} size={19} strokeWidth={2} />
+        <span className="text-sm font-semibold lg:hidden 2xl:inline">
+          {isRTL ? 'تحدث معنا عبر واتساب' : 'Chat with us on WhatsApp'}
+        </span>
+      </a>
+    </div>
   );
 }

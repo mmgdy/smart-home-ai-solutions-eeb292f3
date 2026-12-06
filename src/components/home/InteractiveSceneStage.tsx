@@ -183,12 +183,6 @@ export function InteractiveSceneStage({
           }
         />
 
-        {/* Subtle bottom edge vignette only for hint contrast — zero text/logos baked on image */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-14 bg-gradient-to-t from-[#070D16]/50 to-transparent"
-        />
-
         {/* Small, Elegant Pulsing Hotspot Pins sitting on exact device coordinates */}
         {hotspots.map((spot) => {
           const isSelected = activeSpot?.id === spot.id;
@@ -248,24 +242,25 @@ export function InteractiveSceneStage({
             </button>
           );
         })}
-
-        {/* Subtle tap hint pill when no hotspot is selected */}
-        {showTapHint && !activeSpot && (
-          <div
-            dir={isRTL ? 'rtl' : 'ltr'}
-            className="pointer-events-none absolute bottom-2.5 inset-x-3 z-10 flex justify-center"
-          >
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#070D16]/82 border border-white/15 px-3 py-1 text-[11px] font-medium text-slate-100 backdrop-blur-md shadow-sm max-w-full">
-              <span className="h-2 w-2 rounded-full bg-teal-400 shrink-0" aria-hidden="true" />
-              <span className="truncate">
-                {isRTL
-                  ? 'اضغط على النقاط المضيئة لاكتشاف الأجهزة'
-                  : 'Tap any glowing point to inspect the live device'}
-              </span>
-            </span>
-          </div>
-        )}
       </div>
+
+      {/* Subtle tap hint docked below the photograph when no hotspot is open — never overlaps lower hotspots */}
+      {showTapHint && !activeSpot && (
+        <div
+          data-testid="scene-tap-hint"
+          dir={isRTL ? 'rtl' : 'ltr'}
+          className="border-t border-slate-800/90 bg-[#08111E] px-3.5 py-2 flex items-center justify-center"
+        >
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-200 max-w-full">
+            <span className="h-2 w-2 rounded-full bg-teal-400 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {isRTL
+                ? 'اضغط على النقاط المضيئة لاكتشاف الأجهزة'
+                : 'Tap any glowing point to inspect the live device'}
+            </span>
+          </span>
+        </div>
+      )}
 
       {/* Compact Hotspot Discovery Card — docked cleanly below the scene on all viewports */}
       {activeSpot && resolved && (
