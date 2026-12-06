@@ -2,7 +2,9 @@ import type { Product } from '@/types/store';
 import type { SyncedBundle } from '@/hooks/useHomeCatalog';
 
 /**
- * Canonical paths to the 6 supplied Egyptian smart-home scene images (1024x576, 16:9).
+ * Canonical paths to the 12 supplied Egyptian smart-home scene images:
+ * - 01..06: 1024x576 (16:9 landscape)
+ * - 07..12: 819x1024 (4:5 portrait)
  * Used verbatim without cropping, watermarks, or stock replacements.
  */
 export const SCENE_IMAGES = {
@@ -12,7 +14,35 @@ export const SCENE_IMAGES = {
   heroSleep: '/scenes/04-hero-sleep.jpg',
   villaExterior: '/scenes/05-villa-exterior.jpg',
   livingRoom: '/scenes/06-living-room.jpg',
+  kidsRoom: '/scenes/07-kids-room.jpg',
+  kidsCheck: '/scenes/08-kids-check.jpg',
+  kitchenEnergy: '/scenes/09-kitchen-energy.jpg',
+  bedroom: '/scenes/10-bedroom.jpg',
+  kitchen: '/scenes/11-kitchen.jpg',
+  acLeft: '/scenes/12-ac-left.jpg',
 } as const;
+
+export function getSceneImageMeta(src: string): {
+  width: number;
+  height: number;
+  aspectClass: string;
+  isPortrait: boolean;
+} {
+  if (/\/(07|08|09|10|11|12)-/.test(src)) {
+    return {
+      width: 819,
+      height: 1024,
+      aspectClass: 'aspect-[4/5]',
+      isPortrait: true,
+    };
+  }
+  return {
+    width: 1024,
+    height: 576,
+    aspectClass: 'aspect-[16/9]',
+    isPortrait: false,
+  };
+}
 
 export type HotspotTargetKind = 'product' | 'category' | 'bundle' | 'advisor';
 

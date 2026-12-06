@@ -8,6 +8,7 @@ import { getProductImage } from '@/lib/productImage';
 import { SmartProductImage } from '@/components/products/SmartProductImage';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import {
+  getSceneImageMeta,
   resolveHotspotTarget,
   type SceneHotspotConfig,
 } from '@/lib/sceneVisuals';
@@ -19,12 +20,14 @@ interface SceneImageProps {
   alt: string;
   priority?: boolean;
   sizes?: string;
+  /** Optional override aspect class for non-hotspot decorative cards (e.g. bundle headers). Defaults to the image's exact intrinsic aspect ratio. */
+  frameAspectClass?: string;
   className?: string;
   imgClassName?: string;
 }
 
 /**
- * Renders any supplied 16:9 scene photograph with reserved aspect ratio,
+ * Renders any supplied scene photograph with reserved aspect ratio,
  * dark architectural skeleton shimmer (never a blank white box), and smooth decode-gated fade-in.
  */
 export function ScenePhoto({
@@ -32,6 +35,7 @@ export function ScenePhoto({
   alt,
   priority = false,
   sizes = '(max-width: 768px) 96vw, (max-width: 1280px) 85vw, 1024px',
+  frameAspectClass,
   className,
   imgClassName,
 }: SceneImageProps) {
@@ -39,6 +43,7 @@ export function ScenePhoto({
   const [decodedSrc, setDecodedSrc] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const isLoaded = decodedSrc === src;
+  const meta = getSceneImageMeta(src);
 
   useEffect(() => {
     const el = imgRef.current;
@@ -63,8 +68,10 @@ export function ScenePhoto({
     <div
       data-testid="scene-photo-frame"
       data-loaded={isLoaded ? 'true' : 'false'}
+      data-intrinsic-aspect={meta.isPortrait ? '4:5' : '16:9'}
       className={cn(
-        'relative aspect-[16/9] w-full overflow-hidden bg-[#0B1424]',
+        'relative w-full overflow-hidden bg-[#0B1424]',
+        frameAspectClass ?? meta.aspectClass,
         className,
       )}
     >
@@ -83,8 +90,8 @@ export function ScenePhoto({
         ref={imgRef}
         src={src}
         alt={alt}
-        width={1024}
-        height={576}
+        width={meta.width}
+        height={meta.height}
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}
         decoding="async"
@@ -110,6 +117,7 @@ interface InteractiveSceneStageProps {
   bundlesSettled: boolean;
   priority?: boolean;
   defaultOpenFirst?: boolean;
+  showTapHint?: boolean;
   stageTestId?: string;
   hotspotTestIdPrefix?: string;
   cardTestId?: string;
@@ -117,9 +125,8 @@ interface InteractiveSceneStageProps {
 }
 
 /**
- * Exact 16:9 interactive room/hero photograph with pixel-accurate hotspot dots (`x%`, `y%` in LTR photo space)
- * and a compact discovery card that docks cleanly below the photo on mobile (never covering the scene)
- * and floats compactly in the corner on larger screens.
+ * Intrinsic-aspect (16:9 or 4:5) interactive scene photograph with pixel-accurate hotspot dots (`x%`, `y%` in LTR photo space)
+ * and a compact discovery card docked cleanly below the photograph so it never covers the image or pins.
  */
 export function InteractiveSceneStage({
   imageSrc,
@@ -130,6 +137,7 @@ export function InteractiveSceneStage({
   bundlesSettled,
   priority = false,
   defaultOpenFirst = false,
+  showTapHint = true,
   stageTestId = 'interactive-scene-stage',
   hotspotTestIdPrefix = 'scene-hotspot',
   cardTestId = 'scene-hotspot-card',
@@ -137,11 +145,11 @@ export function InteractiveSceneStage({
 }: InteractiveSceneStageProps) {
   const { isRTL, formatPrice, t } = useLanguage();
   const { reducedMotion } = useMotionPreferences();
+  const meta = getSceneImageMeta(imageSrc);
   const [activeSpotId, setActiveSpotId] = useState<string | null>(
     defaultOpenFirst ? (hotspots[0]?.id ?? null) : null,
   );
 
-  // Reset or preserve active hotspot when switching scenes/rooms
   useEffect(() => {
     setActiveSpotId((prev) => {
       if (prev && hotspots.some((h) => h.id === prev)) return prev;
@@ -162,19 +170,23 @@ export function InteractiveSceneStage({
         className,
       )}
     >
-      {/* 16:9 Photograph + Exact Coordinate Hotspot Layer (always dir="ltr" so x% matches unflipped photo pixels!) */}
-      <div dir="ltr" className="relative aspect-[16/9] w-full overflow-hidden">
+      {/* Exact Intrinsic-Aspect Photograph + Hotspot Layer (always dir="ltr" so x% matches unflipped photo pixels!) */}
+      <div dir="ltr" className={cn('relative w-full overflow-hidden', meta.aspectClass)}>
         <ScenePhoto
           src={imageSrc}
           alt={imageAlt}
           priority={priority}
-          sizes="(max-width: 768px) 95vw, (max-width: 1280px) 84vw, 960px"
+          sizes={
+            meta.isPortrait
+              ? '(max-width: 768px) 94vw, 480px'
+              : '(max-width: 768px) 95vw, (max-width: 1280px) 84vw, 960px'
+          }
         />
 
-        {/* Subtle bottom edge vignette only for hotspot contrast — zero text/logos baked on image */}
+        {/* Subtle bottom edge vignette only for hint contrast — zero text/logos baked on image */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-16 bg-gradient-to-t from-[#070D16]/55 to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[3] h-14 bg-gradient-to-t from-[#070D16]/50 to-transparent"
         />
 
         {/* Small, Elegant Pulsing Hotspot Pins sitting on exact device coordinates */}
@@ -203,7 +215,6 @@ export function InteractiveSceneStage({
                 isSelected ? 'scale-115 z-30' : 'hover:scale-110',
               )}
             >
-              {/* Soft outer pulse */}
               {!reducedMotion && (
                 <span
                   aria-hidden="true"
@@ -216,7 +227,6 @@ export function InteractiveSceneStage({
                 />
               )}
 
-              {/* Crisp circular ring + glowing center point */}
               <span
                 aria-hidden="true"
                 className={cn(
@@ -240,30 +250,29 @@ export function InteractiveSceneStage({
         })}
 
         {/* Subtle tap hint pill when no hotspot is selected */}
-        {!activeSpot && (
+        {showTapHint && !activeSpot && (
           <div
             dir={isRTL ? 'rtl' : 'ltr'}
             className="pointer-events-none absolute bottom-2.5 inset-x-3 z-10 flex justify-center"
           >
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#070D16]/82 border border-white/15 px-3 py-1 text-[11px] sm:text-xs font-medium text-slate-100 backdrop-blur-md shadow-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#070D16]/82 border border-white/15 px-3 py-1 text-[11px] font-medium text-slate-100 backdrop-blur-md shadow-sm max-w-full">
               <span className="h-2 w-2 rounded-full bg-teal-400 shrink-0" aria-hidden="true" />
               <span className="truncate">
                 {isRTL
-                  ? 'اضغط على النقاط المضيئة لاكتشاف الأجهزة والأسعار'
-                  : 'Tap any glowing point on the scene to inspect the live device'}
+                  ? 'اضغط على النقاط المضيئة لاكتشاف الأجهزة'
+                  : 'Tap any glowing point to inspect the live device'}
               </span>
             </span>
           </div>
         )}
       </div>
 
-      {/* Compact Hotspot Discovery Card — docked cleanly below the 16:9 scene on all viewports
-          so it never covers the photograph or any hotspot pin, and fits cleanly on 375px mobile */}
+      {/* Compact Hotspot Discovery Card — docked cleanly below the scene on all viewports */}
       {activeSpot && resolved && (
         <div
           data-testid={cardTestId}
           dir={isRTL ? 'rtl' : 'ltr'}
-          className="border-t border-teal-400/35 bg-[#091322]/96 px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4"
+          className="border-t border-teal-400/35 bg-[#091322]/96 px-3.5 py-3 sm:px-4 sm:py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3"
         >
           <HotspotCardInner
             spot={activeSpot}
@@ -349,7 +358,7 @@ function HotspotCardInner({
             {isolateBidiUnits(resolved.title)}
           </Link>
 
-          <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-2 sm:line-clamp-1 leading-snug">
+          <p className="text-[11px] sm:text-xs text-slate-300 line-clamp-2 leading-snug">
             {resolved.benefit}
           </p>
 

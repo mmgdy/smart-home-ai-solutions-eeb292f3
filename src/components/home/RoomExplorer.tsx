@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sofa,
@@ -15,6 +15,7 @@ import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { SMART_ROOMS, getRoomConfig, pickRoomProducts, type RoomId } from '@/lib/rooms';
 import { getBundleSceneMoment } from '@/lib/bundles';
+import { getSceneImageMeta } from '@/lib/sceneVisuals';
 import { useHomeCatalog } from '@/hooks/useHomeCatalog';
 import { ProductCard } from '@/components/products/ProductCard';
 import { InteractiveSceneStage } from '@/components/home/InteractiveSceneStage';
@@ -35,9 +36,34 @@ export function RoomExplorer() {
   const { reducedMotion } = useMotionPreferences();
   const { products, isLoadingProducts, bundles, bundlesSettled } = useHomeCatalog();
 
-  const [activeRoom, setActiveRoom] = useState<RoomId>('living-room');
+  const [activeRoom, setActiveRoom] = useState<RoomId>('bedroom');
+  const [useAlternateScene, setUseAlternateScene] = useState(false);
+
+  useEffect(() => {
+    setUseAlternateScene(false);
+  }, [activeRoom]);
 
   const room = getRoomConfig(activeRoom);
+  const alt = useAlternateScene && room.alternateScene ? room.alternateScene : null;
+
+  const activeImageSrc = alt ? alt.imageSrc : room.imageSrc;
+  const activeImageAlt = alt
+    ? isRTL
+      ? alt.imageAltAr
+      : alt.imageAltEn
+    : isRTL
+      ? room.imageAltAr
+      : room.imageAltEn;
+  const activeHeadline = alt
+    ? isRTL
+      ? alt.headlineAr
+      : alt.headlineEn
+    : isRTL
+      ? room.headlineAr
+      : room.headlineEn;
+  const activeHotspots = alt ? alt.hotspots : room.hotspots;
+  const sceneMeta = getSceneImageMeta(activeImageSrc);
+
   const roomProducts = useMemo(
     () => pickRoomProducts(products, activeRoom, 3),
     [products, activeRoom],
@@ -118,19 +144,62 @@ export function RoomExplorer() {
             backgroundImage: `radial-gradient(circle at ${isRTL ? '18%' : '82%'} 25%, ${room.glowRgba}, transparent 60%)`,
           }}
         >
-          <div className="grid gap-5 lg:grid-cols-[0.88fr_1.35fr] items-center">
+          <div
+            className={cn(
+              'grid gap-5 items-center',
+              sceneMeta.isPortrait
+                ? 'lg:grid-cols-[1.05fr_440px]'
+                : 'lg:grid-cols-[0.88fr_1.35fr]',
+            )}
+          >
             {/* Emotional Scene Headline + One Short Sentence + Quick Room Links */}
             <div className="space-y-4 min-w-0">
-              <div className="inline-flex items-center gap-2 rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs font-semibold text-teal-300">
-                <span className="h-2 w-2 rounded-full bg-teal-400" aria-hidden="true" />
-                <span>{isRTL ? room.nameAr : room.nameEn}</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="inline-flex items-center gap-2 rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs font-semibold text-teal-300">
+                  <span className="h-2 w-2 rounded-full bg-teal-400" aria-hidden="true" />
+                  <span>{isRTL ? room.nameAr : room.nameEn}</span>
+                </div>
+
+                {/* Optional sub-scene switcher (e.g., Kitchen Cooking & Sink 11-kitchen.jpg <-> Kitchen AC & Energy 09-kitchen-energy.jpg) */}
+                {room.alternateScene && (
+                  <div className="inline-flex items-center gap-1 rounded-full bg-slate-900/90 border border-slate-700 p-0.5">
+                    <button
+                      type="button"
+                      data-testid="room-subscene-primary"
+                      aria-pressed={!useAlternateScene}
+                      onClick={() => setUseAlternateScene(false)}
+                      className={cn(
+                        'min-h-[32px] px-3 rounded-full text-[11px] font-semibold transition-colors',
+                        !useAlternateScene
+                          ? 'bg-teal-400 text-[#070D16]'
+                          : 'text-slate-300 hover:text-white',
+                      )}
+                    >
+                      {isRTL ? 'الطبخ والحوض' : 'Cooking & Sink'}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="room-subscene-alternate"
+                      aria-pressed={useAlternateScene}
+                      onClick={() => setUseAlternateScene(true)}
+                      className={cn(
+                        'min-h-[32px] px-3 rounded-full text-[11px] font-semibold transition-colors',
+                        useAlternateScene
+                          ? 'bg-teal-400 text-[#070D16]'
+                          : 'text-slate-300 hover:text-white',
+                      )}
+                    >
+                      {isRTL ? room.alternateScene.labelAr : room.alternateScene.labelEn}
+                    </button>
+                  </div>
+                )}
               </div>
 
               <h3
                 data-testid="room-emotional-headline"
                 className="font-display text-xl sm:text-2xl md:text-3xl font-bold text-white leading-snug"
               >
-                {isRTL ? room.headlineAr : room.headlineEn}
+                {activeHeadline}
               </h3>
 
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed max-w-lg">
@@ -160,17 +229,18 @@ export function RoomExplorer() {
               </div>
             </div>
 
-            {/* Supplied 16:9 Room Photograph + Tappable Device Hotspots */}
+            {/* Supplied Room Photograph (exact 4:5 or 16:9 ratio) + Tappable Device Hotspots */}
             <InteractiveSceneStage
-              imageSrc={room.imageSrc}
-              imageAlt={isRTL ? room.imageAltAr : room.imageAltEn}
-              hotspots={room.hotspots}
+              imageSrc={activeImageSrc}
+              imageAlt={activeImageAlt}
+              hotspots={activeHotspots}
               products={products}
               bundles={bundles}
               bundlesSettled={bundlesSettled}
               stageTestId="room-scene-stage"
               hotspotTestIdPrefix="room-hotspot"
               cardTestId="room-hotspot-card"
+              className={cn(sceneMeta.isPortrait && 'max-w-[440px] mx-auto w-full')}
             />
           </div>
         </div>

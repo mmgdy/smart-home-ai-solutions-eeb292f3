@@ -1,21 +1,19 @@
-import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Sun,
-  Film,
-  DoorClosed,
   Baby,
   Snowflake,
   Zap,
+  Film,
+  DoorClosed,
   ArrowRight,
 } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { useHomeCatalog } from '@/hooks/useHomeCatalog';
-import { getProductImage } from '@/lib/productImage';
-import { SmartProductImage } from '@/components/products/SmartProductImage';
-import { ScenePhoto } from '@/components/home/InteractiveSceneStage';
-import { SCENE_IMAGES } from '@/lib/sceneVisuals';
+import { InteractiveSceneStage, ScenePhoto } from '@/components/home/InteractiveSceneStage';
+import { SCENE_IMAGES, type SceneHotspotConfig } from '@/lib/sceneVisuals';
+import { BEDROOM_SCENE_HOTSPOTS, KITCHEN_ENERGY_HOTSPOTS } from '@/lib/rooms';
 
 interface MomentCardDef {
   id: string;
@@ -31,64 +29,183 @@ interface MomentCardDef {
   ctaLabelAr: string;
   to: string;
   accentTextClass: string;
-  productMatch: RegExp;
+  hotspots: SceneHotspotConfig[];
 }
 
-const MOMENTS: MomentCardDef[] = [
+const KIDS_CHECK_HOTSPOTS: SceneHotspotConfig[] = [
+  {
+    id: 'kids-check-camera',
+    x: 31,
+    y: 12,
+    pinLabelEn: 'Indoor Camera',
+    pinLabelAr: 'كاميرا داخلية ذكية',
+    targetKind: 'category',
+    preferredSlugs: [
+      'ezviz-c6-2k-pan-tilt-indoor-camera',
+      'sonoff-cam-pan-tilt-2-smart-indoor-home-security-camera-cam-pt2',
+    ],
+    categorySlug: 'cameras',
+    fallbackHref: '/products?category=cameras',
+    fallbackTitleEn: 'Indoor Security Cameras',
+    fallbackTitleAr: 'كاميرات المراقبة الداخلية',
+    benefitEn: 'A small sound from the room — check live HD video right from the couch.',
+    benefitAr: 'صوت صغير من الأوضة… وتشوف كل حاجة بوضوح من مكانك على الكنبة.',
+    ctaLabelEn: 'Explore Cameras',
+    ctaLabelAr: 'تصفح الكاميرات',
+  },
+  {
+    id: 'kids-check-sensor',
+    x: 33,
+    y: 33,
+    pinLabelEn: 'Motion & Door Sensor',
+    pinLabelAr: 'حساس الحركة والباب',
+    targetKind: 'category',
+    preferredSlugs: [
+      'sonoff-zigbee-motion-sensor-snzb-03p',
+      'zigbee-door-and-window-sensor-2030',
+    ],
+    categorySlug: 'smart-sensors',
+    fallbackHref: '/products?category=smart-sensors',
+    fallbackTitleEn: 'Motion & Door Sensors',
+    fallbackTitleAr: 'حساسات الحركة والأبواب',
+    benefitEn: 'Quietly alerts your phone and lights the corridor if they step out at night.',
+    benefitAr: 'ينبّه موبايلك بهدوء وينوّر الممر لو الأولاد خرجوا بالليل.',
+    ctaLabelEn: 'Explore Sensors',
+    ctaLabelAr: 'تصفح الحساسات',
+  },
+  {
+    id: 'kids-check-doorway',
+    x: 58,
+    y: 45,
+    pinLabelEn: 'Kids Room Check Plan',
+    pinLabelAr: 'خطة غرفة الأطفال',
+    targetKind: 'advisor',
+    preferredSlugs: ['ezviz-c6-2k-pan-tilt-indoor-camera'],
+    categorySlug: 'cameras',
+    fallbackHref: '/ai-consultant',
+    fallbackTitleEn: 'Plan Kids Room Check with AI Advisor',
+    fallbackTitleAr: 'صمّم متابعة غرفة الأطفال بالذكاء الاصطناعي',
+    benefitEn: 'Build a calm night-monitoring setup with live AzkaSmart prices.',
+    benefitAr: 'رتّب منظومة متابعة ليلية هادئة لغرفة أطفالك بالأسعار الفعلية.',
+    ctaLabelEn: 'Ask AI Advisor',
+    ctaLabelAr: 'ابدأ مع المستشار',
+  },
+  {
+    id: 'kids-check-lamp',
+    x: 25,
+    y: 50,
+    pinLabelEn: 'Hallway Lamp Switch',
+    pinLabelAr: 'مفتاح الإضاءة الجانبية',
+    targetKind: 'product',
+    preferredSlugs: ['sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m'],
+    productMatch: /\b(minir4m|tx ultimate|switch)\b/i,
+    categorySlug: 'smart-switches',
+    fallbackHref: '/products?category=smart-switches',
+    fallbackTitleEn: 'Smart Switches',
+    fallbackTitleAr: 'المفاتيح الذكية',
+    benefitEn: 'Keeps a gentle evening glow outside their doorway without harsh overhead glare.',
+    benefitAr: 'يحافظ على إضاءة دافئة وهادئة أمام غرفتهم بدون إزعاج.',
+    ctaLabelEn: 'View Switch',
+    ctaLabelAr: 'عرض المفتاح',
+  },
+];
+
+const AC_LEFT_HOTSPOTS: SceneHotspotConfig[] = [
+  {
+    id: 'ac-left-unit',
+    x: 76,
+    y: 14,
+    pinLabelEn: 'Split AC Control',
+    pinLabelAr: 'تحكم التكييف عن بُعد',
+    targetKind: 'product',
+    preferredSlugs: ['wifi-ir-remote-control-2069'],
+    productMatch: /\b(wifi ir remote|ir remote)\b/i,
+    categorySlug: 'climate-energy',
+    fallbackHref: '/products?category=climate-energy',
+    fallbackTitleEn: 'Smart AC Controllers',
+    fallbackTitleAr: 'أجهزة التحكم بالتكييف الذكي',
+    benefitEn: 'Remembered the AC after leaving? Turn it off in one tap while on the way.',
+    benefitAr: 'خرجت وافتكرت التكييف؟ اطفيه بلمسة واحدة وانت في الطريق.',
+    ctaLabelEn: 'View IR Remote',
+    ctaLabelAr: 'عرض الريموت الذكي',
+  },
+  {
+    id: 'ac-left-curtains',
+    x: 40,
+    y: 35,
+    pinLabelEn: 'Sun-Shield Curtains',
+    pinLabelAr: 'ستائر العزل الحراري الذكية',
+    targetKind: 'category',
+    preferredSlugs: ['smart-curtain-3-meters-1305'],
+    categorySlug: 'curtains-blinds',
+    fallbackHref: '/products?category=curtains-blinds',
+    fallbackTitleEn: 'Smart Curtains & Blinds',
+    fallbackTitleAr: 'الستائر والشيش الذكي',
+    benefitEn: 'Closes automatically during midday Cairo sun so the room stays cooler.',
+    benefitAr: 'تقفل تلقائياً وقت شمس الضهر عشان تحفظ برودة الغرفة.',
+    ctaLabelEn: 'Explore Curtains',
+    ctaLabelAr: 'تصفح الستائر',
+  },
+  {
+    id: 'ac-left-switch',
+    x: 91,
+    y: 39,
+    pinLabelEn: 'Wall Switch',
+    pinLabelAr: 'مفتاح الحائط الذكي',
+    targetKind: 'product',
+    preferredSlugs: ['sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m'],
+    productMatch: /\b(minir4m|tx ultimate|switch)\b/i,
+    categorySlug: 'smart-switches',
+    fallbackHref: '/products?category=smart-switches',
+    fallbackTitleEn: 'Smart Switches',
+    fallbackTitleAr: 'المفاتيح الذكية',
+    benefitEn: 'Shuts off forgotten room lights automatically whenever you head out.',
+    benefitAr: 'يطفي الإضاءة المنسية تلقائياً أول ما تخرج من البيت.',
+    ctaLabelEn: 'View Switch',
+    ctaLabelAr: 'عرض المفتاح',
+  },
+  {
+    id: 'ac-left-phone',
+    x: 54,
+    y: 81,
+    pinLabelEn: 'Energy Bundle & AI Plan',
+    pinLabelAr: 'باقة توفير الطاقة',
+    targetKind: 'bundle',
+    bundleId: 'energy',
+    preferredSlugs: ['sonoff-powr3-high-power-smart-switch'],
+    fallbackHref: '/bundles#energy',
+    fallbackTitleEn: 'Energy Saving Kit',
+    fallbackTitleAr: 'باقة توفير الطاقة',
+    benefitEn: 'Stops forgotten cooling and wasted loads — with free certified installation.',
+    benefitAr: 'يمنع هدر التكييف والأحمال المنسية — شاملة التركيب المجاني.',
+    ctaLabelEn: 'View Energy Kit',
+    ctaLabelAr: 'عرض الباقة',
+  },
+];
+
+const MOMENTS_PRIMARY_PORTRAIT: MomentCardDef[] = [
   {
     id: 'wake-up',
     icon: Sun,
-    sceneSrc: SCENE_IMAGES.heroMorning,
-    sceneAltEn: 'Morning sunlight streaming through smart sheer curtains',
-    sceneAltAr: 'ضوء شمس الصباح يدخل عبر الستائر الذكية',
+    sceneSrc: SCENE_IMAGES.bedroom,
+    sceneAltEn: 'Bedroom at 6am with morning sunlight waking you through sheer curtains, climate sensor, and wall switch',
+    sceneAltAr: 'غرفة نوم الساعة ٦ صباحاً مع ضوء الشمس وحساس الحرارة ومفتاح الحائط',
     tagEn: 'Wake up to sunlight',
     tagAr: 'تصحى على نور الشمس',
-    hookEn: 'Sunlight arrives five minutes before you',
-    hookAr: 'الشمس تدخل قبلك بخمس دقايق',
+    hookEn: '6am, sunlight wakes you, not the alarm',
+    hookAr: '٦ الصبح، تصحى على نور الشمس مش المنبه',
     ctaLabelEn: 'See Curtain Devices',
     ctaLabelAr: 'شوف الستائر الذكية',
     to: '/products?category=curtains-blinds',
     accentTextClass: 'text-amber-300',
-    productMatch: /\b(curtain|blind|shutter)\b/i,
-  },
-  {
-    id: 'movie-tap',
-    icon: Film,
-    sceneSrc: SCENE_IMAGES.heroMovieNight,
-    sceneAltEn: 'Warm dimmed living room ready for movie night in one tap',
-    sceneAltAr: 'صالة معيشة بإضاءة سينما دافئة بضغطة واحدة',
-    tagEn: 'Movie night in one tap',
-    tagAr: 'سهرة الفيلم بلمسة',
-    hookEn: 'One tap, and the living room becomes a cinema',
-    hookAr: 'بضغطة واحدة، الصالة تبقى سينما',
-    ctaLabelEn: 'Explore Living Kit',
-    ctaLabelAr: 'استكشف باقة المعيشة',
-    to: '/bundles#2bed',
-    accentTextClass: 'text-amber-200',
-    productMatch: /\b(switchman|tx ultimate|minir4m)\b/i,
-  },
-  {
-    id: 'check-door',
-    icon: DoorClosed,
-    sceneSrc: SCENE_IMAGES.heroAway,
-    sceneAltEn: 'Smart front door lock and entrance camera checked on smartphone',
-    sceneAltAr: 'فحص قفل الباب الذكي والمدخل من الهاتف',
-    tagEn: 'Left home? Check the door',
-    tagAr: 'نزلت ونسيت الباب؟',
-    hookEn: 'Forgot the door? Check your phone and relax',
-    hookAr: 'نسيت الباب؟ بص من موبايلك وارتاح',
-    ctaLabelEn: 'See Smart Locks',
-    ctaLabelAr: 'شوف الأقفال الذكية',
-    to: '/products?category=smart-locks',
-    accentTextClass: 'text-emerald-300',
-    productMatch: /\b(levana|lezn|lock)\b/i,
+    hotspots: BEDROOM_SCENE_HOTSPOTS,
   },
   {
     id: 'kids-check',
     icon: Baby,
-    sceneSrc: SCENE_IMAGES.heroSleep,
-    sceneAltEn: 'Quiet dimmed home at night for peaceful room check',
-    sceneAltAr: 'أجواء ليلية هادئة للاطمئنان على الغرف',
+    sceneSrc: SCENE_IMAGES.kidsCheck,
+    sceneAltEn: 'Checking the kids bedroom from the living room couch with indoor camera, wall sensor, and soft lamp',
+    sceneAltAr: 'الاطمئنان على غرفة الأطفال من الكنبة مع كاميرا داخلية وحساس حائط وإضاءة دافئة',
     tagEn: 'Kids room check',
     tagAr: 'تطمّن على أوضة الأولاد',
     hookEn: 'A small sound from the room, and you can see everything',
@@ -97,30 +214,30 @@ const MOMENTS: MomentCardDef[] = [
     ctaLabelAr: 'أجهزة أوضة الأطفال',
     to: '/products?room=kids-room',
     accentTextClass: 'text-sky-300',
-    productMatch: /\b(ezviz c6|cam-pt2|indoor)\b/i,
+    hotspots: KIDS_CHECK_HOTSPOTS,
   },
   {
     id: 'ac-left-on',
     icon: Snowflake,
-    sceneSrc: SCENE_IMAGES.livingRoom,
-    sceneAltEn: 'Cairo apartment living room climate and lighting managed remotely',
-    sceneAltAr: 'التحكم عن بعد في تكييف وإضاءة غرفة المعيشة',
+    sceneSrc: SCENE_IMAGES.acLeft,
+    sceneAltEn: 'Sunlit living room with split AC, curtains, wall switch, and smartphone control',
+    sceneAltAr: 'غرفة معيشة مع تكييف وستائر ومفتاح ذكي وتحكم من الهاتف عن بُعد',
     tagEn: 'AC left on',
     tagAr: 'التكييف اتنسى شغّال',
     hookEn: 'Remembered the AC after leaving? Turn it off on the way',
     hookAr: 'خرجت وافتكرت التكييف؟ اطفيه وانت في الطريق',
-    ctaLabelEn: 'Plan with AI Advisor',
-    ctaLabelAr: 'رتّبها مع المستشار الذكي',
-    to: '/ai-consultant',
+    ctaLabelEn: 'Smart AC Controls',
+    ctaLabelAr: 'أجهزة التحكم بالتكييف',
+    to: '/products?category=climate-energy',
     accentTextClass: 'text-cyan-300',
-    productMatch: /\b(wifi ir remote|thermostat|mcohome)\b/i,
+    hotspots: AC_LEFT_HOTSPOTS,
   },
   {
     id: 'bill-shock',
     icon: Zap,
-    sceneSrc: SCENE_IMAGES.villaExterior,
-    sceneAltEn: 'Smart Egyptian home watching exterior lighting and energy automatically',
-    sceneAltAr: 'منزل ذكي يراقب الإضاءة واستهلاك الطاقة تلقائياً',
+    sceneSrc: SCENE_IMAGES.kitchenEnergy,
+    sceneAltEn: 'Kitchen and living AC, wall energy monitor, smart plug, and countertop appliances',
+    sceneAltAr: 'تكييف وعداد مراقبة طاقة وفيشة ذكية وأجهزة المطبخ لتوفير الاستهلاك',
     tagEn: 'Bill shock',
     tagAr: 'مفاجأة الفاتورة',
     hookEn: 'Month-end feels lighter when the home watches its own energy',
@@ -129,18 +246,46 @@ const MOMENTS: MomentCardDef[] = [
     ctaLabelAr: 'باقة توفير الطاقة',
     to: '/bundles#energy',
     accentTextClass: 'text-teal-300',
-    productMatch: /\b(pow elite|powr320d|snzb-06p)\b/i,
+    hotspots: KITCHEN_ENERGY_HOTSPOTS,
+  },
+];
+
+const QUICK_STORY_LINKS = [
+  {
+    id: 'movie-tap',
+    icon: Film,
+    sceneSrc: SCENE_IMAGES.heroMovieNight,
+    sceneAltEn: 'Warm dimmed Cairo living room during movie night',
+    sceneAltAr: 'غرفة معيشة دافئة وقت سهرة الفيلم',
+    tagEn: 'Movie night in one tap',
+    tagAr: 'سهرة الفيلم بلمسة',
+    hookEn: 'Now the night begins',
+    hookAr: 'كده الليلة بدأت',
+    ctaLabelEn: 'Explore Living Kit',
+    ctaLabelAr: 'استكشف باقة المعيشة',
+    to: '/bundles#2bed',
+    accentTextClass: 'text-amber-300',
+  },
+  {
+    id: 'check-door',
+    icon: DoorClosed,
+    sceneSrc: SCENE_IMAGES.heroAway,
+    sceneAltEn: 'Smart front door lock and entrance camera checked from the couch',
+    sceneAltAr: 'قفل ذكي وكاميرا مدخل مطمّنين من الموبايل',
+    tagEn: 'Left home? Check the door',
+    tagAr: 'نزلت ونسيت الباب؟',
+    hookEn: 'The door is locked, and you can relax',
+    hookAr: 'الباب مقفول… وانت مطمّن',
+    ctaLabelEn: 'See Smart Locks',
+    ctaLabelAr: 'شوف الأقفال الذكية',
+    to: '/products?category=smart-locks',
+    accentTextClass: 'text-emerald-300',
   },
 ];
 
 export function MomentHooks() {
   const { isRTL } = useLanguage();
-  const { products } = useHomeCatalog();
-
-  const momentProducts = useMemo(() => {
-    const inStock = products.filter((p) => (p.stock ?? 0) > 0);
-    return MOMENTS.map((m) => inStock.find((p) => m.productMatch.test(p.name)) || null);
-  }, [products]);
+  const { products, bundles, bundlesSettled } = useHomeCatalog();
 
   return (
     <section
@@ -170,64 +315,97 @@ export function MomentHooks() {
           </Link>
         </div>
 
-        {/* Mobile horizontal swipe rail / Desktop 3-column visual story poster grid */}
-        <div className="flex lg:grid lg:grid-cols-3 gap-4 overflow-x-auto lg:overflow-visible snap-x snap-mandatory pb-2 lg:pb-0 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {MOMENTS.map((moment, idx) => {
+        {/* 4 Interactive 4:5 Portrait Moment Story Stages (10-bedroom, 08-kids-check, 12-ac-left, 09-kitchen-energy) */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5 items-start">
+          {MOMENTS_PRIMARY_PORTRAIT.map((moment) => {
             const Icon = moment.icon;
-            const matchedProd = momentProducts[idx];
             return (
-              <Link
+              <article
                 key={moment.id}
-                to={moment.to}
                 data-testid={`moment-card-${moment.id}`}
-                className="group snap-start shrink-0 w-[84vw] max-w-[340px] lg:w-auto lg:max-w-none overflow-hidden rounded-3xl border border-slate-700/75 bg-[#0A1322] flex flex-col justify-between transition-all hover:border-primary/60 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="rounded-3xl border border-slate-700/75 bg-[#0A1322] overflow-hidden flex flex-col justify-between transition-colors hover:border-primary/55"
               >
-                {/* Unmodified 16:9 Supplied Scene Photograph (zero text/watermarks baked on image) */}
-                <ScenePhoto
-                  src={moment.sceneSrc}
-                  alt={isRTL ? moment.sceneAltAr : moment.sceneAltEn}
-                  sizes="(max-width: 1024px) 84vw, 33vw"
-                  imgClassName="transition-transform duration-500 group-hover:scale-[1.03]"
+                <InteractiveSceneStage
+                  imageSrc={moment.sceneSrc}
+                  imageAlt={isRTL ? moment.sceneAltAr : moment.sceneAltEn}
+                  hotspots={moment.hotspots}
+                  products={products}
+                  bundles={bundles}
+                  bundlesSettled={bundlesSettled}
+                  showTapHint={false}
+                  stageTestId={`moment-stage-${moment.id}`}
+                  hotspotTestIdPrefix={`moment-hotspot-${moment.id}`}
+                  cardTestId={`moment-hotspot-card-${moment.id}`}
+                  className="rounded-none border-0 shadow-none"
                 />
 
-                {/* Clean Story Copy & Live Product Thumbnail Below Image */}
-                <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="space-y-2 min-w-0">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
-                        <Icon className={cn('h-3.5 w-3.5 shrink-0', moment.accentTextClass)} aria-hidden="true" />
-                        <span>{isRTL ? moment.tagAr : moment.tagEn}</span>
-                      </span>
+                <div className="p-4 sm:p-5 border-t border-slate-800/90 space-y-3">
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 px-2.5 py-1 text-[11px] font-semibold text-slate-200">
+                      <Icon className={cn('h-3.5 w-3.5 shrink-0', moment.accentTextClass)} aria-hidden="true" />
+                      <span>{isRTL ? moment.tagAr : moment.tagEn}</span>
+                    </span>
 
-                      <h3 className="font-display text-base sm:text-lg font-bold text-white leading-snug">
-                        {isRTL ? moment.hookAr : moment.hookEn}
-                      </h3>
-                    </div>
-
-                    {matchedProd && (
-                      <div className="h-12 w-12 rounded-xl overflow-hidden shadow-md shrink-0">
-                        <SmartProductImage
-                          src={getProductImage(matchedProd)}
-                          alt={matchedProd.name}
-                          variant="thumb"
-                          sizes="48px"
-                          className="h-full w-full rounded-xl"
-                        />
-                      </div>
-                    )}
+                    <h3 className="font-display text-base sm:text-lg font-bold text-white leading-snug">
+                      {isRTL ? moment.hookAr : moment.hookEn}
+                    </h3>
                   </div>
 
-                  <div className={cn('inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold', moment.accentTextClass)}>
+                  <Link
+                    to={moment.to}
+                    className={cn(
+                      'inline-flex items-center gap-1.5 min-h-[38px] text-xs sm:text-sm font-semibold hover:underline',
+                      moment.accentTextClass,
+                    )}
+                  >
                     <span>{isRTL ? moment.ctaLabelAr : moment.ctaLabelEn}</span>
-                    <ArrowRight
-                      className={cn(
-                        'h-4 w-4 transition-transform group-hover:translate-x-1',
-                        isRTL && 'rotate-180 group-hover:-translate-x-1',
-                      )}
-                      aria-hidden="true"
+                    <ArrowRight className={cn('h-4 w-4 shrink-0', isRTL && 'rotate-180')} aria-hidden="true" />
+                  </Link>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {/* Companion Quick-Jump Moment Cards (Movie Night & Door Check) */}
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          {QUICK_STORY_LINKS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.id}
+                to={item.to}
+                data-testid={`moment-card-${item.id}`}
+                className="group rounded-2xl border border-slate-700/75 bg-gradient-to-r from-[#0C1729] to-[#091220] p-3 sm:p-4 flex items-center justify-between gap-3.5 hover:border-primary/55 transition-colors"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-24 sm:w-32 shrink-0 overflow-hidden rounded-xl border border-slate-700/80">
+                    <ScenePhoto
+                      src={item.sceneSrc}
+                      alt={isRTL ? item.sceneAltAr : item.sceneAltEn}
+                      sizes="140px"
                     />
                   </div>
+                  <div className="space-y-1 min-w-0">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300">
+                      <Icon className={cn('h-3.5 w-3.5 shrink-0', item.accentTextClass)} aria-hidden="true" />
+                      <span className="truncate">{isRTL ? item.tagAr : item.tagEn}</span>
+                    </span>
+                    <h3 className="font-display text-sm sm:text-base font-bold text-white leading-snug line-clamp-2">
+                      {isRTL ? item.hookAr : item.hookEn}
+                    </h3>
+                  </div>
                 </div>
+
+                <span
+                  className={cn(
+                    'hidden sm:inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-white/5 border border-white/10 text-xs font-semibold shrink-0',
+                    item.accentTextClass,
+                  )}
+                >
+                  <span>{isRTL ? item.ctaLabelAr : item.ctaLabelEn}</span>
+                  <ArrowRight className={cn('h-3.5 w-3.5 shrink-0', isRTL && 'rotate-180')} aria-hidden="true" />
+                </span>
               </Link>
             );
           })}

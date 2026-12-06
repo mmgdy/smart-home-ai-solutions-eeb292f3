@@ -347,10 +347,11 @@ const Bundles = () => {
                       <BorderBeam size={180} duration={12} borderWidth={1.5} colorFrom="#2DD4BF" colorTo="#8B5CF6" />
                     )}
 
-                    {/* Unmodified 16:9 Supplied Room/Home Photograph */}
+                    {/* Unmodified Supplied Room/Home Photograph */}
                     <ScenePhoto
                       src={visual.sceneSrc}
                       alt={isRTL ? visual.sceneAltAr : visual.sceneAltEn}
+                      frameAspectClass="aspect-[16/10]"
                       priority={index < 3}
                       sizes="(max-width: 768px) 94vw, (max-width: 1200px) 46vw, 31vw"
                     />

@@ -43,8 +43,8 @@ export const PACKAGE_VISUALS: Record<
     roomBadgeEn: 'Studio · 1 Room',
     roomBadgeAr: 'استوديو · غرفة واحدة',
     aura: 'from-teal-500/20 via-cyan-500/8 to-[#0B1424]',
-    sceneSrc: SCENE_IMAGES.heroMorning,
-    sceneAltEn: 'Sunlit studio living room smart kit scene',
+    sceneSrc: SCENE_IMAGES.bedroom,
+    sceneAltEn: 'Sunlit bedroom and studio smart kit scene',
     sceneAltAr: 'مشهد باقة الاستوديو الذكية',
   },
   '2bed': {
@@ -59,9 +59,9 @@ export const PACKAGE_VISUALS: Record<
     roomBadgeEn: '3-Bedroom Home',
     roomBadgeAr: 'شقة ٣ غرف',
     aura: 'from-teal-400/22 via-violet-500/10 to-[#0B1424]',
-    sceneSrc: SCENE_IMAGES.heroMovieNight,
-    sceneAltEn: '3-bedroom family smart apartment cinema and comfort scene',
-    sceneAltAr: 'مشهد باقة شقة ٣ غرف المتكاملة',
+    sceneSrc: SCENE_IMAGES.kidsRoom,
+    sceneAltEn: '3-bedroom family smart apartment rooms scene',
+    sceneAltAr: 'مشهد باقة شقة ٣ غرف المتكاملة للعائلة',
   },
   'villa-security': {
     roomBadgeEn: 'Villa Perimeter',
@@ -75,9 +75,9 @@ export const PACKAGE_VISUALS: Record<
     roomBadgeEn: 'Smart Energy Home',
     roomBadgeAr: 'منزل ذكي موفّر',
     aura: 'from-amber-500/18 via-teal-500/8 to-[#0B1424]',
-    sceneSrc: SCENE_IMAGES.heroSleep,
-    sceneAltEn: 'Calm evening energy-monitored smart home scene',
-    sceneAltAr: 'مشهد باقة توفير الطاقة للمنزل الذكي',
+    sceneSrc: SCENE_IMAGES.kitchenEnergy,
+    sceneAltEn: 'Smart AC, power monitor, and energy-saving home package scene',
+    sceneAltAr: 'مشهد باقة توفير الطاقة والتكييف للمنزل الذكي',
   },
   'villa-full': {
     roomBadgeEn: 'Full Villa Estate',
@@ -200,11 +200,12 @@ export function SmartBundles() {
                   <BorderBeam size={200} duration={12} borderWidth={1.5} colorFrom="#2DD4BF" colorTo="#8B5CF6" />
                 )}
 
-                {/* Unmodified 16:9 Supplied Room/Home Photograph */}
+                {/* Unmodified Supplied Room/Home Photograph */}
                 <Link to={`/bundles#${bundle.id}`} className="block overflow-hidden">
                   <ScenePhoto
                     src={visual.sceneSrc}
                     alt={isRTL ? visual.sceneAltAr : visual.sceneAltEn}
+                    frameAspectClass="aspect-[16/10]"
                     sizes="(max-width: 768px) 94vw, (max-width: 1200px) 46vw, 31vw"
                     imgClassName="transition-transform duration-500 group-hover:scale-[1.03]"
                   />
