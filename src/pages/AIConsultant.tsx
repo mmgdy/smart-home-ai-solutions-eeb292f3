@@ -24,6 +24,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/integrations/supabase/config';
 import {
+  ADVISOR_MODEL_TAG,
   extractProductSlugsFromMarkdown,
   generateSmartClientAdvice,
   isLegacyFallbackResponse,
@@ -33,7 +34,8 @@ import { fetchHiddenProductIds, isProductHidden } from '@/lib/productVisibility'
 
 type Message = { role: 'user' | 'assistant'; content: string };
 
-const CHAT_URL = `${SUPABASE_URL}/functions/v1/smart-home-consultant`;
+const LOCAL_ADVISOR_URL = '/api/smart-home-consultant';
+const EDGE_CHAT_URL = `${SUPABASE_URL}/functions/v1/smart-home-consultant`;
 
 function ProductMiniCard({ slug }: { slug: string }) {
   const { formatPrice } = useLanguage();
@@ -132,9 +134,8 @@ const AIConsultant = () => {
     const lastUser = [...userMessages].reverse().find((m) => m.role === "user");
     const userPrompt = lastUser?.content ?? "";
 
-    let assistantContent = "";
-    try {
-      const resp = await fetch(CHAT_URL, {
+    const tryStreamEndpoint = async (endpointUrl: string): Promise<string | null> => {
+      const resp = await fetch(endpointUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -144,16 +145,20 @@ const AIConsultant = () => {
         body: JSON.stringify({
           message: userPrompt,
           messages: userMessages,
+          language: isRTL ? "ar" : "en",
         }),
       });
 
-      if (!resp.ok || !resp.body) {
-        throw new Error("Edge function error");
+      const contentType = resp.headers.get("content-type") || "";
+      if (!resp.ok || !resp.body || !contentType.includes("text/event-stream")) {
+        return null;
       }
 
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
       let textBuffer = "";
+      let streamedText = "";
+      let verifiedV2 = resp.headers.get("x-advisor-version") === "2";
 
       while (true) {
         const { done, value } = await reader.read();
@@ -171,10 +176,23 @@ const AIConsultant = () => {
           if (jsonStr === "[DONE]") break;
           try {
             const parsed = JSON.parse(jsonStr);
+            if (typeof parsed.model === "string") {
+              if (parsed.model === ADVISOR_MODEL_TAG) {
+                verifiedV2 = true;
+              } else if (!verifiedV2) {
+                // Reject stale un-redeployed v1 edge function before displaying stale prices
+                try { await reader.cancel(); } catch { /* ignore */ }
+                return null;
+              }
+            }
             const content = parsed.choices?.[0]?.delta?.content as string | undefined;
             if (content) {
-              assistantContent += content;
-              const normalized = normalizeAssistantLinks(assistantContent);
+              if (!verifiedV2) {
+                try { await reader.cancel(); } catch { /* ignore */ }
+                return null;
+              }
+              streamedText += content;
+              const normalized = normalizeAssistantLinks(streamedText);
               setMessages(prev => {
                 const last = prev[prev.length - 1];
                 if (last?.role === "assistant") {
@@ -189,8 +207,23 @@ const AIConsultant = () => {
           }
         }
       }
+
+      return streamedText.trim() ? streamedText : null;
+    };
+
+    let assistantContent = "";
+    try {
+      const fromApi = await tryStreamEndpoint(LOCAL_ADVISOR_URL);
+      if (fromApi) {
+        assistantContent = fromApi;
+      } else {
+        const fromEdge = await tryStreamEndpoint(EDGE_CHAT_URL);
+        if (fromEdge) {
+          assistantContent = fromEdge;
+        }
+      }
     } catch {
-      // Handled below via smart client advisor fallback
+      // Handled below via live client advisor fallback
     }
 
     const lower = assistantContent.toLowerCase();
@@ -202,11 +235,11 @@ const AIConsultant = () => {
 
     if (!assistantContent.trim() || hasProviderBanner || isLegacyFallbackResponse(assistantContent)) {
       try {
-        assistantContent = await generateSmartClientAdvice(userPrompt, isRTL);
+        assistantContent = await generateSmartClientAdvice(userPrompt, isRTL, userMessages);
       } catch {
         assistantContent = isRTL
-          ? `أهلاً بك في **AzkaSmart**! لمساعدتك في اختيار أفضل الأجهزة الذكية لمنزلك، يمكنك تصفح [كتالوج المنتجات الذكية](/products) أو [باقات التوفير المتكاملة](/bundles)، أو التحدث مباشرة مع خبرائنا عبر [واتساب](https://wa.me/${whatsappNumber}).`
-          : `Welcome to **AzkaSmart**! We are here to help you choose the best smart devices for your home. You can explore our [Product Catalog](/products) or [Smart Bundles](/bundles), or chat directly with our specialists on [WhatsApp](https://wa.me/${whatsappNumber}).`;
+          ? `أهلاً بك في **AzkaSmart**! لمساعدتك في اختيار أفضل الأجهزة الذكية لمنزلك، يمكنك تصفح https://www.azkasmart.com/products أو https://www.azkasmart.com/bundles، أو التحدث مباشرة مع فريقنا عبر واتساب: https://wa.me/${whatsappNumber}`
+          : `Welcome to **AzkaSmart**! To explore our live catalogue, visit https://www.azkasmart.com/products or https://www.azkasmart.com/bundles, or chat directly with our team on WhatsApp: https://wa.me/${whatsappNumber}`;
       }
 
       setMessages(prev => {

@@ -14,7 +14,25 @@ export default defineConfig(({ mode }) => ({
     host: "::",
     port: 8080,
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [
+    react(),
+    mode === "development" && componentTagger(),
+    {
+      name: "azka-local-advisor-api",
+      configureServer(server) {
+        server.middlewares.use("/api/smart-home-consultant", async (req, res) => {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+          const rawBody = Buffer.concat(chunks).toString("utf8");
+          (req as any).body = rawBody;
+          const mod = await server.ssrLoadModule("/api/smart-home-consultant.ts");
+          await mod.default(req, res);
+        });
+      },
+    },
+  ].filter(Boolean),
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),

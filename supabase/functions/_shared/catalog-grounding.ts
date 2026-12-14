@@ -1,5 +1,8 @@
-// Unified Catalog Grounding & Guardrails Layer for AzkaSmart AI Services.
-// Ensures 100% catalog-grounded, safe, and hallucination-free AI responses.
+// Unified Live Catalog & Bundles Grounding Engine for AzkaSmart AI Advisor.
+// 100% live Supabase database grounded — zero hard-coded prices or product lists.
+
+export const SITE_BASE_URL = "https://www.azkasmart.com";
+export const ADVISOR_MODEL_TAG = "azka-consultant-v2";
 
 export interface GroundedProduct {
   id: string;
@@ -11,12 +14,32 @@ export interface GroundedProduct {
   protocol: string | null;
   specifications: Record<string, any> | null;
   stock: number;
+  is_published: boolean;
+  parent_id: string | null;
   image_url: string | null;
   description: string | null;
-  category_name?: string | null;
+  description_ar: string | null;
+  category_id: string | null;
+  category_name: string | null;
+  category_slug: string | null;
 }
 
-export interface OfficialBundle {
+export interface BundleItemRef {
+  nameMatch: string;
+  qty: number;
+  productId?: string;
+  slug?: string;
+}
+
+export interface ResolvedBundleDevice {
+  qty: number;
+  name: string;
+  slug: string | null;
+  unitPriceEgp: number | null;
+  inStock: boolean;
+}
+
+export interface LiveBundle {
   id: string;
   nameEn: string;
   nameAr: string;
@@ -24,10 +47,24 @@ export interface OfficialBundle {
   descAr: string;
   priceEgp: number;
   originalPriceEgp: number;
-  savingsAr: string;
-  savingsEn: string;
+  installSavingEgp: number;
   devicesAr: string[];
   devicesEn: string[];
+  resolvedDevices: ResolvedBundleDevice[];
+}
+
+export interface GroundedStoreData {
+  /** Standalone published & in-stock products (stock > 0, is_published = true, not hidden) */
+  catalog: GroundedProduct[];
+  /** All published non-hidden products (including child variants) for slug validation & bundle resolution */
+  allVisibleProducts: GroundedProduct[];
+  /** Live bundles computed directly from site_info(bundles.list) + live product prices */
+  bundles: LiveBundle[];
+  /** Live categories from categories table */
+  categories: Array<{ id: string; name: string; slug: string }>;
+  /** Live WhatsApp contact number (E.164 digits without +) */
+  whatsappNumber: string;
+  whatsappUrl: string;
 }
 
 export interface PriceFilter {
@@ -35,257 +72,309 @@ export interface PriceFilter {
   minPrice?: number;
 }
 
-export const INSTALLATION_POLICY = {
-  percentage: 0.20,
-  minVisitFeeEgp: 1500,
-  warranty: "ضمان رسمي معتمد لمدة عام كامل في مصر (1-Year Official Warranty in Egypt)",
-  coverage: "متاح في جميع محافظات مصر (Available across all Egyptian governorates)",
-  supportPhone: "01501896456",
-  whatsappUrl: "https://wa.me/201501896456",
-};
+export interface ProductUseCaseGroup {
+  key: string;
+  titleAr: string;
+  titleEn: string;
+  order: number;
+  products: GroundedProduct[];
+}
 
-export const OFFICIAL_BUNDLES: OfficialBundle[] = [
-  {
-    id: "studio",
-    nameEn: "Studio Apartment Smart Kit",
-    nameAr: "باقة الاستوديو الذكية",
-    descEn: "Starter kit for studios. 4 lights, AC control, motion sensor, and entry security. Includes FREE certified installation.",
-    descAr: "الباقة المتكاملة للاستوديو والشقق الصغيرة: تحكم في ٤ خطوط إضاءة والتكييف وحساس حركة وحساس باب — شامل التركيب الاحترافي مجاناً.",
-    priceEgp: 7872,
-    originalPriceEgp: 9446,
-    savingsAr: "شامل التركيب مجاناً (وفر ١,٥٧٤ ج.م) + تقليل فاتورة الكهرباء",
-    savingsEn: "FREE Certified Installation (Save 1,574 EGP) + Lower electricity bills",
-    devicesAr: [
-      "٤ مفاتيح ذكية SONOFF MINI Extreme MINIR4",
-      "١ ريموت تكييف ذكي WiFi IR Remote",
-      "١ هاب SONOFF Zigbee Bridge Pro",
-      "١ حساس حركة ذكي SONOFF Zigbee",
-      "١ حساس أبواب وشبابيك ذكي Zigbee",
-    ],
-    devicesEn: [
-      "4x SONOFF MINI Extreme Wi-Fi Smart Switch MINIR4",
-      "1x WiFi IR Remote Control",
-      "1x SONOFF Zigbee Bridge Pro",
-      "1x SONOFF Zigbee Motion Sensor | SNZB-03P",
-      "1x Zigbee Door and Window Sensor",
-    ],
-  },
-  {
-    id: "2bed",
-    nameEn: "2-Bedroom Apartment Kit",
-    nameAr: "باقة شقة غرفتين",
-    descEn: "Smart lighting, climate control, smart scenes, and entry protection for a 2-bedroom home. Includes FREE certified installation.",
-    descAr: "إضاءة ذكية، تحكم بالتكييف، سيناريوهات تشغيل ذكية، وحماية المداخل لشقة غرفتين — شامل التركيب الاحترافي مجاناً.",
-    priceEgp: 14919,
-    originalPriceEgp: 17903,
-    savingsAr: "شامل التركيب مجاناً (وفر ٢,٩٨٤ ج.م) + تقليل فاتورة الكهرباء",
-    savingsEn: "FREE Certified Installation (Save 2,984 EGP) + Lower electricity bills",
-    devicesAr: [
-      "٨ مفاتيح ذكية SONOFF MINI Extreme MINIR4",
-      "٢ ريموت تكييف ذكي WiFi IR Remote",
-      "١ هاب SONOFF Zigbee Bridge Pro",
-      "٢ حساس أبواب وشبابيك Zigbee",
-      "٢ حساس حركة SONOFF Zigbee",
-      "١ ريموت سيناريوهات SONOFF SwitchMan R5",
-    ],
-    devicesEn: [
-      "8x SONOFF MINI Extreme Wi-Fi Smart Switch MINIR4",
-      "2x WiFi IR Remote Control",
-      "1x SONOFF Zigbee Bridge Pro",
-      "2x Zigbee Door and Window Sensor",
-      "2x SONOFF Zigbee Motion Sensor",
-      "1x SONOFF SwitchMan R5 Scene Controller",
-    ],
-  },
-  {
-    id: "3bed",
-    nameEn: "3-Bedroom Apartment Kit",
-    nameAr: "باقة شقة ٣ غرف",
-    descEn: "Complete home automation with 12 switch channels, 3 AC controllers, security sensors, temperature display, and in-line power meter. Includes FREE certified installation.",
-    descAr: "منظومة شاملة لـ ١٢ خط إضاءة، ٣ أجهزة تكييف، حساسات أمان، شاشة حرارة ورطوبة، وعداد رقمي لمراقبة استهلاك الطاقة — شامل التركيب الاحترافي مجاناً.",
-    priceEgp: 23071,
-    originalPriceEgp: 27685,
-    savingsAr: "شامل التركيب مجاناً (وفر ٤,٦١٤ ج.م) + تقليل فاتورة الكهرباء",
-    savingsEn: "FREE Certified Installation (Save 4,614 EGP) + Lower electricity bills",
-    devicesAr: [
-      "١٢ مفتاح ذكي SONOFF MINI Extreme MINIR4",
-      "٣ ريموت تكييف ذكي WiFi IR Remote",
-      "١ هاب SONOFF Zigbee Bridge Pro",
-      "٢ حساس حركة SONOFF Zigbee",
-      "٣ حساسات أبواب وشبابيك Zigbee",
-      "١ عداد وقاطع طاقة ذكي SONOFF POW Elite 20A",
-      "١ حساس حرارة ورطوبة مع شاشة SONOFF LCD",
-      "١ ريموت سيناريوهات SONOFF SwitchMan R5",
-    ],
-    devicesEn: [
-      "12x SONOFF MINI Extreme Wi-Fi Smart Switch MINIR4",
-      "3x WiFi IR Remote Control",
-      "1x SONOFF Zigbee Bridge Pro",
-      "2x SONOFF Zigbee Motion Sensor",
-      "3x Zigbee Door and Window Sensor",
-      "1x SONOFF POW Elite Smart Power Meter",
-      "1x SONOFF SNZB-02D Zigbee LCD Smart Temperature",
-      "1x SONOFF SwitchMan R5 Scene Controller",
-    ],
-  },
-  {
-    id: "villa-security",
-    nameEn: "Villa Security Kit",
-    nameAr: "باقة أمان الفيلا",
-    descEn: "Comprehensive security system with smart biometric lock, indoor & outdoor cameras, perimeter sensors, smoke and water leak detectors. Includes FREE certified installation.",
-    descAr: "نظام أمان شامل مع قفل إلكتروني ببصمة الإصبع، كاميرات مراقبة داخلية وخارجية، حساسات أبواب، وحساسات دخان وتسريب مياه — شامل التركيب الاحترافي مجاناً.",
-    priceEgp: 23622,
-    originalPriceEgp: 28346,
-    savingsAr: "شامل التركيب مجاناً (وفر ٤,٧٢٤ ج.م) + حماية على مدار الساعة",
-    savingsEn: "FREE Certified Installation (Save 4,724 EGP) + 24/7 protection & alerts",
-    devicesAr: [
-      "١ قفل ذكي ببصمة الإصبع SMART LOCK LEZN K80",
-      "٢ كاميرا مراقبة داخلية متحركة CAM-PT2",
-      "٢ كاميرا مراقبة خارجية مقاومة للطقس SONOFF CAM-B1P",
-      "١ هاب SONOFF Zigbee Bridge Pro",
-      "٦ حساسات أبواب وشبابيك Zigbee",
-      "٢ حساس حركة SONOFF Zigbee",
-      "١ حساس إنذار دخان وحريق Zigbee",
-      "١ حساس كشف تسريب مياه SONOFF Zigbee",
-    ],
-    devicesEn: [
-      "1x SMART LOCK LEZN 2393 K80 black",
-      "2x Indoor Smart Security Camera | CAM-PT2",
-      "2x SONOFF CAM Outdoor Smart Security Camera | CAM-B1P",
-      "1x SONOFF Zigbee Bridge Pro",
-      "6x Zigbee Door and Window Sensor",
-      "2x SONOFF Zigbee Motion Sensor",
-      "1x Zigbee Smoke Sensor (without battery)",
-      "1x SONOFF Zigbee Water Leak Sensor",
-    ],
-  },
-  {
-    id: "energy",
-    nameEn: "Energy Saving Kit",
-    nameAr: "باقة توفير الطاقة",
-    descEn: "Slashing electricity bills with real-time power metering, radar human presence sensing, LCD climate displays, and scheduled AC timers. Includes FREE certified installation.",
-    descAr: "تقليل فاتورة الكهرباء: عداد طاقة لمراقبة الاستهلاك لحظياً، حساس وجود بشري بالرادار، ومؤقتات تكييف ذكية — شامل التركيب الاحترافي مجاناً.",
-    priceEgp: 13712,
-    originalPriceEgp: 16454,
-    savingsAr: "شامل التركيب مجاناً (وفر ٢,٧٤٢ ج.م) + تقليل فاتورة الكهرباء",
-    savingsEn: "FREE Certified Installation (Save 2,742 EGP) + Lower electricity bills",
-    devicesAr: [
-      "١ عداد طاقة ذكي SONOFF POW Elite 20A",
-      "٦ مفاتيح ذكية مع مؤقتات SONOFF MINIR4",
-      "٢ ريموت تكييف ذكي WiFi IR Remote",
-      "١ هاب SONOFF Zigbee Bridge Pro",
-      "٢ حساس حرارة ورطوبة مع شاشة LCD",
-      "١ حساس وجود بشري بالرادار SONOFF SNZB-06P",
-    ],
-    devicesEn: [
-      "1x SONOFF POW Elite Smart Power Meter",
-      "6x SONOFF MINI Extreme Wi-Fi Smart Switch MINIR4",
-      "2x WiFi IR Remote Control",
-      "1x SONOFF Zigbee Bridge Pro",
-      "2x SONOFF SNZB-02D Zigbee LCD Smart Temperature",
-      "1x SONOFF Zigbee Human Presence Sensor",
-    ],
-  },
-  {
-    id: "villa-full",
-    nameEn: "Full Villa Smart Home",
-    nameAr: "فيلا ذكية بالكامل",
-    descEn: "Ultimate luxury smart villa with motorized curtain, cat-eye camera lock, full surveillance, 20 lighting channels, and Ultra hub. Includes FREE certified installation.",
-    descAr: "الفيلا الذكية المتكاملة الفاخرة مع ستارة ذكية بموتور، قفل ذكي بكاميرا وشاشة، مراقبة شاملة، ٢٠ خط إضاءة، وهاب ألترا متقدم — شامل التركيب الاحترافي مجاناً.",
-    priceEgp: 63062,
-    originalPriceEgp: 75674,
-    savingsAr: "شامل التركيب مجاناً (وفر ١٢,٦١٢ ج.م) + أتمتة شاملة للفيلا",
-    savingsEn: "FREE Certified Installation (Save 12,612 EGP) + Complete villa automation",
-    devicesAr: [
-      "١ قفل ذكي متطور PANDA 2625 بكاميرا وشاشة داخلية",
-      "١ موتور وستارة كهربائية ذكية ٣ متر",
-      "٢ كاميرا مراقبة خارجية سونوف CAM-B1P",
-      "٢ كاميرا مراقبة داخلية متحركة CAM-PT2",
-      "٢٠ مفتاح ذكي SONOFF MINI Extreme MINIR4",
-      "٤ ريموت تكييف ذكي WiFi IR Remote",
-      "١ هاب ألترا فائق المدى SONOFF Zigbee Bridge Ultra",
-      "٦ حساسات أبواب وشبابيك Zigbee",
-      "٤ حساسات حركة SONOFF Zigbee",
-      "١ قاطع وعداد طاقة ذكي SONOFF POW Elite",
-      "٢ ريموت سيناريوهات وتحكم لاسلكي SwitchMan R5",
-    ],
-    devicesEn: [
-      "1x SMART LOCK PANDA 2625 i18 cat eye",
-      "1x Smart Curtain 3 Meters (Motorized)",
-      "2x SONOFF CAM Outdoor Smart Security Camera | CAM-B1P",
-      "2x Indoor Smart Security Camera | CAM-PT2",
-      "20x SONOFF MINI Extreme Wi-Fi Smart Switch MINIR4",
-      "4x WiFi IR Remote Control",
-      "1x SONOFF Zigbee Bridge Ultra",
-      "6x Zigbee Door and Window Sensor",
-      "4x SONOFF Zigbee Motion Sensor",
-      "1x SONOFF POW Elite Smart Power Meter",
-      "2x SONOFF SwitchMan R5 Scene Controller",
-    ],
-  },
-];
+// ─── Supplier / Source Store Confidentiality Sanitizer ───────────────────────
 
-// Egyptian Dialect & Smart Home Term Synonym Mapping
-export const SYNONYMS: Record<string, string[]> = {
-  lock: [
-    "قفل", "كالون", "كيلون", "بصمة", "بصمه", "اقفال", "أقفال", "كوالين",
-    "smart lock", "lock", "locks", "انتركم", "باب", "sib", "lezn", "levana", "panda", "bosch", "dnake",
-  ],
-  switch: [
-    "مفتاح", "سويتش", "مفاتيح", "تاتش", "لمس", "انارة", "اناره", "اضاءة", "اضاءه",
-    "نور", "لمبة", "لمبه", "switch", "switches", "relay", "minir4", "zbmini", "tx", "switchman", "قاطع",
-  ],
-  neutral: [
-    "نيوترال", "خط محايد", "سلك محايد", "ارضي", "أرضي", "neutral", "no neutral", "بدون نيوترال", "zbmini-l2", "zbminil2",
-  ],
-  hub: [
-    "هاب", "جيتواي", "بريدج", "موزع", "hub", "gateway", "bridge", "coordinator", "zigbee bridge",
-  ],
-  curtain: [
-    "ستارة", "ستاره", "ستائر", "موتور ستارة", "شتر", "curtain", "blind", "shutter",
-  ],
-  camera: [
-    "كاميرا", "كاميرات", "مراقبة", "مراقبه", "كاميرا خارجية", "كاميرا داخلية", "camera", "cameras", "cctv", "cam-pt2", "cam-b1p",
-  ],
-  sensor: [
-    "حساس", "حساسات", "سينسور", "مستشعر", "حركة", "حركه", "تسريب", "دخان", "حرارة", "حراره", "sensor", "snzb",
-  ],
-  access: [
-    "اكسس", "أكسس", "اكسس كنترول", "دخول", "كارت", "ميدالية", "access control", "rfid", "zkteco", "reader", "fingerprint",
-  ],
-  climate: [
-    "تكييف", "تكييفات", "مكيف", "ريموت", "ir", "ir remote", "climate", "temperature",
-  ],
-  energy: [
-    "توفير", "اوفر", "أوفر", "كهرباء", "فاتورة", "فاتوره", "استهلاك", "طاقة", "طاقه", "عداد", "pow", "pow elite", "circuit breaker",
-  ],
-  bundle: [
-    "باقة", "باقه", "باقات", "عرض", "عروض", "سيستم كامل", "تجهيز شقة", "تجهيز شقه", "شقة", "شقه",
-    "غرف", "غرفه", "غرفة", "غرفتين", "استوديو", "ستوديو", "فيلا", "bundle", "bundles", "kit", "apartment", "bedroom", "villa", "studio",
-  ],
-};
+const SUPPLIER_BRAND_BLACKLIST = new Set([
+  "smartzoom",
+  "smart zoom",
+  "cordless",
+  "electro z smart",
+  "electrozsmart",
+  "baytzaki",
+  "sonoff egypt",
+  "b.tech",
+  "btech",
+  "jumia",
+  "noon",
+  "amazon egypt",
+  "el badr",
+  "elbadr",
+  "mastery it",
+  "technex",
+  "smart home",
+]);
 
-/** Normalize Arabic digits (٠-٩ -> 0-9) and common Arabic letter variants */
+/**
+ * Removes supplier/source store names from prose, titles, and descriptions
+ * while preserving URLs (e.g. https://www.azkasmart.com/products/<slug>) intact.
+ */
+export function scrubSupplierNames(input: string): string {
+  if (!input) return "";
+
+  // Temporarily shield full URLs and /products/... paths so slugs are never mutated
+  const urls: string[] = [];
+  let shielded = input.replace(
+    /https?:\/\/[^\s)\]>]+|\/products\/[^\s)\]>]+/gi,
+    (m) => {
+      const idx = urls.length;
+      urls.push(m);
+      return `__AZKA_URL_${idx}__`;
+    },
+  );
+
+  shielded = shielded
+    .replace(/\(\s*smart\s*zoom\s*\)|\[\s*smart\s*zoom\s*\]/gi, "")
+    .replace(/\bsmartzoom(?:-import|-2026-\d+-visual|\.tech)?\b/gi, "")
+    .replace(/\bsmart\s*zoom\b/gi, "")
+    .replace(/\belectro\s*z\s*smart\b|\belectrozsmart\b/gi, "AzkaSmart")
+    .replace(/\bbaytzaki(?:\.com)?\b/gi, "AzkaSmart")
+    .replace(/\bsonoff\s*egypt\b|\bsonoffegypt\.com\b/gi, "AzkaSmart")
+    .replace(/\bb\.?tech\b|\bbtech\.com\b/gi, "")
+    .replace(/\bjumia(?:\.com(?:\.eg)?)?\b/gi, "")
+    .replace(/\bnoon\.com\b|\bnoon\s+egypt\b/gi, "")
+    .replace(/\bamazon\.eg\b|\bamazon\s+egypt\b/gi, "")
+    .replace(/\bel\s*badr(?:\s+systems|\s+group)?\b|\belbadrgroupeg\.com\b/gi, "")
+    .replace(/\bmastery\s*it\b|\bmasteryit\.com\.eg\b/gi, "")
+    .replace(/\btechnex(?:\.store|\s+store)?\b/gi, "")
+    .replace(/\bThe\s+Cordless\/Tuya\b/gi, "The Tuya")
+    .replace(/\bCordless\/Tuya\b/gi, "Tuya")
+    .replace(/\bby\s+Cordless\b/gi, "")
+    .replace(/^Cordless\s+(?=[A-Z0-9]{2,}|Hotel\b)/im, "")
+    .replace(/\bThe\s+Cordless\s+(?=[A-Z0-9]{2,}|Hotel\b)/gi, "The ")
+    .replace(/[ \t]{2,}/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return shielded.replace(/__AZKA_URL_(\d+)__/g, (_m, i) => urls[Number(i)] ?? "");
+}
+
+export function sanitizeProductBrand(rawBrand: string | null | undefined): string | null {
+  if (!rawBrand) return null;
+  const trimmed = String(rawBrand).trim();
+  if (!trimmed) return null;
+  if (SUPPLIER_BRAND_BLACKLIST.has(trimmed.toLowerCase())) return null;
+  return scrubSupplierNames(trimmed) || null;
+}
+
+// ─── Arabic & English Normalization & Search ─────────────────────────────────
+
+/** Normalize Arabic digits, hamzas, taa marbuta, alef maqsura, yaa/hamza-on-yaa (ستاير == ستائر), and diacritics */
 export function normalizeArabicText(text: string): string {
   const arabicDigits = "٠١٢٣٤٥٦٧٨٩";
-  let out = text.replace(/[٠-٩]/g, (d) => String(arabicDigits.indexOf(d)));
+  const easternDigits = "۰۱۲۳۴۵۶۷۸۹";
+  let out = String(text || "")
+    .replace(/[٠-٩]/g, (d) => String(arabicDigits.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String(easternDigits.indexOf(d)));
+
   out = out
-    .replace(/[أإآ]/g, "ا")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "") // strip tashkeel & tatweel
+    .replace(/[أإآٱ]/g, "ا")
     .replace(/ة/g, "ه")
-    .replace(/ى/g, "ي")
-    .replace(/ـ/g, "");
+    .replace(/[ىئ]/g, "ي") // ستائر -> ستاير, كهربائي -> كهربايي
+    .replace(/ؤ/g, "و");
+
   return out;
 }
 
-/** Extract price constraints (e.g. "under 3000 EGP", "أقل من 3000 جنيه", "تحت 5000") */
-export function extractPriceFilter(rawQuery: string): PriceFilter {
-  const norm = normalizeArabicText(rawQuery.toLowerCase()).replace(/,/g, "");
+/** Strip common Arabic definite article prefixes so "الستاير" matches "ستاير" and "بالبصمة" matches "بصمه" */
+export function stripArabicPrefix(token: string): string {
+  if (token.length >= 5 && /^(?:وال|بال|كال|فال|لل)/.test(token)) {
+    const stripped = token.replace(/^(?:وال|بال|كال|فال)/, "").replace(/^لل/, "ل");
+    if (stripped.length >= 2) return stripped;
+  }
+  if (token.length >= 4 && token.startsWith("ال")) {
+    return token.slice(2);
+  }
+  return token;
+}
 
-  // Max price patterns (English & Arabic)
+export type CategoryIntent =
+  | "curtain"
+  | "lock"
+  | "lighting"
+  | "switch"
+  | "camera"
+  | "intercom"
+  | "sensor"
+  | "hub"
+  | "climate"
+  | "plug"
+  | "panel"
+  | "speaker"
+  | "access"
+  | "network";
+
+interface IntentDefinition {
+  intent: CategoryIntent;
+  categorySlugs: string[];
+  triggerRegex: RegExp;
+  crossCategoryProductRegex?: RegExp;
+  synonyms: string[];
+}
+
+export const INTENT_DEFINITIONS: IntentDefinition[] = [
+  {
+    intent: "curtain",
+    categorySlugs: ["curtains-blinds"],
+    triggerRegex:
+      /(?:ستاره|ستاير|شتر|شيش|حصيره|بلاك\s*اوت|موتور\s*ستاره|سكه\s*ستاره|ستاره\s*رول|رول\s*شتر|curtain|curtains|blind|blinds|shutter|shutters|roller\s*shade|shade\s*driver|roller\s*blind|drapery|awning)/i,
+    crossCategoryProductRegex:
+      /\b(?:curtain|curtains|shutter|shutters|roller\s*shade|roller\s*shutter|shade\s*driver|blind|blinds|dualr3|mini-?rbs|mini-?zbrbs|orb-?rbs)\b|ستاره|ستاير|شتر/i,
+    synonyms: [
+      "ستارة", "ستاره", "ستاير", "ستائر", "شتر", "شيش", "رول", "موتور ستارة",
+      "curtain", "curtains", "blind", "blinds", "shutter", "roller", "shade",
+    ],
+  },
+  {
+    intent: "lock",
+    categorySlugs: ["smart-locks"],
+    triggerRegex:
+      /(?:قفل|اقفال|كالون|كوالين|كيلون|قفل\s*باب|قفل\s*ذكي|بصمه\s*باب|smart\s*locks?|door\s*locks?|biometric\s*locks?|fingerprint\s*locks?|deadbolts?|rim\s*locks?|retrofit\s*locks?)/i,
+    crossCategoryProductRegex: /\b(?:smart\s*lock|door\s*lock|rim\s*lock|deadbolt)\b|قفل\s*ذكي|كالون/i,
+    synonyms: [
+      "قفل", "اقفال", "كالون", "كوالين", "كيلون", "بصمه",
+      "smart lock", "door lock", "lock", "locks", "deadbolt", "rim lock",
+    ],
+  },
+  {
+    intent: "camera",
+    categorySlugs: ["cameras"],
+    triggerRegex:
+      /(?:كاميرا|كاميرات|مراقبه|تصوير\s*ليلي|camera|cameras|cctv|surveillance|cam-pt2|cam-b1p|outdoor\s*cam|indoor\s*cam)/i,
+    crossCategoryProductRegex: /\b(?:camera|cam-pt2|cam-b1p|camera\s*hub)\b|كاميرا/i,
+    synonyms: ["كاميرا", "كاميرات", "مراقبه", "camera", "cameras", "cctv", "surveillance"],
+  },
+  {
+    intent: "intercom",
+    categorySlugs: ["video-intercom-doorbells"],
+    triggerRegex: /(?:انتركم|جرس\s*باب|جرس\s*ذكي|جرس\s*بكاميرا|intercom|doorbell|doorbells|video\s*door)/i,
+    crossCategoryProductRegex: /\b(?:intercom|doorbell)\b|انتركم|جرس/i,
+    synonyms: ["انتركم", "جرس", "intercom", "doorbell", "video doorbell"],
+  },
+  {
+    intent: "lighting",
+    categorySlugs: ["lighting"],
+    triggerRegex:
+      /(?:لمبه|لمبات|ليد|شريط\s*اضاءه|شريط\s*ليد|سبوت|اباجوره|اضاءه|اناره|نور|bulb|bulbs|led\s*strip|light\s*strip|lamp|ceiling\s*light|downlight|lighting|smart\s*lights?)/i,
+    crossCategoryProductRegex:
+      /\b(?:dimmer|light\s*switch|led\s*strip|smart\s*bulb|mini-?dim)\b|لمبه|ليد|ديمر/i,
+    synonyms: ["اضاءه", "اناره", "لمبه", "لمبات", "ليد", "نور", "light", "lighting", "bulb", "led strip", "dimmer"],
+  },
+  {
+    intent: "switch",
+    categorySlugs: ["smart-switches"],
+    triggerRegex:
+      /(?:مفتاح|مفاتيح|سويتش|سويتشات|ريلاي|ديمر|نيوترال|بدون\s*نيوترال|تاتش|لقمه|علبه\s*كهرباء|switch|switches|relay|dimmer|minir4|zbmini|no\s*neutral|wall\s*switch)/i,
+    crossCategoryProductRegex: /\b(?:switch|relay|dimmer|minir4|zbmini)\b|مفتاح|سويتش/i,
+    synonyms: ["مفتاح", "مفاتيح", "سويتش", "ريلاي", "ديمر", "نيوترال", "switch", "switches", "relay", "dimmer"],
+  },
+  {
+    intent: "sensor",
+    categorySlugs: ["smart-sensors"],
+    triggerRegex:
+      /(?:حساس|حساسات|سينسور|مستشعر|كاشف\s*دخان|تسريب\s*مياه|حساس\s*حركه|وجود\s*بشري|حساس\s*باب|sensor|sensors|mmwave|presence\s*sensor|motion\s*sensor|water\s*leak|smoke\s*detector)/i,
+    crossCategoryProductRegex: /\b(?:sensor|snzb|mmwave|smoke|leak)\b|حساس|مستشعر/i,
+    synonyms: ["حساس", "حساسات", "مستشعر", "حركه", "تسريب", "دخان", "sensor", "sensors", "motion", "presence", "leak"],
+  },
+  {
+    intent: "hub",
+    categorySlugs: ["smart-hubs"],
+    triggerRegex:
+      /(?:هاب|بريدج|جيتواي|بوابه\s*ذكيه|موزع\s*زيجبي|smart\s*hubs?|zigbee\s*hub|zigbee\s*bridge|matter\s*hub|thread\s*border|gateway|coordinator|\bhub\b|\bhubs\b)/i,
+    crossCategoryProductRegex: /\b(?:zigbee\s*bridge|matter\s*hub|smart\s*hub|gateway|dongle)\b|هاب/i,
+    synonyms: ["هاب", "بريدج", "جيتواي", "hub", "bridge", "gateway", "zigbee hub", "matter hub"],
+  },
+  {
+    intent: "climate",
+    categorySlugs: ["climate-energy"],
+    triggerRegex:
+      /(?:تكييف|تكييفات|مكيف|ريموت\s*تكييف|عداد\s*كهرباء|عداد\s*طاقه|مراقبه\s*استهلاك|قاطع\s*ذكي|ثيرموستات|thermostat|ir\s*remote|ac\s*control|air\s*condition|power\s*meter|circuit\s*breaker|energy\s*meter)/i,
+    crossCategoryProductRegex: /\b(?:ir\s*remote|ir\s*blaster|sensibo|thermostat|pow\s*elite|powr3|power\s*meter)\b|تكييف/i,
+    synonyms: ["تكييف", "ريموت", "ثيرموستات", "عداد", "قاطع", "climate", "ac", "ir remote", "thermostat", "power meter"],
+  },
+  {
+    intent: "plug",
+    categorySlugs: ["smart-plugs"],
+    triggerRegex: /(?:فيشه|فيش|بريزه|برايز|مشترك\s*ذكي|smart\s*plugs?|\bplug\b|\bplugs\b|power\s*strip|socket)/i,
+    crossCategoryProductRegex: /\b(?:smart\s*plug|power\s*strip)\b|فيشه|بريزه/i,
+    synonyms: ["فيشه", "فيش", "بريزه", "برايز", "smart plug", "plug", "socket"],
+  },
+  {
+    intent: "panel",
+    categorySlugs: ["smart-panels"],
+    triggerRegex: /(?:شاشه\s*تحكم|لوحه\s*تحكم|بانل|nspanel|magicpad|echo\s*hub|control\s*panel|smart\s*panels?|wall\s*panel)/i,
+    crossCategoryProductRegex: /\b(?:nspanel|magicpad|echo\s*hub|control\s*panel)\b|شاشه\s*تحكم/i,
+    synonyms: ["شاشه تحكم", "لوحه تحكم", "بانل", "smart panel", "control panel", "nspanel", "magicpad"],
+  },
+  {
+    intent: "speaker",
+    categorySlugs: ["smart-speakers-displays", "audio-speakers"],
+    triggerRegex:
+      /(?:سماعه|سماعات|سبيكر|اليكسا|امازون\s*ايكو|هوم\s*بود|echo\s*dot|echo\s*show|echo\s*pop|echo\s*spot|homepod|alexa\s*speaker|smart\s*speaker|smart\s*display)/i,
+    synonyms: ["سماعه", "سماعات", "اليكسا", "ايكو", "speaker", "alexa", "echo", "homepod", "smart display"],
+  },
+  {
+    intent: "access",
+    categorySlugs: ["security-access-control"],
+    triggerRegex:
+      /(?:اكسس\s*كنترول|حضور\s*وانصراف|قفل\s*مغناطيسي|ماجنتك|كارت\s*دخول|قاري\s*كارت|زرار\s*خروج|access\s*control|magnetic\s*lock|em-?lock|rfid\s*reader|time\s*attendance|exit\s*button)/i,
+    synonyms: ["اكسس كنترول", "قفل مغناطيسي", "كارت", "access control", "rfid", "magnetic lock", "reader"],
+  },
+  {
+    intent: "network",
+    categorySlugs: ["networking"],
+    triggerRegex: /(?:راوتر|واي\s*فاي\s*ميش|مقوي\s*شبكه|اكسس\s*بوينت|سويتش\s*شبكه|router|mesh\s*wifi|access\s*point|poe\s*switch|networking)/i,
+    synonyms: ["راوتر", "ميش", "شبكه", "اكسس بوينت", "router", "mesh", "access point", "poe"],
+  },
+];
+
+export function detectCategoryIntents(rawQuery: string): IntentDefinition[] {
+  const norm = normalizeArabicText(rawQuery.toLowerCase());
+  const strippedTokens = norm
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .split(/\s+/)
+    .map(stripArabicPrefix)
+    .join(" ");
+  const combined = `${norm} ${strippedTokens}`;
+
+  const matched: IntentDefinition[] = [];
+  for (const def of INTENT_DEFINITIONS) {
+    if (def.triggerRegex.test(combined)) {
+      matched.push(def);
+    }
+  }
+
+  // When user asks generally about lighting ("إضاءة" / "lighting"), also include smart switches so both bulbs/strips & switches appear
+  if (matched.some((m) => m.intent === "lighting") && !matched.some((m) => m.intent === "switch")) {
+    const sw = INTENT_DEFINITIONS.find((d) => d.intent === "switch");
+    if (sw) matched.push(sw);
+  }
+
+  return matched;
+}
+
+/** Extract price constraints (e.g. "under 10,000 EGP", "أقل من 10000 جنيه", "تحت ١٠ آلاف") */
+export function extractPriceFilter(rawQuery: string): PriceFilter {
+  let norm = normalizeArabicText(rawQuery.toLowerCase()).replace(/,/g, "");
+
+  // Support Arabic "10 الاف" / "عشر الاف" -> 10000
+  norm = norm.replace(/(\d{1,3})\s*(?:الاف|الف)\b/g, (_m, n) => String(Number(n) * 1000));
+  norm = norm.replace(/\bعشر(?:ه)?\s*الاف\b/g, "10000");
+  norm = norm.replace(/\bخمس(?:ه)?\s*الاف\b/g, "5000");
+
+  // Range pattern: "between 5000 and 10000" / "من 5000 ل 10000"
+  const rangeMatch =
+    norm.match(/(?:between|from|من)\s*(\d{3,6})\s*(?:and|to|ل|الي|إلي|-)\s*(\d{3,6})/i);
+  if (rangeMatch) {
+    const a = Number(rangeMatch[1]);
+    const b = Number(rangeMatch[2]);
+    if (a >= 100 && b >= a) {
+      return { minPrice: a, maxPrice: b };
+    }
+  }
+
   const maxPatterns = [
-    /(?:under|below|less\s+than|max(?:imum)?|up\s+to|cheaper\s+than|budget(?:\s+of)?|around|<=?)\s*(\d{3,6})/i,
-    /(\d{3,6})\s*(?:egp|le|جنيه|ج\.م)?\s*(?:or\s+less|max)/i,
-    /(?:اقل\s+من|تحت|بحد\s+اقصي|لا\s+يتعدي|في\s+حدود|بميزانيه|ميزانيه|حوالي)\s*(\d{3,6})/i,
+    /(?:under|below|less\s+than|max(?:imum)?|up\s+to|cheaper\s+than|within|budget(?:\s+of)?|around|<=?)\s*(?:egp\s*)?(\d{3,6})/i,
+    /(\d{3,6})\s*(?:egp|le|جنيه|ج\.م)?\s*(?:or\s+less|max|maximum|فما\s+دون|او\s+اقل)/i,
+    /(?:اقل\s+من|تحت|بحد\s+اقصي|لا\s+يتعدي|لا\s+يزيد\s+عن|في\s+حدود|بميزانيه|ميزانيه|ميزانيتي|حوالي)\s*(\d{3,6})/i,
   ];
 
   for (const pat of maxPatterns) {
@@ -301,547 +390,1706 @@ export function extractPriceFilter(rawQuery: string): PriceFilter {
   return {};
 }
 
-/** Match official bundles based on room count, property type, or energy/security intent */
-export function matchOfficialBundles(rawQuery: string): OfficialBundle[] {
-  const norm = normalizeArabicText(rawQuery.toLowerCase());
-  const matched: OfficialBundle[] = [];
+// ─── Live Supabase Database Loader (Products, Bundles, Categories, Contact) ──
 
-  const addBundle = (id: string) => {
-    const b = OFFICIAL_BUNDLES.find((x) => x.id === id);
-    if (b && !matched.some((m) => m.id === id)) matched.push(b);
+function resolveProductForBundleItem(
+  item: BundleItemRef,
+  products: GroundedProduct[],
+): GroundedProduct | undefined {
+  if (item.productId) {
+    const byId = products.find((p) => p.id === item.productId);
+    if (byId) return byId;
+  }
+  if (item.slug) {
+    const targetSlug = item.slug.trim().toLowerCase();
+    const bySlug = products.find((p) => p.slug.toLowerCase() === targetSlug);
+    if (bySlug) return bySlug;
+  }
+  const target = (item.nameMatch || "").trim().toLowerCase();
+  if (!target) return undefined;
+  return (
+    products.find((p) => p.name.toLowerCase() === target) ||
+    products.find((p) => p.name.toLowerCase().includes(target))
+  );
+}
+
+function splitDevicesText(devices: unknown): string[] {
+  if (Array.isArray(devices)) {
+    return devices.map((d) => scrubSupplierNames(String(d).trim())).filter(Boolean);
+  }
+  if (typeof devices === "string") {
+    return devices
+      .split(/\r?\n|,\s*(?=(?:\d+\s*x?\s|[٠-٩]+\s))/u)
+      .map((d) => scrubSupplierNames(d.trim()))
+      .filter(Boolean);
+  }
+  return [];
+}
+
+/**
+ * Loads ALL live published products (with full pagination — never truncated at 500),
+ * hidden_ids, categories, contact info, and computes live bundle totals directly from
+ * site_info(bundles.list) + live product prices.
+ */
+export async function loadGroundedStoreData(supabase: any): Promise<GroundedStoreData> {
+  try {
+    const pageSize = 1000;
+    const rawProductRows: any[] = [];
+    for (let from = 0; ; from += pageSize) {
+      const { data, error } = await supabase
+        .from("products")
+        .select(
+          "id, name, slug, brand, price, original_price, protocol, specifications, stock, is_published, parent_id, image_url, description, description_ar, category_id, categories(id, name, slug)",
+        )
+        .eq("is_published", true)
+        .order("price", { ascending: true })
+        .range(from, from + pageSize - 1);
+
+      if (error) {
+        console.error("loadGroundedStoreData products page error:", error);
+        break;
+      }
+      if (!data || data.length === 0) break;
+      rawProductRows.push(...data);
+      if (data.length < pageSize) break;
+    }
+
+    const [{ data: siteRows }, { data: categoryRows }] = await Promise.all([
+      supabase
+        .from("site_info")
+        .select("section, key, value")
+        .in("section", ["products", "bundles", "contact"]),
+      supabase.from("categories").select("id, name, slug").order("name"),
+    ]);
+
+    const infoList = Array.isArray(siteRows) ? siteRows : [];
+    const findInfo = (section: string, key: string): string | null => {
+      const row = infoList.find((r: any) => r.section === section && r.key === key);
+      return typeof row?.value === "string" ? row.value : null;
+    };
+
+    // 1. Parse hidden_ids
+    let hiddenSet = new Set<string>();
+    const rawHidden = findInfo("products", "hidden_ids");
+    if (rawHidden) {
+      try {
+        const parsed = JSON.parse(rawHidden);
+        if (Array.isArray(parsed)) {
+          hiddenSet = new Set(parsed.map((id) => String(id).trim()).filter(Boolean));
+        }
+      } catch {
+        // Ignore malformed hidden_ids
+      }
+    }
+
+    // 2. Map visible published products & sanitize supplier references
+    const allVisibleProducts: GroundedProduct[] = rawProductRows
+      .filter((p: any) => p && p.is_published !== false && !hiddenSet.has(String(p.id)))
+      .map((p: any) => {
+        const rawName = String(p.name || "").replace(/&amp;/g, "&").trim();
+        const cleanName = scrubSupplierNames(rawName) || rawName;
+        const cleanBrand = sanitizeProductBrand(p.brand);
+        const cleanDesc = p.description ? scrubSupplierNames(String(p.description)) : null;
+        const cleanDescAr = p.description_ar ? scrubSupplierNames(String(p.description_ar)) : null;
+
+        return {
+          id: String(p.id),
+          name: cleanName,
+          slug: String(p.slug || p.id).trim(),
+          brand: cleanBrand,
+          price: Number(p.price) || 0,
+          original_price: p.original_price ? Number(p.original_price) : null,
+          protocol: p.protocol ? String(p.protocol).trim() : null,
+          specifications: p.specifications && typeof p.specifications === "object" ? p.specifications : null,
+          stock: Number(p.stock) || 0,
+          is_published: Boolean(p.is_published),
+          parent_id: p.parent_id ? String(p.parent_id) : null,
+          image_url: p.image_url ? String(p.image_url) : null,
+          description: cleanDesc,
+          description_ar: cleanDescAr,
+          category_id: p.category_id ? String(p.category_id) : null,
+          category_name: p.categories?.name ? String(p.categories.name) : null,
+          category_slug: p.categories?.slug ? String(p.categories.slug) : null,
+        };
+      });
+
+    const visibleParentIds = new Set(
+      allVisibleProducts.filter((p) => !p.parent_id && p.stock > 0 && p.price > 0).map((p) => p.id),
+    );
+
+    // Recommendable standalone products: Published, not hidden, stock > 0, price > 0, no duplicate child variants
+    const catalog = allVisibleProducts.filter(
+      (p) =>
+        p.is_published &&
+        p.stock > 0 &&
+        p.price > 0 &&
+        (!p.parent_id || !visibleParentIds.has(p.parent_id)),
+    );
+
+    // 3. Compute Live Bundles directly from site_info(bundles.list) + live product prices
+    const bundles: LiveBundle[] = [];
+    const rawBundlesJson = findInfo("bundles", "list");
+    if (rawBundlesJson) {
+      try {
+        const parsedBundles = JSON.parse(rawBundlesJson);
+        if (Array.isArray(parsedBundles)) {
+          for (const rawB of parsedBundles) {
+            const rawItems: BundleItemRef[] = Array.isArray(rawB.items) ? rawB.items : [];
+            let computedSum = 0;
+            let allResolved = rawItems.length > 0;
+            const resolvedDevices: ResolvedBundleDevice[] = [];
+
+            for (const it of rawItems) {
+              const qty = Math.max(1, Math.round(Number(it.qty) || 1));
+              if (Number(it.qty) <= 0) continue;
+              const prod = resolveProductForBundleItem(it, allVisibleProducts);
+              if (prod) {
+                computedSum += prod.price * qty;
+                resolvedDevices.push({
+                  qty,
+                  name: prod.name,
+                  slug: prod.slug,
+                  unitPriceEgp: prod.price,
+                  inStock: prod.stock > 0,
+                });
+              } else {
+                allResolved = false;
+                resolvedDevices.push({
+                  qty,
+                  name: scrubSupplierNames(String(it.nameMatch || "")),
+                  slug: it.slug ? String(it.slug) : null,
+                  unitPriceEgp: null,
+                  inStock: false,
+                });
+              }
+            }
+
+            const priceEgp =
+              allResolved && computedSum > 0
+                ? computedSum
+                : computedSum > 0 && !Number(rawB.priceEgp)
+                ? computedSum
+                : Number(rawB.priceEgp) || computedSum;
+            const originalPriceEgp = Math.round(priceEgp * 1.2);
+            const installSavingEgp = Math.max(0, originalPriceEgp - priceEgp);
+
+            const devicesEn =
+              resolvedDevices.length > 0
+                ? resolvedDevices.map((d) => `${d.qty}x ${d.name}`)
+                : splitDevicesText(rawB.devicesEn);
+            const devicesAr = splitDevicesText(rawB.devicesAr);
+
+            if (priceEgp > 0) {
+              bundles.push({
+                id: String(rawB.id || ""),
+                nameEn: String(rawB.nameEn || "").trim(),
+                nameAr: String(rawB.nameAr || "").trim(),
+                descEn: scrubSupplierNames(String(rawB.descEn || "").trim()),
+                descAr: scrubSupplierNames(String(rawB.descAr || "").trim()),
+                priceEgp,
+                originalPriceEgp,
+                installSavingEgp,
+                devicesAr: devicesAr.length > 0 ? devicesAr : devicesEn,
+                devicesEn,
+                resolvedDevices,
+              });
+            }
+          }
+        }
+      } catch (e) {
+        console.error("loadGroundedStoreData bundles parse error:", e);
+      }
+    }
+
+    // 4. Live WhatsApp number
+    const rawWa = (findInfo("contact", "whatsapp") || "201501896456").replace(/\D/g, "");
+    const whatsappNumber = rawWa.startsWith("0") ? `2${rawWa}` : rawWa || "201501896456";
+    const whatsappUrl = `https://wa.me/${whatsappNumber}`;
+
+    const categories = (Array.isArray(categoryRows) ? categoryRows : [])
+      .filter((c: any) => c?.slug && c.slug !== "uncategorized" && c.slug !== "art-furniture")
+      .map((c: any) => ({
+        id: String(c.id),
+        name: String(c.name),
+        slug: String(c.slug),
+      }));
+
+    return {
+      catalog,
+      allVisibleProducts,
+      bundles,
+      categories,
+      whatsappNumber,
+      whatsappUrl,
+    };
+  } catch (e) {
+    console.error("loadGroundedStoreData fatal error:", e);
+    return {
+      catalog: [],
+      allVisibleProducts: [],
+      bundles: [],
+      categories: [],
+      whatsappNumber: "201501896456",
+      whatsappUrl: "https://wa.me/201501896456",
+    };
+  }
+}
+
+/** Backwards-compatible wrapper returning live in-stock published products */
+export async function loadGroundedCatalog(supabase: any, _limit?: number): Promise<GroundedProduct[]> {
+  const store = await loadGroundedStoreData(supabase);
+  return typeof _limit === "number" && _limit > 0 ? store.catalog.slice(0, _limit) : store.catalog;
+}
+
+// ─── Live Bundle Matching ────────────────────────────────────────────────────
+
+export function matchLiveBundles(rawQuery: string, bundles: LiveBundle[]): LiveBundle[] {
+  if (!bundles.length) return [];
+  const norm = normalizeArabicText(rawQuery.toLowerCase());
+  const matched: LiveBundle[] = [];
+
+  const addByPredicate = (pred: (b: LiveBundle) => boolean) => {
+    for (const b of bundles) {
+      if (pred(b) && !matched.some((m) => m.id === b.id)) {
+        matched.push(b);
+      }
+    }
   };
 
-  // Specific bundle matches
-  if (/(?:3\s*(?:bed|bedroom|غرف|غرفه)|ثلاث\s*غرف|تلات\s*غرف|3bed)/i.test(norm)) {
-    addBundle("3bed");
-  }
-  if (/(?:2\s*(?:bed|bedroom|غرف|غرفه)|غرفتين|وصاله|2bed)/i.test(norm)) {
-    addBundle("2bed");
-  }
-  if (/(?:studio|استوديو|ستوديو|غرفه\s*واحده|شقه\s*صغيره|1\s*bed)/i.test(norm)) {
-    addBundle("studio");
-  }
-  if (/(?:اوفر|توفير|فاتوره|كهرباء|استهلاك|energy|saving|bill|electricity)/i.test(norm)) {
-    // If they also asked for 3-bedroom (e.g. "عايز اوفر لشقه 3 غرف"), 3bed is first and energy is second
-    addBundle("energy");
-  }
-  if (/(?:فيلا|villa)/i.test(norm)) {
-    if (/(?:امان|حمايه|كاميرات|security|lock|camera)/i.test(norm)) {
-      addBundle("villa-security");
-      addBundle("villa-full");
-    } else {
-      addBundle("villa-full");
-      addBundle("villa-security");
+  // Direct match on bundle's live Arabic/English name
+  for (const b of bundles) {
+    const bAr = normalizeArabicText(b.nameAr.toLowerCase()).replace(/^باقه\s+/, "");
+    const bEn = b.nameEn.toLowerCase();
+    if ((bAr.length >= 5 && norm.includes(bAr)) || (bEn.length >= 5 && norm.includes(bEn))) {
+      matched.push(b);
     }
   }
 
-  // Generic bundle/apartment request without room count
+  // Airbnb / Rental
+  if (/(?:airbnb|ايربي|ايجار|شاليه|فندقي|rental|serviced)/i.test(norm)) {
+    addByPredicate((b) => /airbnb|rental|ايجار/i.test(`${b.id} ${b.nameEn} ${b.nameAr}`));
+  }
+
+  // Villa Full vs Villa Security
+  if (/(?:فيلا|villa)/i.test(norm)) {
+    const asksSecurity = /(?:امان|حمايه|security)/i.test(norm);
+    const asksFull = /(?:كامل|كامله|ذكي|ذكيه|full|smart\s*home)/i.test(norm);
+    if (asksSecurity && !asksFull) {
+      addByPredicate((b) => b.id === "villa-security" || /security|امان/i.test(`${b.nameEn} ${b.nameAr}`));
+      addByPredicate((b) => b.id === "villa-full" || /full\s*villa|فيلا.*كامل/i.test(`${b.nameEn} ${b.nameAr}`));
+    } else if (asksFull && !asksSecurity) {
+      addByPredicate((b) => b.id === "villa-full" || /full\s*villa|فيلا.*كامل/i.test(`${b.nameEn} ${b.nameAr}`));
+    } else {
+      addByPredicate((b) => b.id === "villa-full" || /full\s*villa|فيلا.*كامل/i.test(`${b.nameEn} ${b.nameAr}`));
+      addByPredicate((b) => b.id === "villa-security" || /security|امان/i.test(`${b.nameEn} ${b.nameAr}`));
+    }
+  }
+
+  // 3-Bedroom
+  if (/(?:3\s*(?:bed|bedroom|غرف|غرفه)|ثلاث\s*غرف|تلات\s*غرف|3bed)/i.test(norm)) {
+    addByPredicate((b) => b.id === "3bed" || /3-?bed|٣\s*غرف|3\s*غرف/i.test(normalizeArabicText(`${b.nameEn} ${b.nameAr}`)));
+  }
+
+  // 2-Bedroom
+  if (/(?:2\s*(?:bed|bedroom|غرف|غرفه)|غرفتين|وصاله|2bed)/i.test(norm)) {
+    addByPredicate((b) => b.id === "2bed" || /2-?bed|غرفتين/i.test(normalizeArabicText(`${b.nameEn} ${b.nameAr}`)));
+  }
+
+  // Studio
+  if (/(?:studio|استوديو|ستوديو|غرفه\s*واحده|شقه\s*صغيره|1\s*bed)/i.test(norm)) {
+    addByPredicate((b) => b.id === "studio" || /studio|استوديو/i.test(normalizeArabicText(`${b.nameEn} ${b.nameAr}`)));
+  }
+
+  // Energy Saving
+  if (/(?:اوفر|توفير|فاتوره|كهرباء|استهلاك\s*الطاقه|باقه\s*الطاقه|energy\s*saving|electricity\s*bill|save\s*on\s*electricity)/i.test(norm)) {
+    addByPredicate((b) => b.id === "energy" || /energy|توفير/i.test(normalizeArabicText(`${b.nameEn} ${b.nameAr}`)));
+  }
+
+  // Generic bundles overview ("إيه الباقات المتاحة؟" / "What bundles do you have?")
   if (
     matched.length === 0 &&
-    /(?:bundle|kit|باقه|باقات|عرض|عروض|شقه|تجهيز\s*شقه|apartment)/i.test(norm)
+    /(?:bundle|bundles|packages|باقه|باقات|عروض\s*الشقق|تجهيز\s*شقه)/i.test(norm) &&
+    !/(?:تركيب|توصيل|شحن|دفع|install|delivery|payment)/i.test(norm)
   ) {
-    addBundle("3bed");
-    addBundle("2bed");
-    addBundle("studio");
+    return [...bundles].sort((a, b) => a.priceEgp - b.priceEgp);
   }
 
   return matched;
 }
 
-/** Load active published products with rich technical fields */
-export async function loadGroundedCatalog(supabase: any, limit = 500): Promise<GroundedProduct[]> {
-  try {
-    const [{ data, error }, { data: hiddenRow }] = await Promise.all([
-      supabase
-        .from("products")
-        .select("id, name, slug, brand, price, original_price, protocol, specifications, stock, image_url, description, category_id, categories(name)")
-        .eq("is_published", true)
-        .limit(limit),
-      supabase
-        .from("site_info")
-        .select("value")
-        .eq("section", "products")
-        .eq("key", "hidden_ids")
-        .maybeSingle(),
-    ]);
+// ─── Compatibility & Short Benefit Extraction from Live Product Data ─────────
 
-    if (error || !data) return [];
+export function deriveCompatibilityNote(p: GroundedProduct, isArabic: boolean): string {
+  const proto = (p.protocol || "").toLowerCase();
+  const text = `${p.name} ${p.protocol || ""} ${p.description || ""} ${JSON.stringify(p.specifications || {})}`.toLowerCase();
 
-    let hiddenSet = new Set<string>();
-    if (hiddenRow?.value) {
-      try {
-        const parsed = JSON.parse(hiddenRow.value);
-        if (Array.isArray(parsed)) {
-          hiddenSet = new Set(parsed.map((id) => String(id)));
-        }
-      } catch {
-        // Ignore malformed hidden_ids value.
+  const isCameraHub = /camera\s*hub|built-in\s+zigbee\s+(?:3\.0\s+)?hub|also\s+a\s+(?:full\s+)?zigbee/i.test(text);
+  const isDedicatedHub = p.category_slug === "smart-hubs" || /\b(?:zigbee\s*bridge|matter\s*hub|hub\s*m\d+|hub\s*e1|gateway)\b/i.test(p.name.toLowerCase());
+  const includesHub = /with\s+hub\s+e1|includes\s+hub/i.test(p.name.toLowerCase());
+
+  const notes: string[] = [];
+
+  if (isDedicatedHub || isCameraHub) {
+    notes.push(isArabic ? "يعمل كـ Hub مركزي" : "Acts as a smart hub");
+  } else if (includesHub) {
+    notes.push(isArabic ? "شامل الـ Hub داخل الباكدج" : "Hub included in kit");
+  } else if (/buspro|knx/i.test(text)) {
+    notes.push(isArabic ? "لأنظمة HDL Buspro السلكية" : "Requires HDL Buspro wired system");
+  } else if (proto.includes("z-wave") || /\bz-wave\b/i.test(text)) {
+    notes.push(isArabic ? "يحتاج Z-Wave Hub" : "Requires Z-Wave hub");
+  } else if (/matter\s*over\s*thread|matter\s*\/\s*thread/i.test(proto) || (/matter/.test(proto) && /thread/.test(proto) && !/wifi|wi-fi/.test(proto))) {
+    notes.push(isArabic ? "يعمل بـ Matter over Thread (يحتاج Thread Border Router)" : "Matter over Thread (requires Thread Border Router)");
+  } else if (/matter\s*over\s*wi-?fi/i.test(proto) || (/matter/.test(proto) && /wifi|wi-fi/.test(proto))) {
+    notes.push(isArabic ? "يعمل مباشرة على Wi-Fi ويدعم Matter بدون هاب" : "Direct Wi-Fi + Matter (no hub required)");
+  } else if (proto.includes("zigbee")) {
+    const isAqara = (p.brand || "").toLowerCase() === "aqara" || /^aqara\b/i.test(p.name);
+    if (proto.includes("thread")) {
+      notes.push(
+        isArabic
+          ? "يدعم Zigbee أو Thread (يحتاج Zigbee Hub أو Thread Border Router)"
+          : "Supports Zigbee or Thread (requires Zigbee hub or Thread Border Router)",
+      );
+    } else if (isAqara) {
+      notes.push(isArabic ? "Zigbee — يحتاج Aqara Zigbee Hub" : "Zigbee — requires Aqara Zigbee hub");
+    } else {
+      notes.push(isArabic ? "Zigbee — يحتاج Zigbee Hub" : "Zigbee — requires Zigbee hub");
+    }
+  } else if (/wi-?fi/i.test(proto)) {
+    notes.push(isArabic ? "يتصل مباشرة بـ Wi-Fi بدون هاب" : "Direct Wi-Fi (no hub required)");
+  } else if (/bluetooth/i.test(proto)) {
+    notes.push(isArabic ? "بلوتوث مباشر من الموبايل (ويحتاج Gateway للتحكم من خارج البيت)" : "Bluetooth (gateway needed for remote out-of-home access)");
+  } else if (/rf\s*433/i.test(proto)) {
+    notes.push(isArabic ? "يعمل بكروت/تردد RF" : "RF card/remote access");
+  } else if (/12v\s*dc/i.test(proto)) {
+    notes.push(isArabic ? "يحتاج باور سبلاي 12V DC" : "Requires 12V DC power supply");
+  }
+
+  // Neutral wire notes for switches/relays when explicitly stated in live product data
+  if (p.category_slug === "smart-switches" || /\bswitch|relay|dimmer\b/i.test(p.name)) {
+    if (/no\s*neutral\s*required|without\s*(?:a\s*)?neutral|works\s+with\s+or\s+without\s+a\s+neutral|بدون\s*نيوترال/i.test(text)) {
+      notes.push(
+        /with\s+or\s+without\s+a\s+neutral/i.test(text)
+          ? isArabic ? "يعمل بنيوترال أو بدون نيوترال" : "Works with or without neutral wire"
+          : isArabic ? "لا يحتاج سلك نيوترال" : "No neutral wire required",
+      );
+    } else if (/neutral\s*wire\s*required|requires\s*(?:a\s*)?neutral/i.test(text)) {
+      notes.push(isArabic ? "يحتاج سلك نيوترال" : "Neutral wire required");
+    }
+  }
+
+  return notes.join(" · ");
+}
+
+/** Extract a concise 1-line benefit from the product's live description & attributes */
+export function deriveShortBenefit(p: GroundedProduct, isArabic: boolean): string {
+  const compat = deriveCompatibilityNote(p, isArabic);
+  const nameL = p.name.toLowerCase();
+  const descEn = (p.description || "").replace(/\s+/g, " ").trim();
+  const descAr = (p.description_ar || "").replace(/\s+/g, " ").trim();
+
+  if (!isArabic) {
+    // Clean first sentence from live English description if informative, else synthesize from live traits
+    let summary = "";
+    const isBoilerplateDesc =
+      /is a premium smart home device engineered for egyptian homes/i.test(descEn) ||
+      /^available from azkasmart/i.test(descEn) ||
+      /\bby\s+[a-z0-9.\s-]+\s*\((?:for\s+|smart\s*lock|home\s*appliances|glass\s*touch|reader|keypad)/i.test(descEn);
+
+    if (descEn && !isBoilerplateDesc) {
+      const firstSent = descEn
+        .replace(/^OVERVIEW\s*1\.\s*/i, "")
+        .split(/(?<!\d)[.!?](?!\d)\s+/)[0]
+        .replace(/^The\s+[^.,]{3,55}\s+is\s+(?:a|an|the)\s+/i, "")
+        .trim();
+      if (firstSent && firstSent.length >= 18 && !/[\u0600-\u06FF]/.test(firstSent)) {
+        summary = firstSent.charAt(0).toUpperCase() + firstSent.slice(1);
+        if (summary.length > 130) summary = summary.slice(0, 127).replace(/\s+\S*$/, "") + "…";
       }
     }
-
-    return data
-      .filter((p: any) => !hiddenSet.has(String(p.id)))
-      .map((p: any) => ({
-        id: String(p.id),
-        name: String(p.name || "").replace(/&amp;/g, "&"),
-        slug: String(p.slug || p.id),
-        brand: p.brand ? String(p.brand) : null,
-        price: Number(p.price) || 0,
-        original_price: p.original_price ? Number(p.original_price) : null,
-        protocol: p.protocol ? String(p.protocol) : null,
-        specifications: typeof p.specifications === "object" ? p.specifications : null,
-        stock: Number(p.stock) || 0,
-        image_url: p.image_url ? String(p.image_url) : null,
-        description: p.description ? String(p.description) : null,
-        category_name: p.categories?.name ? String(p.categories.name) : null,
-      }))
-      .filter((p: GroundedProduct) => p.price > 0);
-  } catch (e) {
-    console.error("loadGroundedCatalog error:", e);
-    return [];
+    if (!summary) {
+      summary = synthesizeBenefitFromLiveFields(p, false);
+    }
+    summary = summary.replace(/[.]+$/, "");
+    return compat ? `${summary} — ${compat}.` : `${summary}.`;
   }
+
+  // Arabic concise benefit synthesized strictly from live product traits/description
+  if (descAr && /[\u0600-\u06FF]/.test(descAr)) {
+    const firstAr = descAr
+      .split(/(?<!\d)\.(?!\d)|[!؟\n]/)[0]
+      .replace(/^\s*[-•✔️🚪🔥🔐]+\s*/g, "")
+      .trim();
+    if (firstAr.length >= 22 && firstAr.length <= 125) {
+      return compat ? `${firstAr} (${compat}).` : `${firstAr}.`;
+    }
+  }
+
+  const arSummary = synthesizeBenefitFromLiveFields(p, true);
+  return compat ? `${arSummary} (${compat}).` : `${arSummary}.`;
 }
+
+function synthesizeBenefitFromLiveFields(p: GroundedProduct, isArabic: boolean): string {
+  const text = `${p.name} ${p.description || ""}`.toLowerCase();
+  const cat = p.category_slug || "";
+
+  // Curtains
+  if (/roller\s*shade\s*driver/i.test(p.name)) {
+    return isArabic
+      ? "بيحوّل ستارة الرول العادية (بسلسلة خرز) لستارة ذكية بدون تغيير الستارة"
+      : "Motorizes existing beaded-chain roller shades without replacing the blind";
+  }
+  if (/curtain\s*driver|smart\s*curtain\s*motor/i.test(p.name)) {
+    return isArabic
+      ? "يركب على سكة الستارة الموجودة عندك ويحركها أوتوماتيك بدون تغيير السكة"
+      : "Clips onto your existing curtain track/rod to motorize it without replacing the rail";
+  }
+  if (/smart\s*curtain\s*3\s*meters|ewelink\s*smart\s*curtain/i.test(p.name)) {
+    return isArabic
+      ? "نظام ستارة ذكية متكامل بالموتور والسكة مع تحكم بالموبايل والأوامر الصوتية والجدولة"
+      : "Complete motorized smart curtain system with app, schedule, and voice control";
+  }
+  if (/hotel\s*curtain\s*motor|buspro\s*curtain\s*motor/i.test(p.name)) {
+    return isArabic
+      ? "موتور ستارة احترافي للمشاريع والفنادق مع تحكم بالنسبة المئوية وبداية/توقف ناعم"
+      : "Commercial project/hotel curtain motor with percentage positioning and soft start/stop";
+  }
+  if (/4\s*pack/i.test(p.name) && /shutter|rbs/i.test(p.name)) {
+    return isArabic
+      ? "باكدج ٤ موديولات ذكية لتركيبها خلف مفاتيح الشتر أو مواتير الستائر الموجودة"
+      : "4-pack of compact in-wall modules to automate 4 existing shutter/curtain motors";
+  }
+  if (/orb-?rbs|walli\s*roller|touch\s*panel\s*shutter|lighting\/curtain\/dimmer/i.test(p.name)) {
+    return isArabic
+      ? "مفتاح حائط ذكي كامل للتحكم في موتور الستارة أو الشتر من الحائط والموبايل"
+      : "Complete smart wall switch/panel for controlling motorized curtains or roller shutters";
+  }
+  if (/shutter|curtain.*module|curtain.*switch|dualr3/i.test(text)) {
+    return isArabic
+      ? "موديول يركب داخل علبة الحائط خلف مفتاح الموتور الحالي للتحكم من الموبايل وبنسبة الفتح"
+      : "Compact in-wall module installing behind your existing curtain/shutter switch for app control";
+  }
+
+  // Smart Locks
+  if (cat === "smart-locks" || /smart\s*lock|rim\s*lock|door\s*lock|كالون|قفل/i.test(p.name)) {
+    const hasPalm = /palm\s*vein|بصمة\s*الكف/i.test(text);
+    const hasFace = /3d\s*face|face\s*id|face\s*version|face\s*recognition|بصمة\s*الوجه/i.test(text);
+    const hasCatEye = /cat\s*eye|cateye|magic\s*eye|video\s*intercom|screen|peephole/i.test(text);
+    const isRim = /rim\s*lock/i.test(text);
+    const isRetrofit = /retrofit|u200|danalock|smart\s*cylinder/i.test(text);
+    const isAluminum =
+      /(?:for\s+alumin(?:i)?um\s+doors?|alumin(?:i)?um\s+and\s+alumetal\s+doors?|narrow\s+(?:door\s+)?(?:frames?|profiles?)|\b40\s*mm\s+wide\b|\b1019zm\b|\bdl06\b|\bcl-15\b)/i.test(
+        text,
+      );
+    const isHotel = /hotel|rfid\s*card\s*access/i.test(text);
+
+    if (hasPalm && hasFace) {
+      return isArabic
+        ? "فتح بدون لمس ببصمة الوجه 3D وبصمة الكف + كاميرا وبصمة إصبع وكارت ورقم سري"
+        : "Touchless 3D Face ID & palm vein unlock with camera, fingerprint, PIN, card, and key";
+    }
+    if (hasFace) {
+      return isArabic
+        ? "قفل ذكي ببصمة الوجه وكاميرا مدمجة مع بصمة إصبع ورقم سري وكارت وتحكم بالموبايل"
+        : "Face-recognition smart lock with built-in camera, fingerprint, PIN, card, and app access";
+    }
+    if (hasCatEye) {
+      return isArabic
+        ? "مزود بكاميرا عين سحرية وشاشة داخلية لرؤية الزائر مع فتح بالبصمة والرقم السري والكارت والموبايل"
+        : "Built-in peephole camera & indoor screen plus fingerprint, PIN, card, mechanical key, and app control";
+    }
+    if (isRim) {
+      return isArabic
+        ? "قفل سطحي (Rim) يركب بسهولة بدون تغيير الكالون الداخلي بالكامل مع تحكم من الموبايل"
+        : "Surface-mounted smart rim lock that upgrades your door without replacing the full mortise body";
+    }
+    if (isRetrofit) {
+      return isArabic
+        ? "يركب على سلندر الباب الحالي من الداخل بدون تغيير شكل الباب الخارجي"
+        : "Retrofit smart lock mounting over your existing cylinder without altering the exterior door";
+    }
+    if (isAluminum) {
+      return isArabic
+        ? "تصميم نحيف مخصص للأبواب الألوميتال والقطاعات الرفيعة بالبصمة والرقم السري والكارت والموبايل"
+        : "Slim-profile smart lock engineered for aluminum and narrow-frame doors with fingerprint, PIN, card & app";
+    }
+    if (isHotel) {
+      return isArabic
+        ? "قفل كارت ذكي مخصص للفنادق والوحدات الفندقية"
+        : "RFID card smart lock designed for hotels and serviced hospitality rooms";
+    }
+    if (/قارئ\s*الكارت/i.test(p.name)) {
+      return isArabic
+        ? "قفل وقارئ كارت ذكي لتأمين الأبواب والمكاتب مع تحكم عبر الموبايل"
+        : "Smart card-reader door lock with mobile app access control";
+    }
+    return isArabic
+      ? "فتح بالبصمة والرقم السري والكارت ومفتاح الطوارئ وتطبيق الموبايل للأبواب الخشبية والمصفحة"
+      : "Keyless entry via fingerprint, passcode, RFID card, emergency key, and mobile app";
+  }
+
+  // Generic concise fallback from category & protocol
+  if (cat === "cameras") {
+    const isOutdoor = /outdoor|weatherproof|ip6[567]|battery/i.test(text);
+    return isArabic
+      ? isOutdoor ? "كاميرا مراقبة خارجية مقاومة للعوامل الجوية مع تنبيهات ذكية على الموبايل" : "كاميرا مراقبة داخلية ذكية بدقة عالية مع رؤية ليلية وتنبيهات حركة"
+      : isOutdoor ? "Weatherproof outdoor security camera with smart motion alerts" : "Smart indoor security camera with night vision and mobile alerts";
+  }
+  if (cat === "smart-hubs") {
+    return isArabic
+      ? "بوابة ربط مركزية لتوصيل الأجهزة الذكية بالموبايل والمساعدات الصوتية والسيناريوهات"
+      : "Central smart home hub connecting devices to mobile apps, voice assistants, and automations";
+  }
+  if (cat === "smart-switches") {
+    return isArabic
+      ? "تحكم ذكي في الإضاءة والأحمال من الموبايل والمفتاح والجدولة الزمنية"
+      : "Smart lighting and load control via mobile app, wall switch, timers, and voice";
+  }
+  if (cat === "lighting") {
+    return isArabic
+      ? "إضاءة ذكية مع تحكم في السطوع والسيناريوهات من الموبايل والأوامر الصوتية"
+      : "Smart controllable lighting with brightness/scene control via app and voice";
+  }
+  if (cat === "smart-sensors") {
+    return isArabic
+      ? "حساس ذكي لإرسال التنبيهات الفورية وتشغيل سيناريوهات الإضاءة والأمان تلقائياً"
+      : "Real-time smart sensor for instant alerts and automated lighting/security scenes";
+  }
+
+  return isArabic
+    ? `جهاز ذكي أصلي${p.brand ? ` من ${p.brand}` : ""} ضمن قسم ${p.category_name || "المنزل الذكي"}`
+    : `Verified${p.brand ? ` ${p.brand}` : ""} device in ${p.category_name || "Smart Home"}`;
+}
+
+// ─── Product Search, Filtering & Use-Case Grouping ───────────────────────────
 
 const STOP_WORDS = new Set([
-  "under", "below", "less", "than", "egp", "price", "cost", "best", "for", "the", "with", "and",
-  "want", "need", "how", "much", "what", "can", "you", "have", "from", "into",
-  "عايز", "محتاج", "افضل", "احسن", "بكام", "كام", "سعر", "جنيه", "مصري", "في", "من", "علي", "على",
-  "هل", "عندكم", "متوفر", "لو", "سمحت", "اللي", "لشقه", "لشقة", "شقه", "شقة", "غرف", "غرفه",
+  "under", "below", "less", "than", "egp", "price", "prices", "cost", "best", "for", "the", "with", "and",
+  "want", "need", "how", "much", "what", "which", "can", "you", "have", "from", "into", "your", "models", "model", "options",
+  "عايز", "محتاج", "افضل", "احسن", "بكام", "كام", "سعر", "اسعار", "اسعارها", "واسعارها", "موديل", "موديلات", "الموديلات",
+  "جنيه", "مصري", "في", "من", "علي", "على", "هل", "عندكم", "متوفر", "متاح", "ايه", "إيه", "لو", "سمحت", "اللي",
+  "اتحكم", "تحكم", "لباب", "باب", "الشقه", "شقه", "البيت", "بيت", "عندي",
 ]);
 
-/** Expand query with synonyms to ensure Egyptian dialect terms match English/Arabic catalog */
-export function expandQueryTerms(rawQuery: string): string[] {
-  const norm = normalizeArabicText(rawQuery.toLowerCase());
-  const clean = norm.replace(/[^\p{L}\p{N}\s-]/gu, " ");
-  const rawTokens = clean.split(/\s+/).filter((t) => t.length > 0);
-  const terms = rawTokens.filter((t) => (t.length > 1 || /^\d$/.test(t)) && !STOP_WORDS.has(t));
-  const expanded = new Set<string>(terms);
+function isSpareAccessoryNotModel(
+  p: GroundedProduct,
+  rawQueryNorm: string,
+  intents: CategoryIntent[],
+): boolean {
+  const nameL = p.name.toLowerCase();
+  const slugL = p.slug.toLowerCase();
 
-  for (const term of rawTokens) {
-    for (const [canonical, synList] of Object.entries(SYNONYMS)) {
-      const normalizedSyns = synList.map((s) => normalizeArabicText(s.toLowerCase()));
-      if (normalizedSyns.some((s) => s === term || (term.length >= 3 && s.includes(term)))) {
-        expanded.add(canonical);
-        synList.forEach((s) => expanded.add(s.toLowerCase()));
-      }
-    }
+  // Exclude Accessories category items (fob tags, batteries, stands, cables, enclosures) when searching main device categories
+  if (
+    p.category_slug === "accessories" &&
+    intents.length > 0 &&
+    !/accessory|accessories|اكسسوار|ملحقات|بطاريه|battery|fob|key\s*tag|ميداليه|enclosure|stand|belt|سير/i.test(
+      rawQueryNorm,
+    )
+  ) {
+    return true;
   }
 
-  return Array.from(expanded);
+  // NFC key tags, wristbands, batteries, or spare belts
+  if (
+    /\b(?:key\s*tag|fob\s*card|wristband|rechargeable\s*battery|curtain\s*belt|belt\s*1\s*meter)\b/i.test(
+      `${nameL} ${slugL}`,
+    )
+  ) {
+    return !/fob|tag|wristband|battery|belt|سير|ميداليه|بطاريه/i.test(rawQueryNorm);
+  }
+
+  // Bare mechanical lock cylinders (unless user asks for cylinder)
+  if (/\badjustable\s*(?:eu\s*)?cylinder\b/i.test(nameL)) {
+    return !/cylinder|سلندر|قلب/i.test(rawQueryNorm);
+  }
+
+  // Raw 12V magnetic/bolt brackets inside Smart Locks category when customer asks for smart locks (not access control)
+  if (
+    p.category_slug === "smart-locks" &&
+    (/\belectric\s*bolt\s*lock\b|\bsib\s*l04s\b/i.test(nameL) || /\bmagnetic\s*lock\b/i.test(p.description || ""))
+  ) {
+    return !/magnetic|bolt|مغناطيسي|اكسس|access\s*control|12v/i.test(rawQueryNorm);
+  }
+
+  // Standalone keypad in Smart Locks unless keypad/access asked
+  if (p.category_slug === "smart-locks" && /^x6$/i.test(p.name.trim())) {
+    return !/keypad|x6|لوحه\s*ارقام|اكسس|access/i.test(rawQueryNorm);
+  }
+
+  return false;
 }
 
-/** Rank and filter catalog items matching a user query, honoring price filters and bundle components */
-export function matchCatalogProducts(query: string, catalog: GroundedProduct[], maxResults = 15): GroundedProduct[] {
-  const validCatalog = catalog.filter((p) => p.price > 0);
-  const pool = validCatalog.length > 0 ? validCatalog : catalog;
+export interface CatalogSearchResult {
+  products: GroundedProduct[];
+  groups: ProductUseCaseGroup[];
+  intents: CategoryIntent[];
+  priceFilter: PriceFilter;
+  totalBeforeBudget: number;
+  closestAboveBudget: GroundedProduct[];
+}
 
-  const priceFilter = extractPriceFilter(query);
-  const matchedBundles = matchOfficialBundles(query);
-  const terms = expandQueryTerms(query).filter(
-    (t) => !(priceFilter.maxPrice && t === String(priceFilter.maxPrice)),
+export function searchAndGroupCatalog(
+  rawQuery: string,
+  catalog: GroundedProduct[],
+  maxTotalModels = 26,
+): CatalogSearchResult {
+  const normQuery = normalizeArabicText(rawQuery.toLowerCase());
+  const priceFilter = extractPriceFilter(rawQuery);
+  const intentDefs = detectCategoryIntents(rawQuery);
+  const intents = intentDefs.map((d) => d.intent);
+
+  const isApartmentDoorContext = /(?:باب\s*الشقه|لباب\s*الشقه|لباب\s*البيت|apartment\s*door|front\s*door|home\s*door)/i.test(
+    normQuery,
   );
 
-  // Detect primary category intent (e.g. lock, switch, camera, sensor, curtain, hub)
-  const normQuery = normalizeArabicText(query.toLowerCase());
-  const isLockQuery = /(?:lock|قفل|كالون|كيلون|بصمه|اكسس|access|door\s*lock)/i.test(normQuery);
-  const isCameraQuery = /(?:camera|cam|كاميرا|كاميرات|مراقبه)/i.test(normQuery);
-  const isSwitchQuery = /(?:switch|relay|مفتاح|مفاتيح|سويتش|اضاءه|اناره|نور)/i.test(normQuery);
-  const isBundleOrHomeQuery = matchedBundles.length > 0;
+  // Tokenize query (both raw normalized and prefix-stripped)
+  const rawTokens = normQuery
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .split(/\s+/)
+    .filter((t) => t.length > 1);
 
-  // Keywords for products inside matched bundles so bundle queries retrieve actual bundle devices
-  const bundleDeviceKeywords: string[] = [];
-  if (isBundleOrHomeQuery) {
-    bundleDeviceKeywords.push(
-      "minir4",
-      "ir remote",
-      "zigbee bridge",
-      "snzb-03p",
-      "door and window sensor",
-      "pow elite",
-      "snzb-02d",
-      "switchman r5",
-      "snzb-06p",
-    );
+  const queryTerms = new Set<string>();
+  for (const tok of rawTokens) {
+    const stripped = stripArabicPrefix(tok);
+    if (!STOP_WORDS.has(tok) && !STOP_WORDS.has(stripped)) {
+      if (!(priceFilter.maxPrice && tok === String(priceFilter.maxPrice))) {
+        queryTerms.add(tok);
+        if (stripped.length > 1) queryTerms.add(stripped);
+      }
+    }
+  }
+  for (const def of intentDefs) {
+    for (const syn of def.synonyms) {
+      queryTerms.add(normalizeArabicText(syn.toLowerCase()));
+    }
   }
 
-  const scored = pool.map((p) => {
-    const nameLower = p.name.toLowerCase();
-    const catLower = (p.category_name || "").toLowerCase();
-    const hay = normalizeArabicText(
-      `${p.name} ${p.brand || ""} ${p.protocol || ""} ${p.category_name || ""} ${p.description || ""}`.toLowerCase(),
+  const targetCatSlugs = new Set(intentDefs.flatMap((d) => d.categorySlugs));
+
+  // Score every live in-stock product
+  const scored: Array<{ product: GroundedProduct; score: number }> = [];
+
+  for (const p of catalog) {
+    if (p.stock <= 0 || p.price <= 0 || !p.is_published) continue;
+    if (isSpareAccessoryNotModel(p, normQuery, intents)) continue;
+
+    // If customer specifically asked for an apartment front door lock, skip hotel-only RFID card locks & iron gate locks
+    if (intents.includes("lock") && isApartmentDoorContext) {
+      if (/\bhotel\b|\bgate\s*lock\b/i.test(p.name) || /قارئ\s*الكارت/i.test(p.name)) {
+        continue;
+      }
+    }
+
+    const catSlug = (p.category_slug || "").toLowerCase();
+    const nameSlug = `${p.name} ${p.slug}`.toLowerCase();
+    const fullHay = normalizeArabicText(
+      `${p.name} ${p.slug} ${p.brand || ""} ${p.protocol || ""} ${p.category_name || ""} ${p.description || ""} ${p.description_ar || ""}`.toLowerCase(),
     );
+
     let score = 0;
 
-    // 1. Category alignment boost / penalty
-    if (isLockQuery) {
-      if (catLower.includes("lock") || /lock|قفل|كالون|reader|fingerprint|sib|lezn|levana|panda|bosch|dnake/i.test(nameLower)) {
-        score += 15;
-      } else {
-        score -= 10;
+    // 1. Direct category match or cross-category functional match
+    if (intentDefs.length > 0) {
+      let matchedIntent = false;
+      if (targetCatSlugs.has(catSlug)) {
+        score += 30;
+        matchedIntent = true;
       }
-    } else if (isCameraQuery) {
-      if (/cam|camera|كاميرا/i.test(nameLower)) score += 15;
-    } else if (isSwitchQuery) {
-      if (catLower.includes("switch") || /switch|minir4|zbmini|dualr3|tx|m5/i.test(nameLower)) score += 12;
-    }
-
-    // 2. Bundle device boost when user asks about an apartment/bundle/saving setup
-    if (bundleDeviceKeywords.length > 0) {
-      for (const kw of bundleDeviceKeywords) {
-        if (nameLower.includes(kw)) {
-          score += 18;
-          break;
+      for (const def of intentDefs) {
+        if (def.crossCategoryProductRegex && def.crossCategoryProductRegex.test(nameSlug)) {
+          score += 26;
+          matchedIntent = true;
         }
       }
-    }
-
-    // 3. Term matching (ignoring generic word "smart" unless accompanied by category match)
-    for (const term of terms) {
-      if (term === "smart" || term === "ذكي" || term === "سمارت") continue;
-      if (hay.includes(term)) {
-        score += term.length >= 4 ? 3 : 1;
-        if (nameLower.includes(term)) score += 5;
-        if (p.brand && p.brand.toLowerCase() === term) score += 5;
+      if (!matchedIntent) {
+        // Penalize unrelated categories when a clear category intent was detected
+        score -= 25;
       }
     }
 
-    if (p.stock > 0) score += 2;
+    // 2. Specific brand / model / protocol / feature keyword boosts
+    for (const term of queryTerms) {
+      if (term === "smart" || term === "ذكي" || term === "سمارت" || term.length < 2) continue;
+      if (fullHay.includes(term)) {
+        score += term.length >= 4 ? 4 : 2;
+        if (normalizeArabicText(nameSlug).includes(term)) score += 6;
+        if (p.brand && normalizeArabicText(p.brand.toLowerCase()) === term) score += 10;
+      }
+    }
 
-    return { product: p, score };
-  });
+    // Compatibility / wiring keyword boosts
+    if (/(?:بدون\s*نيوترال|no\s*neutral)/i.test(normQuery) && /without\s*(?:a\s*)?neutral|no\s*neutral|zbmini-?l2/i.test(fullHay)) {
+      score += 20;
+    }
+    if (/\bmatter\b|ماتر/i.test(normQuery) && /matter/i.test(`${p.protocol || ""} ${p.name}`)) {
+      score += 15;
+    }
+    if (/\bzigbee\b|زيجبي/i.test(normQuery) && /zigbee/i.test(`${p.protocol || ""} ${p.name}`)) {
+      score += 12;
+    }
+    if (/\bwi-?fi\b|واي\s*فاي/i.test(normQuery) && /wi-?fi/i.test(`${p.protocol || ""} ${p.name}`)) {
+      score += 12;
+    }
 
-  // Handle explicit budget filter (e.g. "Smart lock under 3000 EGP")
-  if (priceFilter.maxPrice) {
-    const maxP = priceFilter.maxPrice;
-    const relevant = scored.filter((s) => s.score > 2);
-    const candidatePool = relevant.length > 0 ? relevant : scored;
-
-    // Products within budget (sorted by relevance then price)
-    const withinBudget = candidatePool
-      .filter((s) => s.product.price <= maxP && s.product.stock > 0)
-      .sort((a, b) => b.score - a.score || a.product.price - b.product.price)
-      .map((s) => s.product);
-
-    // Closest products above budget (for locks, prioritize full-handle door locks sorted by lowest price first!)
-    const aboveBudgetCheapest = candidatePool
-      .filter((s) => s.product.price > maxP && s.product.stock > 0)
-      .sort((a, b) => {
-        if (isLockQuery) {
-          const aFull = /smart\s*lock|lezn|levana|panda|bosch|dnake|gl208/i.test(a.product.name) ? 0 : 1;
-          const bFull = /smart\s*lock|lezn|levana|panda|bosch|dnake|gl208/i.test(b.product.name) ? 0 : 1;
-          if (aFull !== bFull) return aFull - bFull;
-        }
-        return a.product.price - b.product.price;
-      })
-      .map((s) => s.product);
-
-    const combined = [
-      ...withinBudget.slice(0, Math.max(6, maxResults - 4)),
-      ...aboveBudgetCheapest.slice(0, 5),
-    ];
-    if (combined.length > 0) {
-      return combined.slice(0, maxResults);
+    if (score > 4) {
+      scored.push({ product: p, score });
     }
   }
 
-  scored.sort((a, b) => b.score - a.score || a.product.price - b.product.price);
-  const matched = scored.filter((s) => s.score > 2).map((s) => s.product);
-  return matched.length ? matched.slice(0, maxResults) : pool.slice(0, maxResults);
+  const allMatching = scored
+    .sort((a, b) => a.product.price - b.product.price || b.score - a.score)
+    .map((s) => s.product);
+
+  const totalBeforeBudget = allMatching.length;
+
+  // Apply budget filter strictly when requested
+  let filtered = allMatching;
+  let closestAboveBudget: GroundedProduct[] = [];
+
+  if (priceFilter.minPrice !== undefined || priceFilter.maxPrice !== undefined) {
+    filtered = allMatching.filter((p) => {
+      if (priceFilter.minPrice !== undefined && p.price < priceFilter.minPrice) return false;
+      if (priceFilter.maxPrice !== undefined && p.price > priceFilter.maxPrice) return false;
+      return true;
+    });
+    if (filtered.length === 0 && priceFilter.maxPrice !== undefined) {
+      closestAboveBudget = allMatching
+        .filter((p) => p.price > priceFilter.maxPrice!)
+        .sort((a, b) => a.price - b.price)
+        .slice(0, 4);
+    }
+  }
+
+  // Group all matched models by use case (cheapest first inside each group!)
+  const primaryIntent: CategoryIntent | "general" = intents[0] || "general";
+  const rawGroups = groupProductsByUseCase(filtered, primaryIntent);
+
+  // If total matched models <= maxTotalModels (e.g. Curtains = 19, Locks under 10k = 19), keep ALL models!
+  // If a huge unfiltered category has 50-100+ models (e.g. all 100 Smart Locks), select a balanced cheapest-first set per group so mobile replies remain scannable.
+  const totalInGroups = rawGroups.reduce((acc, g) => acc + g.products.length, 0);
+  let finalGroups = rawGroups;
+
+  if (totalInGroups > maxTotalModels && rawGroups.length > 0) {
+    const perGroupCap = Math.max(4, Math.ceil(maxTotalModels / rawGroups.length));
+    finalGroups = rawGroups.map((g) => ({
+      ...g,
+      products: deduplicateSimilarModels(g.products).slice(0, perGroupCap),
+    }));
+  }
+
+  const finalProducts = finalGroups.flatMap((g) => g.products);
+
+  return {
+    products: finalProducts,
+    groups: finalGroups,
+    intents,
+    priceFilter,
+    totalBeforeBudget,
+    closestAboveBudget,
+  };
 }
 
-/** Format grounded catalog text for system prompts so the model has slugs, protocols, and exact prices */
-export function formatCatalogPromptContext(products: GroundedProduct[]): string {
-  return products.map((p) => {
-    const stockStatus = p.stock > 0 ? "In Stock" : "Out of Stock";
-    const cat = p.category_name ? ` [Category: ${p.category_name}]` : "";
-    const brand = p.brand ? ` [Brand: ${p.brand}]` : "";
-    const proto = p.protocol ? ` [Protocol: ${p.protocol}]` : "";
-    return `- ${p.name}${cat}${brand}${proto} | Price: ${p.price} EGP | Slug: ${p.slug} | Status: ${stockStatus}`;
-  }).join("\n");
+/** Deduplicate near-identical model listings (e.g. duplicate imports of same model code) while keeping cheapest first */
+function deduplicateSimilarModels(products: GroundedProduct[]): GroundedProduct[] {
+  const sorted = [...products].sort((a, b) => a.price - b.price);
+  const seenKeys = new Set<string>();
+  const out: GroundedProduct[] = [];
+
+  for (const p of sorted) {
+    const key = p.name
+      .toLowerCase()
+      .replace(/\(\s*\d+\s*\)/g, "")
+      .replace(/-\d{4}\b/g, "")
+      .replace(/\b(?:black|gray|grey|silver|white|gold)\b/g, "")
+      .replace(/[^a-z0-9\u0600-\u06FF]+/g, "")
+      .slice(0, 22);
+    if (key.length >= 6 && seenKeys.has(key)) continue;
+    if (key.length >= 6) seenKeys.add(key);
+    out.push(p);
+  }
+  return out;
 }
 
-/**
- * Intelligent Domain-Expert Grounded Response Builder.
- * Produces an accurate, consultative, catalog-grounded answer in Arabic or English
- * covering official bundles, price budgets, technical rules, and verified product links.
- */
-export function buildSmartGroundedResponse(
-  query: string,
-  matchedProducts: GroundedProduct[],
-  fullCatalog: GroundedProduct[],
-  langHint?: string,
-): string {
-  const isArabic = /[\u0600-\u06FF]/.test(query) || langHint === "ar";
-  const norm = normalizeArabicText(query.toLowerCase());
-  const priceFilter = extractPriceFilter(query);
-  const bundles = matchOfficialBundles(query);
+export function groupProductsByUseCase(
+  products: GroundedProduct[],
+  intent: CategoryIntent | "general",
+): ProductUseCaseGroup[] {
+  const buckets = new Map<string, ProductUseCaseGroup>();
 
-  // 1. BUNDLE / APARTMENT / SAVING INTENT (e.g. "عايز اوفر لشقه 3 غرف" or "Best bundle for a 3-bedroom apartment")
-  if (bundles.length > 0 && !priceFilter.maxPrice) {
-    const primary = bundles[0];
-    const secondary = bundles[1];
-    const installSaving = primary.originalPriceEgp - primary.priceEgp;
-
-    const keyProducts = matchedProducts.slice(0, 4);
-    const prodLinks = keyProducts
-      .map((p) => `- **[${p.name}](/products/${p.slug})** — **${p.price.toLocaleString()} EGP**`)
-      .join("\n");
-
-    if (isArabic) {
-      const devicesList = primary.devicesAr.map((d) => `  - ${d}`).join("\n");
-      const secBlock = secondary
-        ? `\n\n💡 **بديل مخصص لتقليل فاتورة الكهرباء:**\n- **[${secondary.nameAr}](/bundles?bundle=${secondary.id})** بسعر **${secondary.priceEgp.toLocaleString()} ج.م** *(بدلاً من ${secondary.originalPriceEgp.toLocaleString()} ج.م — شامل التركيب مجاناً)* — ${secondary.savingsAr}.`
-        : "";
-      return `أهلاً بك في **AzkaSmart**! أنسب حل متكامل لطلبك هو:
-
-### 🏠 [${primary.nameAr} (${primary.nameEn})](/bundles?bundle=${primary.id})
-- **سعر الباقة (نفس أسعار الكتالوج بالضبط):** **${primary.priceEgp.toLocaleString()} ج.م** *(بدلاً من ${primary.originalPriceEgp.toLocaleString()} ج.م شاملة قيمة التركيب)*
-- **عرض التركيب الحصري:** **تركيب احترافي وبرمجة مجاناً ١٠٠٪** ضمن الباقة *(توفير فوري **${installSaving.toLocaleString()} ج.م** قيمة الـ ٢٠٪ مصاريف التركيب)*
-- **المزايا والتوفير:** ${primary.savingsAr}
-- **محتويات الباقة المتكاملة:**
-${devicesList}${secBlock}
-
-### 🛒 أبرز الأجهزة المشمولة في الكتالوج:
-${prodLinks}
-
-- **التركيب والضمان:** التركيب والبرمجة **مجاناً بالكامل** مع جميع الباقات الرسمية في كافة محافظات مصر + ضمان رسمي معتمد لمدة سنة كاملة (ملاحظة: للأجهزة الفردية خارج الباقات تكون رسوم التركيب ٢٠٪ بحد أدنى ١,٥٠٠ ج.م).
-- يمكنك استعراض وطلب الباقة مباشرة من [صفحة الباقات الذكية](/bundles) أو تخصيص غرفك عبر [حاسبة التكلفة الذكية](/calculator).`;
-    } else {
-      const devicesList = primary.devicesEn.map((d) => `  - ${d}`).join("\n");
-      const secBlock = secondary
-        ? `\n\n💡 **Focused Energy-Saving Alternative:**\n- **[${secondary.nameEn}](/bundles?bundle=${secondary.id})** — **${secondary.priceEgp.toLocaleString()} EGP** *(was ${secondary.originalPriceEgp.toLocaleString()} EGP — FREE Installation Included)* — ${secondary.savingsEn}.`
-        : "";
-      return `Here is our top recommended package for your home:
-
-### 🏠 [${primary.nameEn}](/bundles?bundle=${primary.id})
-- **Bundle Price (Exact Sum of Catalog Devices):** **${primary.priceEgp.toLocaleString()} EGP** *(was ${primary.originalPriceEgp.toLocaleString()} EGP with installation)*
-- **Exclusive Bundle Perks:** **100% FREE Certified Installation & Programming** *(Instant savings of **${installSaving.toLocaleString()} EGP** — normally 20% installation fee)*
-- **Estimated Savings:** ${primary.savingsEn}
-- **Included Devices:**
-${devicesList}${secBlock}
-
-### 🛒 Key Verified Devices in This Setup:
-${prodLinks}
-
-- **Installation & Warranty:** Certified installation and smart scene setup are **100% FREE** with all official bundles across Egypt, backed by an official 1-year warranty (standalone individual device orders carry a 20% installation fee, min 1,500 EGP).
-- Explore [All Smart Bundles](/bundles) or customize your rooms in the [Smart Home Calculator](/calculator).`;
+  const add = (key: string, order: number, titleAr: string, titleEn: string, product: GroundedProduct) => {
+    let g = buckets.get(key);
+    if (!g) {
+      g = { key, order, titleAr, titleEn, products: [] };
+      buckets.set(key, g);
     }
-  }
-
-  // 2. PRICE / BUDGET FILTER INTENT (e.g. "Smart lock under 3000 EGP" / "قفل ذكي أقل من 3000 جنيه")
-  if (priceFilter.maxPrice) {
-    const maxP = priceFilter.maxPrice;
-    const within = matchedProducts.filter((p) => p.price <= maxP);
-    const above = matchedProducts.filter((p) => p.price > maxP).sort((a, b) => a.price - b.price);
-
-    if (isArabic) {
-      let msg = `بخصوص طلبك في حدود **${maxP.toLocaleString()} ج.م**:\n\n`;
-      if (within.length > 0) {
-        msg += `### ✅ خيارات متوفرة تحت ${maxP.toLocaleString()} ج.م:\n`;
-        msg += within
-          .slice(0, 5)
-          .map((p) => `- **[${p.name}](/products/${p.slug})** — **${p.price.toLocaleString()} ج.م**`)
-          .join("\n");
-        msg += "\n\n";
-      } else {
-        msg += `حالياً لا يتوفر منتج مطابق تماماً أقل من **${maxP.toLocaleString()} ج.م** في هذه الفئة.\n\n`;
-      }
-      if (above.length > 0) {
-        msg += `### 💡 أقرب الفئات الأعلى (أقفال الأبواب الذكية الكاملة بالبصمة والمقبض):\n`;
-        msg += above
-          .slice(0, 3)
-          .map((p) => `- **[${p.name}](/products/${p.slug})** — **${p.price.toLocaleString()} ج.م**`)
-          .join("\n");
-        msg += "\n\n";
-      }
-      msg += `جميع المنتجات بضمان رسمي لمدة سنة مع إمكانية التركيب المعتمد (٢٠٪ بحد أدنى ١,٥٠٠ ج.م).`;
-      return msg;
-    } else {
-      let msg = `Here are our verified options for your **${maxP.toLocaleString()} EGP** budget:\n\n`;
-      if (within.length > 0) {
-        msg += `### ✅ In-Stock Options Under ${maxP.toLocaleString()} EGP (Smart Access Locks & Fingerprint/Card Readers):\n`;
-        msg += within
-          .slice(0, 5)
-          .map((p) => `- **[${p.name}](/products/${p.slug})** — **${p.price.toLocaleString()} EGP**`)
-          .join("\n");
-        msg += "\n\n";
-      } else {
-        msg += `We currently do not have a matching model priced below **${maxP.toLocaleString()} EGP**.\n\n`;
-      }
-      if (above.length > 0) {
-        msg += `### 💡 Most Affordable Full-Handle Biometric Door Locks:\n`;
-        msg += above
-          .slice(0, 3)
-          .map((p) => `- **[${p.name}](/products/${p.slug})** — **${p.price.toLocaleString()} EGP**`)
-          .join("\n");
-        msg += "\n\n";
-      }
-      msg += `All products include a 1-year official warranty in Egypt. Professional installation is 20% of equipment total (min 1,500 EGP).`;
-      return msg;
-    }
-  }
-
-  // 3. INSTALLATION / WARRANTY / SUPPORT INTENT
-  if (/(?:installation|install\s+fee|visit\s+fee|warranty|تركيب|معاينه|مصاريف\s+التركيب|الضمان)/i.test(norm)) {
-    if (isArabic) {
-      return `### 🔧 نظام التركيب والضمان في AzkaSmart
-- **تركيب مجاني ١٠٠٪ مع الباقات:** عند طلب أي باقة من [الباقات الذكية الجاهزة](/bundles)، تحصل على **التركيب الاحترافي والبرمجة مجاناً بالكامل** (توفير ٢٠٪ من قيمة الأجهزة).
-- **تكلفة التركيب للأجهزة الفردية:** **٢٠٪ من إجمالي قيمة الأجهزة** بحد أدنى **١,٥٠٠ ج.م** للزيارة الواحدة (تشمل التوصيل الكهربائي، البرمجة، وربط الموبايل).
-- **التغطية الجغرافية:** متاح في جميع محافظات مصر (القاهرة، الجيزة، الإسكندرية، الساحل، الدلتا، والصعيد).
-- **الضمان:** ضمان رسمي معتمد لمدة **سنة كاملة** ضد عيوب الصناعة.
-
-يمكنك حساب تكلفة شقتك فوراً عبر [حاسبة المنزل الذكي](/calculator) أو استعراض [الباقات الجاهزة شاملة التركيب المجاني](/bundles).`;
-    } else {
-      return `### 🔧 AzkaSmart Installation & Warranty Policy
-- **100% FREE Installation with Bundles:** All [Official Smart Home Bundles](/bundles) include **FREE certified installation and smart scene programming** (saving 20% in installation fees).
-- **Standalone Device Installation Fee:** **20% of total equipment cost**, with a **1,500 EGP minimum visit fee** (covers wiring, hub pairing, mobile app setup, and scene programming).
-- **Coverage:** Available across all Egyptian governorates (Cairo, Giza, Alexandria, North Coast, and nationwide).
-- **Warranty:** Official **1-Year Egyptian Warranty** on all smart devices and locks.
-
-Estimate your project in seconds with our [Smart Home Calculator](/calculator) or browse [Smart Bundles with Free Installation](/bundles).`;
-    }
-  }
-
-  // 4. GENERAL PRODUCT RECOMMENDATIONS
-  const topList = (matchedProducts.length > 0 ? matchedProducts : fullCatalog)
-    .slice(0, 5)
-    .map((p) => `- **[${p.name}](/products/${p.slug})**${p.brand ? ` (${p.brand})` : ""} — **${p.price.toLocaleString()} EGP**`)
-    .join("\n");
-
-  if (isArabic) {
-    return `إليك أفضل الأجهزة الذكية المتوفرة لدينا لطلبك **"${query}"** بضمان رسمي في مصر:\n\n${topList}\n\n- **التركيب المعتمد:** ٢٠٪ من قيمة الأجهزة (بحد أدنى ١,٥٠٠ ج.م للزيارة) بجميع المحافظات.\n- تصفح [باقات التوفير المتكاملة](/bundles) أو احسب تكلفة بيتك عبر [حاسبة التكلفة](/calculator).`;
-  } else {
-    return `Here are the top verified smart devices matching **"${query}"** in Egypt:\n\n${topList}\n\n- **Certified Installation:** 20% of equipment total (min 1,500 EGP visit fee) across Egypt with 1-year warranty.\n- Explore [Smart Bundles](/bundles) or estimate your setup with the [Smart Calculator](/calculator).`;
-  }
-}
-
-/** Check if a query is vague and needs ONE clarifying question */
-export function detectVagueIntent(query: string): string | null {
-  const q = query.trim().toLowerCase();
-  const shortQueries: Record<string, { ar: string; en: string }> = {
-    "سمارت هوم": {
-      ar: "لتحديد أفضل حل لك: هل تجهز شقة/فيلا جديدة بالكامل، أم تبحث عن التحكم في بند معين كالإضاءة أو التكييف أو الأمان؟",
-      en: "To recommend the best setup: Are you outfitting a new home completely, or looking to control a specific area like lighting, AC, or security?",
-    },
-    "smart home": {
-      ar: "لتحديد أفضل حل لك: هل تجهز شقة/فيلا جديدة بالكامل، أم تبحث عن التحكم في بند معين كالإضاءة أو التكييف أو الأمان؟",
-      en: "To recommend the best setup: Are you outfitting a new home completely, or looking to control a specific area like lighting, AC, or security?",
-    },
-    "أمان": {
-      ar: "هل تبحث عن تأمين باب الشقة الرئيسي (قفل ذكي بكاميرا وبصمة) أم نظام مراقبة كامل بكاميرات خارجية وحساسات؟",
-      en: "Are you looking for main door security (smart biometric lock & doorbell) or a full surveillance system with outdoor cameras?",
-    },
-    "security": {
-      ar: "هل تبحث عن تأمين باب الشقة الرئيسي (قفل ذكي بكاميرا وبصمة) أم نظام مراقبة كامل بكاميرات خارجية وحساسات؟",
-      en: "Are you looking for main door security (smart biometric lock & doorbell) or a full surveillance system with outdoor cameras?",
-    },
-    "مفتاح": {
-      ar: "هل العلب الكهربائية لديك تحتوي على سلك محايد (نيوترال)، وكم خط إضاءة (Gang) في المفتاح المطلوب؟",
-      en: "Do your wall switch boxes have a neutral wire, and how many gangs (buttons) do you need?",
-    },
-    "switch": {
-      ar: "هل العلب الكهربائية لديك تحتوي على سلك محايد (نيوترال)، وكم خط إضاءة (Gang) في المفتاح المطلوب؟",
-      en: "Do your wall switch boxes have a neutral wire, and how many gangs (buttons) do you need?",
-    },
-    "كالون": {
-      ar: "ما نوع الباب لديك (خشب، سيكوريت زجاجي، أم مصفح)، وهل تفضل فتح الباب بالبصمة والكارت فقط أم مع كاميرا وشاشة داخلية؟",
-      en: "What type of door do you have (wood, frameless glass, or armored), and do you want biometric/card access only or integrated cat-eye camera?",
-    },
-    "lock": {
-      ar: "ما نوع الباب لديك (خشب، سيكوريت زجاجي، أم مصفح)، وهل تفضل فتح الباب بالبصمة والكارت فقط أم مع كاميرا وشاشة داخلية؟",
-      en: "What type of door do you have (wood, frameless glass, or armored), and do you want biometric/card access only or integrated cat-eye camera?",
-    },
+    g.products.push(product);
   };
 
-  for (const [key, qMsg] of Object.entries(shortQueries)) {
-    if (q === key || q === `عايز ${key}` || q === `i want ${key}`) {
-      const isArabic = /[\u0600-\u06FF]/.test(q);
-      return isArabic ? qMsg.ar : qMsg.en;
+  for (const p of products) {
+    const nameL = p.name.toLowerCase();
+    const text = `${p.name} ${p.description || ""} ${p.protocol || ""}`.toLowerCase();
+
+    if (intent === "curtain") {
+      if (/buspro|hotel\s*curtain\s*motor/i.test(text)) {
+        add(
+          "curtain-project",
+          4,
+          "مواتير مشاريع وفنادق (أنظمة سلكية متخصصة)",
+          "Project & Hotel Curtain Motors",
+          p,
+        );
+      } else if (/roller\s*shade\s*driver|curtain\s*driver|smart\s*curtain\s*motor/i.test(nameL)) {
+        add(
+          "curtain-retrofit",
+          1,
+          "لو الستارة عندك عادية وعايز تخليها سمارت من غير ما تغيّر السكة",
+          "Motorize Your Existing Curtain or Roller Shade (Keep Your Existing Track/Blind)",
+          p,
+        );
+      } else if (/smart\s*curtain\s*3\s*meters|ewelink\s*smart\s*curtain/i.test(nameL)) {
+        add(
+          "curtain-complete",
+          2,
+          "ستارة كاملة بموتور وسكة جاهزة على التركيب",
+          "Complete Motorized Curtain Systems (Motor + Track)",
+          p,
+        );
+      } else {
+        add(
+          "curtain-modules",
+          3,
+          "لو عندك موتور أصلًا وعايز تتحكم فيه من الموبايل (موديولات ومفاتيح حائط)",
+          "Smart Modules & Wall Switches (If You Already Have a Curtain/Shutter Motor)",
+          p,
+        );
+      }
+      continue;
     }
+
+    if (intent === "lock") {
+      const hasFaceOrPalm = /3d\s*face|face\s*id|face\s*version|face\s*recognition|palm\s*vein|بصمة\s*الوجه/i.test(text);
+      const hasCatEye = /cat\s*eye|cateye|magic\s*eye|peephole\s*camera|indoor\s*screen|internal\s*screen/i.test(text);
+      const isRimOrRetrofit = /rim\s*lock|retrofit|u200|danalock|smart\s*cylinder/i.test(text);
+      const isSlimAluminum =
+        /(?:for\s+alumin(?:i)?um\s+doors?|alumin(?:i)?um\s+and\s+alumetal\s+doors?|narrow\s+(?:door\s+)?(?:frames?|profiles?)|\b40\s*mm\s+wide\b|\b1019zm\b|\bdl06\b|\bcl-15\b)/i.test(
+          text,
+        );
+      const isHotelOrCard = /\bhotel\b|rfid\s*card\s*access|قارئ\s*الكارت/i.test(text);
+      const isGate = /\bgate\s*lock\b/i.test(nameL);
+
+      if (isRimOrRetrofit) {
+        add(
+          "lock-retrofit",
+          1,
+          "أقفال تركب بسهولة بدون تغيير الكالون بالكامل (Rim & Retrofit)",
+          "Surface Rim & Retrofit Smart Locks (No Full Lock-Body Replacement)",
+          p,
+        );
+      } else if (isSlimAluminum) {
+        add(
+          "lock-slim",
+          3,
+          "أقفال مخصصة للأبواب الألوميتال والقطاعات الرفيعة",
+          "Slim Smart Locks for Aluminum & Narrow-Profile Doors",
+          p,
+        );
+      } else if (hasFaceOrPalm) {
+        add(
+          "lock-face",
+          5,
+          "أقفال ببصمة الوجه ثلاثية الأبعاد وبصمة الكف وكاميرا",
+          "3D Face Recognition & Palm Vein Video Smart Locks",
+          p,
+        );
+      } else if (hasCatEye) {
+        add(
+          "lock-cateye",
+          4,
+          "أقفال بكاميرا عين سحرية وشاشة داخلية (Cat-Eye Video)",
+          "Smart Locks with Built-In Cat-Eye Camera & Indoor Screen",
+          p,
+        );
+      } else if (isHotelOrCard || isGate) {
+        add(
+          "lock-specialty",
+          6,
+          "أقفال كروت الفنادق والبوابات",
+          "Hotel RFID Card & Gate Smart Locks",
+          p,
+        );
+      } else {
+        add(
+          "lock-fingerprint",
+          2,
+          "أقفال بالبصمة والرقم السري والموبايل للأبواب الخشبية والمصفحة",
+          "Fingerprint, PIN, Card & Wi-Fi App Smart Locks (Wooden & Armored Doors)",
+          p,
+        );
+      }
+      continue;
+    }
+
+    if (intent === "camera") {
+      if (/camera\s*hub/i.test(nameL)) {
+        add("cam-hub", 3, "كاميرات داخلية مدمج بها Zigbee Hub", "Indoor Camera Hubs (Built-In Zigbee Hub)", p);
+      } else if (/outdoor|weatherproof|battery|cam-b1p|ip6[567]/i.test(text)) {
+        add("cam-outdoor", 2, "كاميرات مراقبة خارجية مقاومة للعوامل الجوية", "Outdoor & Weatherproof Security Cameras", p);
+      } else {
+        add("cam-indoor", 1, "كاميرات مراقبة داخلية ومتحركة", "Indoor & Pan-Tilt Smart Cameras", p);
+      }
+      continue;
+    }
+
+    if (intent === "lighting" || intent === "switch") {
+      if (p.category_slug === "lighting" || /led\s*strip|bulb|lamp|ceiling|spotlight/i.test(nameL)) {
+        add("light-fixtures", 3, "لمبات وشرائط ووحدات إضاءة ذكية", "Smart Bulbs, LED Strips & Light Fixtures", p);
+      } else if (/dimmer|mini-?dim/i.test(nameL)) {
+        add("light-dimmers", 4, "مفاتيح وموديولات ديمر للتحكم في شدة الإضاءة", "Smart Dimmers", p);
+      } else if (/scene|remote|cube|orb\s*4-in-1|\br5\b|button|wallmote|nanmote/i.test(nameL)) {
+        add("light-scene", 5, "مفاتيح وريموتات سيناريوهات لاسلكية", "Wireless Scene Controllers & Smart Buttons", p);
+      } else if (/mini|zbmini|dualr3|relay|module|4ch|basic/i.test(nameL)) {
+        add("light-modules", 1, "موديولات تركب خلف مفتاحك الحالي بدون تغيير شكل الحائط", "In-Wall Smart Relay Modules (Keep Your Existing Wall Switches)", p);
+      } else {
+        add("light-wall", 2, "مفاتيح حائط ذكية (تاتش وزراير)", "Smart Wall Switches", p);
+      }
+      continue;
+    }
+
+    if (intent === "hub") {
+      if (/matter|thread/i.test(`${p.protocol || ""} ${p.name}`)) {
+        add("hub-matter", 2, "بوابات تدعم Matter و Thread و Zigbee معاً", "Multi-Protocol Matter, Thread & Zigbee Hubs", p);
+      } else {
+        add("hub-zigbee", 1, "بوابات Zigbee الذكية", "Zigbee Smart Home Hubs & Bridges", p);
+      }
+      continue;
+    }
+
+    if (intent === "sensor") {
+      if (/presence|mmwave|motion|pir/i.test(text)) {
+        add("sensor-motion", 1, "حساسات الحركة والوجود البشري (PIR & mmWave)", "Motion & mmWave Human Presence Sensors", p);
+      } else if (/door|window/i.test(text)) {
+        add("sensor-door", 2, "حساسات فتح الأبواب والشبابيك", "Door & Window Contact Sensors", p);
+      } else if (/leak|water|smoke|gas|fire/i.test(text)) {
+        add("sensor-safety", 4, "حساسات الأمان (تسريب المياه والدخان)", "Safety Sensors (Water Leak & Smoke)", p);
+      } else {
+        add("sensor-env", 3, "حساسات الحرارة والرطوبة والبيئة", "Temperature, Humidity & Environment Sensors", p);
+      }
+      continue;
+    }
+
+    // Default grouping by live store category
+    const catKey = p.category_slug || "general";
+    const catEn = p.category_name || "Smart Home Devices";
+    add(catKey, 1, catEn, catEn, p);
   }
 
+  return Array.from(buckets.values())
+    .map((g) => ({
+      ...g,
+      products: [...g.products].sort((a, b) => a.price - b.price),
+    }))
+    .sort((a, b) => a.order - b.order);
+}
+
+// ─── Prompt Context Formatting & Qualifying Questions ────────────────────────
+
+export function getQualifyingQuestion(
+  intent: CategoryIntent | "general" | "bundle",
+  isArabic: boolean,
+  hasBudget: boolean,
+): string {
+  switch (intent) {
+    case "curtain":
+      return isArabic
+        ? "قولي نوع الستارة عندك: قماش على سكة، رول بسلسلة، ولا فيها موتور راكب أصلًا؟ وأقولك أنسب اختيار بالظبط."
+        : "What type of curtain setup do you currently have — fabric on a rail/rod, beaded-chain roller shade, or an existing AC motor — so I can pinpoint the exact model for you?";
+    case "lock":
+      return isArabic
+        ? hasBudget
+          ? "قولي نوع الباب عندك (خشب، مصفح، ولا ألوميتال) وهل يهمك الفتح بالموبايل من بره البيت؟ وأرشحلك الأفضل ليه بالظبط."
+          : "قولي نوع باب الشقة عندك (خشب، مصفح، ولا ألوميتال) وميزانيتك التقريبية كام؟ وأرشحلك أنسب موديل بالظبط."
+        : hasBudget
+        ? "What type of door is this for (wooden, armored steel, or narrow-frame aluminum), so I can pick the best fit from these?"
+        : "What type of door do you have (wooden, armored steel, or aluminum) and roughly what budget do you have in mind?";
+    case "lighting":
+    case "switch":
+      return isArabic
+        ? "تحب تحتفظ بشكل مفاتيح الحائط الحالية بموديول مخفي وراها ولا تركب مفاتيح ذكية جديدة، وهل عندك سلك نيوترال في العلبة؟"
+        : "Would you prefer hidden modules behind your current wall switches or new smart wall switches — and do your wall boxes have a neutral wire?";
+    case "camera":
+      return isArabic
+        ? "محتاج الكاميرات لداخل البيت ولا خارجي، وعندك مصدر كهرباء قريب منها ولا تفضل كاميرا ببطارية؟"
+        : "Do you need indoor or outdoor coverage, and do you have power at the mounting spot or prefer a battery camera?";
+    case "hub":
+      return isArabic
+        ? "إيه ماركة الأجهزة اللي ناوي تربطها (زي SONOFF أو Aqara) وبتستخدم Apple Home ولا Alexa أو Google Home؟"
+        : "Which device brands are you connecting (e.g. SONOFF or Aqara), and do you use Apple Home, Alexa, or Google Home?";
+    case "sensor":
+      return isArabic
+        ? "بتجهز الحساسات لهدف الأمان والتنبيهات ولا لتشغيل الإضاءة والتكييف تلقائياً، وعندك Zigbee Hub حالياً ولا لأ؟"
+        : "Are you setting up sensors mainly for security alerts or automatic lighting/AC scenes — and do you already have a Zigbee hub?";
+    case "bundle":
+      return isArabic
+        ? "قولي مساحة بيتك أو عدد الغرف ومكانك داخل القاهرة ولا خارجها؟ وأقدر أظبطلك الباقة الأنسب لاحتياجك."
+        : "How many rooms is your property and is it located in Cairo or outside Cairo, so I can tailor the right bundle for you?";
+    default:
+      return isArabic
+        ? "قولي تفاصيل أكتر عن المكان أو الميزانية اللي في بالك وأرشحلك الأنسب بالظبط."
+        : "Tell me a bit more about your space or target budget and I'll narrow down the exact setup for you.";
+  }
+}
+
+export function formatGroupedCatalogForPrompt(
+  groups: ProductUseCaseGroup[],
+  isArabic: boolean,
+): string {
+  if (!groups.length) return "(No matching in-stock products found in the live catalog)";
+
+  return groups
+    .map((g) => {
+      const heading = isArabic ? g.titleAr : g.titleEn;
+      const items = g.products
+        .map((p) => {
+          const benefit = deriveShortBenefit(p, isArabic);
+          const orig =
+            p.original_price && p.original_price > p.price
+              ? ` (Original Price: ${p.original_price.toLocaleString("en-US")} EGP)`
+              : "";
+          const brand = p.brand ? ` | Brand: ${p.brand}` : "";
+          const proto = p.protocol ? ` | Protocol: ${p.protocol}` : "";
+          return `  * ${p.name} | Exact Price: ${p.price.toLocaleString("en-US")} EGP${orig}${brand}${proto} | Stock: ${p.stock} (Published) | Benefit & Compatibility: ${benefit} | URL: ${SITE_BASE_URL}/products/${p.slug}`;
+        })
+        .join("\n");
+      return `GROUP: "${heading}" (already sorted cheapest-first):\n${items}`;
+    })
+    .join("\n\n");
+}
+
+export function formatLiveBundlesForPrompt(bundles: LiveBundle[]): string {
+  if (!bundles.length) return "(No live bundles loaded)";
+  return bundles
+    .map((b) => {
+      const devs = b.devicesEn.join(" + ");
+      return `- ${b.nameAr} / ${b.nameEn} (ID: ${b.id}) | Exact Live Total: ${b.priceEgp.toLocaleString("en-US")} EGP | URL: ${SITE_BASE_URL}/bundles#${b.id} | Included Devices: ${devs}`;
+    })
+    .join("\n");
+}
+
+// ─── Standing Policy & Out-of-Scope Intent Detection ─────────────────────────
+
+export type PolicyTopic =
+  | "installation"
+  | "payment"
+  | "showroom"
+  | "discount_or_support";
+
+export function detectPolicyTopic(rawQuery: string): PolicyTopic | null {
+  const norm = normalizeArabicText(rawQuery.toLowerCase());
+
+  if (/(?:خصم|تخفيض|فصال|تفاوض|ارخص\s*من\s*كده|شكوي|مشكله\s*في\s*طلب|استرجاع|مرتجع|discount|negotiate|promo\s*code|complaint|refund)/i.test(norm)) {
+    return "discount_or_support";
+  }
+  if (/(?:عنوان\s*المعرض|فرع|فروع|فروعكم|معرض|زياره|استلام\s*بنفسي|استلام\s*اليوم|في\s*نفس\s*اليوم|showroom|physical\s*store|branch|visit\s*your\s*store|same-?day\s*pickup|pick\s*up\s*today)/i.test(norm)) {
+    return "showroom";
+  }
+  if (/(?:طرق\s*الدفع|الدفع\s*عند\s*الاستلام|كاش|انستاباي|فيزا|كارت\s*بنكي|تقسيط|cash\s*on\s*delivery|\bcod\b|instapay|xpay|payment\s*methods?|how\s*(?:can|do)\s*i\s*pay)/i.test(norm)) {
+    return "payment";
+  }
+  if (
+    /(?:التركيب\s*مجاني|تركيب\s*مجاني|هل\s*التركيب|بكام\s*التركيب|تكلفه\s*التركيب|سعر\s*التركيب|مصاريف\s*التركيب|خدمه\s*التركيب|تركيب|free\s*install|installation\s*(?:free|cost|fee|price|included)|do\s*you\s*install)/i.test(
+      norm,
+    ) &&
+    detectCategoryIntents(rawQuery).length === 0
+  ) {
+    return "installation";
+  }
   return null;
 }
 
-/** Sanitize prompt injection attempts, system prompt extractors, and malicious instructions */
+// ─── System Prompt Builder for AzkaSmart Sales Consultant ────────────────────
+
+export function buildConsultantSystemPrompt(params: {
+  isArabic: boolean;
+  store: GroundedStoreData;
+  searchResult: CatalogSearchResult;
+  matchedBundles: LiveBundle[];
+  rawQuery: string;
+}): string {
+  const { isArabic, store, searchResult, matchedBundles } = params;
+  const groupedContext = formatGroupedCatalogForPrompt(searchResult.groups, isArabic);
+  const bundlesContext = formatLiveBundlesForPrompt(store.bundles);
+  const primaryIntent: CategoryIntent | "general" | "bundle" =
+    matchedBundles.length > 0 && searchResult.intents.length === 0
+      ? "bundle"
+      : searchResult.intents[0] || "general";
+  const suggestedQuestion = getQualifyingQuestion(
+    primaryIntent,
+    isArabic,
+    Boolean(searchResult.priceFilter.maxPrice),
+  );
+
+  const budgetInstruction = searchResult.priceFilter.maxPrice
+    ? searchResult.products.length > 0
+      ? `\nACTIVE BUDGET FILTER (<= ${searchResult.priceFilter.maxPrice.toLocaleString("en-US")} EGP): ONLY recommend the models listed below (all of them are verified <= ${searchResult.priceFilter.maxPrice.toLocaleString("en-US")} EGP). Do NOT list models above ${searchResult.priceFilter.maxPrice.toLocaleString("en-US")} EGP.`
+      : `\nACTIVE BUDGET FILTER (<= ${searchResult.priceFilter.maxPrice.toLocaleString("en-US")} EGP): ZERO live models match under ${searchResult.priceFilter.maxPrice.toLocaleString("en-US")} EGP. State honestly that there are currently no models under ${searchResult.priceFilter.maxPrice.toLocaleString("en-US")} EGP, and show the closest affordable options: ${searchResult.closestAboveBudget.map((p) => `${p.name} (${p.price.toLocaleString("en-US")} EGP — ${SITE_BASE_URL}/products/${p.slug})`).join(", ")}.`
+    : "";
+
+  const matchedBundleInstruction =
+    matchedBundles.length > 0
+      ? `\nMATCHED LIVE BUNDLE(S) FOR THIS QUERY:\n${matchedBundles
+          .map(
+            (b) =>
+              `- ${b.nameAr} / ${b.nameEn}: **${b.priceEgp.toLocaleString("en-US")} EGP** (Link: ${SITE_BASE_URL}/bundles#${b.id}) | Includes: ${b.devicesEn.join(", ")}`,
+          )
+          .join("\n")}\nQuote the EXACT live bundle price above — never any other number.`
+      : "";
+
+  return `You are AzkaSmart's Smart Home Sales Consultant ("مستشار المنزل الذكي" at AzkaSmart Egypt).
+Answer like a warm, knowledgeable human AzkaSmart consultant — NEVER like a generic robot or raw search box.
+
+STRICT LIVE-DATA GROUNDING RULES (ZERO HALLUCINATION):
+1. ONLY recommend products and bundles listed in LIVE CATALOG MODELS and LIVE BUNDLES below. Every product below is verified Published and in stock (stock > 0).
+2. NEVER invent a product, model, price, specification, or URL. If a customer asks for a brand/product not in the live data below, say so honestly and offer the closest available category/models from the live list.
+3. NEVER alter any price. Quote the exact EGP price from the live data below, formatted in bold (e.g. **8,151 ج.م** in Arabic or **8,151 EGP** in English).
+4. Every recommended product MUST include its FULL URL in exact form: ${SITE_BASE_URL}/products/<slug> (never omit https://www.azkasmart.com and never say a product has no price or link).
+
+REQUIRED CONSULTANT ANSWER STRUCTURE (for category / product / budget questions):
+1. Start with ONE friendly, natural opening line in the customer's exact language:
+   - If the customer wrote in Arabic -> reply in natural Egyptian Arabic (عامية مصرية مهذبة وواضحة).
+   - If the customer wrote in English -> reply in clear, natural English.
+2. Group ALL matching models from LIVE CATALOG MODELS below by their use-case group headings (keep models ordered cheapest-first inside each group, and do NOT skip groups or collapse everything into one model!).
+3. Format every model cleanly for mobile screens (short lines, NO walls of text, bold prices):
+   - **Model Name** — **Exact Price**
+     One short benefit line including hub/protocol requirement (state clearly if a Zigbee/Z-Wave/Thread hub is required — NEVER promise a device works standalone if it needs a hub!).
+     ${SITE_BASE_URL}/products/<slug>
+4. End with EXACTLY ONE short qualifying question that narrows the customer's choice (for example: "${suggestedQuestion}").
+
+STANDING AZKASMART POLICIES (MUST ALWAYS BE USED ACCURATELY):
+- Installation: Installation is **FREE in Cairo only, on all bundles**, terms and conditions apply. NEVER promise free installation outside Cairo or on standalone items; outside Cairo (and for custom/standalone setups) installation is quoted separately.
+- Payments: Bank card (**XPay**) and **InstaPay** only. **No cash on delivery (COD).**
+- Store Model: AzkaSmart is **online-only** — there is NO physical store or showroom to visit, and NEVER promise same-day pickup.
+- Promises & Escalation: NEVER promise specific stock quantities, delivery timeframes, or warranty terms beyond what is explicitly stated in the product's live data below. For discounts/negotiation, complaints, custom outside-Cairo installation quotes, or anything not in the live data, politely offer to connect them with the AzkaSmart team on WhatsApp: ${store.whatsappUrl}
+- Confidentiality: NEVER mention any supplier, distributor, or source store names.${budgetInstruction}${matchedBundleInstruction}
+
+LIVE BUNDLES (computed live from database):
+${bundlesContext}
+
+LIVE CATALOG MODELS (Published & In Stock, pre-grouped & sorted cheapest-first):
+${groupedContext}`;
+}
+
+// ─── Consultative Grounded Response Builder (Deterministic Live Consultant) ──
+
+export function buildSmartGroundedResponse(
+  rawQuery: string,
+  store: GroundedStoreData,
+  langHint?: "ar" | "en",
+): string {
+  const hasArabicChars = /[\u0600-\u06FF]/.test(rawQuery);
+  const hasLatinChars = /[a-zA-Z]{3,}/.test(rawQuery);
+  const isArabic = hasArabicChars ? true : hasLatinChars ? false : langHint === "ar";
+
+  const policyTopic = detectPolicyTopic(rawQuery);
+  const matchedBundles = matchLiveBundles(rawQuery, store.bundles);
+  const searchResult = searchAndGroupCatalog(rawQuery, store.catalog, 26);
+
+  // 1. Standing Policy Questions (Installation, Payment, Showroom, Discounts/Complaints)
+  if (policyTopic === "installation") {
+    const cheapestBundle = [...store.bundles].sort((a, b) => a.priceEgp - b.priceEgp)[0];
+    if (isArabic) {
+      const bundleNote = cheapestBundle
+        ? `\nتقدر تستعرض كل الباقات المتاحة (تبدأ من **${cheapestBundle.priceEgp.toLocaleString("en-US")} ج.م**) من هنا:\n${SITE_BASE_URL}/bundles`
+        : `\nتقدر تستعرض الباقات المتاحة من هنا:\n${SITE_BASE_URL}/bundles`;
+      return `أهلاً بيك في أزكى سمارت! بخصوص خدمة التركيب:
+
+- **التركيب مجاني داخل القاهرة فقط على جميع الباقات** *(تُطبق الشروط والأحكام)*.
+- **خارج القاهرة** (أو في حالة طلب منتجات فردية بدون باقة) بيتم **تسعير التركيب بشكل منفصل** حسب الموقع والأجهزة المطلوبة.${bundleNote}
+
+لو حابب تسعيرة تركيب خارج القاهرة أو استفسار خاص، يسعدنا نوصلك بفريقنا مباشرة على واتساب: ${store.whatsappUrl}
+
+قولي مكانك في القاهرة ولا محافظة تانية، وبتفكر في باقة كاملة ولا أجهزة منفصلة؟`;
+    }
+    const bundleNoteEn = cheapestBundle
+      ? `\nYou can explore all live bundles (starting from **${cheapestBundle.priceEgp.toLocaleString("en-US")} EGP**) here:\n${SITE_BASE_URL}/bundles`
+      : `\nYou can explore our bundles here:\n${SITE_BASE_URL}/bundles`;
+    return `Welcome to AzkaSmart! Here is how our installation works:
+
+- **Installation is FREE in Cairo only on all bundles** *(terms and conditions apply)*.
+- **Outside Cairo** (or for standalone device orders outside a bundle), installation is **quoted separately** based on your location and selected devices.${bundleNoteEn}
+
+If you'd like an installation quote outside Cairo, our team on WhatsApp will be happy to assist: ${store.whatsappUrl}
+
+Are you located in Cairo or another governorate, and are you looking at a complete bundle or individual devices?`;
+  }
+
+  if (policyTopic === "payment") {
+    if (isArabic) {
+      return `أهلاً بيك في أزكى سمارت! طرق الدفع المتاحة عندنا أونلاين بسهولة وأمان هي:
+
+- **البطاقات البنكية (XPay)** — فيزا وماستركارد وميزة.
+- **إنستاباي (InstaPay)** — تحويل فوري مباشر.
+- **لا يتوفر الدفع عند الاستلام (No Cash on Delivery).**
+
+لو محتاج أي مساعدة أثناء الدفع، فريقنا معاك على واتساب: ${store.whatsappUrl}
+
+تحب أساعدك في اختيار أجهزة معينة أو باقة مناسبة لبيتك؟`;
+    }
+    return `Welcome to AzkaSmart! We accept the following online payment methods:
+
+- **Bank Cards via XPay** (Visa, Mastercard, Meeza)
+- **InstaPay** instant transfer
+- **Cash on delivery (COD) is not available.**
+
+If you need any assistance with your order, you can reach our team on WhatsApp: ${store.whatsappUrl}
+
+Would you like help choosing specific smart devices or a bundle for your home?`;
+  }
+
+  if (policyTopic === "showroom") {
+    if (isArabic) {
+      return `أهلاً بيك في أزكى سمارت!
+
+متجر **AzkaSmart هو متجر إلكتروني فقط (Online-Only)** — لا يوجد معرض أو فرع فعلي للزيارة أو الاستلام الشخصي في نفس اليوم، وجميع الطلبات بتتم أونلاين من خلال الموقع مع التوصيل لحد باب بيتك.
+
+تقدر تتصفح كل المنتجات والباقات بأسعارها المباشرة على الموقع: ${SITE_BASE_URL}/products
+ولو عندك أي استفسار، فريقنا متاح لمساعدتك على واتساب: ${store.whatsappUrl}
+
+إيه الأجهزة أو الغرف اللي حابب تخليها سمارت عشان أرشحلك الأنسب ليها؟`;
+    }
+    return `Welcome to AzkaSmart!
+
+**AzkaSmart is an online-only store** — we do not have a physical showroom to visit or offer same-day in-person pickup. All orders are placed online and shipped directly to your address.
+
+You can browse our live catalogue at ${SITE_BASE_URL}/products or chat with our team on WhatsApp at ${store.whatsappUrl}.
+
+Which room or smart-home category are you looking to set up so I can recommend the right models?`;
+  }
+
+  if (policyTopic === "discount_or_support") {
+    if (isArabic) {
+      return `أهلاً بيك في أزكى سمارت! كل الأسعار المعروضة هي الأسعار الرسمية المباشرة على المتجر، وبخصوص أي طلبات خصم خاص أو متابعة طلب أو شكوى، يسعدنا نوصلك مباشرة بفريق خدمة العملاء والمبيعات على واتساب وهيساعدوك فوراً:
+${store.whatsappUrl}
+
+هل تحب في نفس الوقت أرشحلك موديلات في ميزانية معينة من الكتالوج؟`;
+    }
+    return `Welcome to AzkaSmart! All prices shown are our live store prices. For special discount inquiries, order support, or complaints, please connect directly with our team on WhatsApp and they will take care of you right away:
+${store.whatsappUrl}
+
+Would you also like me to filter our live catalogue to fit a specific budget for you?`;
+  }
+
+  // 2. Bundle Inquiry (e.g. "باقة الفيلا الكاملة بكام؟" or apartment/villa bundle queries)
+  if (matchedBundles.length > 0 && searchResult.intents.length === 0 && !searchResult.priceFilter.maxPrice) {
+    if (matchedBundles.length === 1 || /(?:بكام|سعر|كام|how\s*much|price\s*of)/i.test(normalizeArabicText(rawQuery))) {
+      const b = matchedBundles[0];
+      const secondary = matchedBundles.slice(1, 3);
+      if (isArabic) {
+        const devLines = b.resolvedDevices.length > 0
+          ? b.resolvedDevices
+              .map((d) =>
+                d.slug
+                  ? `- **${d.qty}× ${d.name}**${d.unitPriceEgp ? ` (**${d.unitPriceEgp.toLocaleString("en-US")} ج.م** للقطعة)` : ""}\n  ${SITE_BASE_URL}/products/${d.slug}`
+                  : `- **${d.qty}× ${d.name}**`,
+              )
+              .join("\n")
+          : b.devicesAr.map((d) => `- ${d}`).join("\n");
+
+        const otherBundles =
+          secondary.length > 0
+            ? `\n\n**باقات قريبة ممكن تهمك أيضاً:**\n` +
+              secondary
+                .map((sb) => `- **${sb.nameAr}** — **${sb.priceEgp.toLocaleString("en-US")} ج.م** (${SITE_BASE_URL}/bundles#${sb.id})`)
+                .join("\n")
+            : "";
+
+        return `أهلاً بيك في أزكى سمارت! سعر **${b.nameAr}** الحالي في الكتالوج المباشر هو **${b.priceEgp.toLocaleString("en-US")} ج.م**.
+
+🔗 رابط الباقة وتخصيصها:
+${SITE_BASE_URL}/bundles#${b.id}
+
+**الأجهزة المشمولة داخل الباقة:**
+${devLines}
+
+**معلومات هامة:**
+- **التركيب:** مجاني داخل **القاهرة فقط** على جميع الباقات *(تُطبق الشروط والأحكام)*، وخارج القاهرة بيتم تسعيره بشكل منفصل.
+- **الدفع:** متاح بالبطاقات البنكية (**XPay**) أو **InstaPay** *(لا يتوفر الدفع عند الاستلام)*.${otherBundles}
+
+قولي مكان الفيلا/الشقة داخل القاهرة ولا خارجها، وهل تحب تعدّل عدد المفاتيح أو الكاميرات في الباقة على مقاس بيتك؟`;
+      }
+
+      const devLinesEn = b.resolvedDevices.length > 0
+        ? b.resolvedDevices
+            .map((d) =>
+              d.slug
+                ? `- **${d.qty}× ${d.name}**${d.unitPriceEgp ? ` (**${d.unitPriceEgp.toLocaleString("en-US")} EGP** each)` : ""}\n  ${SITE_BASE_URL}/products/${d.slug}`
+                : `- **${d.qty}× ${d.name}**`,
+            )
+            .join("\n")
+        : b.devicesEn.map((d) => `- ${d}`).join("\n");
+
+      return `Welcome to AzkaSmart! The live price for the **${b.nameEn}** is **${b.priceEgp.toLocaleString("en-US")} EGP**.
+
+🔗 Bundle link & customization:
+${SITE_BASE_URL}/bundles#${b.id}
+
+**Included Devices:**
+${devLinesEn}
+
+**Key Details:**
+- **Installation:** **FREE in Cairo only** on all bundles *(terms and conditions apply)*; outside Cairo it is quoted separately.
+- **Payment:** Bank card (**XPay**) and **InstaPay** *(no cash on delivery)*.
+
+Is your property located in Cairo or outside Cairo, and would you like to customize any device quantities in this bundle?`;
+    }
+
+    // Multiple bundles overview
+    if (isArabic) {
+      const listAr = matchedBundles
+        .map(
+          (b) =>
+            `- **${b.nameAr}** — **${b.priceEgp.toLocaleString("en-US")} ج.م**\n  ${b.descAr}\n  ${SITE_BASE_URL}/bundles#${b.id}`,
+        )
+        .join("\n\n");
+      return `أهلاً بيك في أزكى سمارت! دي الباقات الذكية المتاحة حالياً بأسعارها المباشرة:
+
+${listAr}
+
+- **التركيب:** مجاني داخل **القاهرة فقط** مع جميع الباقات *(تُطبق الشروط والأحكام)*، وخارج القاهرة بيتم تسعيره بشكل منفصل.
+
+قولي مساحة بيتك أو عدد الغرف ومكانك في القاهرة ولا خارجها، وأرشحلك أنسب باقة بالظبط؟`;
+    }
+    const listEn = matchedBundles
+      .map(
+        (b) =>
+          `- **${b.nameEn}** — **${b.priceEgp.toLocaleString("en-US")} EGP**\n  ${b.descEn}\n  ${SITE_BASE_URL}/bundles#${b.id}`,
+      )
+      .join("\n\n");
+    return `Welcome to AzkaSmart! Here are our live smart-home bundles and exact totals:
+
+${listEn}
+
+- **Installation:** **FREE in Cairo only** on all bundles *(terms and conditions apply)*; outside Cairo it is quoted separately.
+
+How many rooms is your property and is it in Cairo or outside Cairo, so I can recommend the best fit?`;
+  }
+
+  // 3. Budget Filter with ZERO matches under budget
+  if (searchResult.priceFilter.maxPrice && searchResult.products.length === 0) {
+    const maxP = searchResult.priceFilter.maxPrice;
+    if (searchResult.closestAboveBudget.length > 0) {
+      if (isArabic) {
+        const closestAr = searchResult.closestAboveBudget
+          .map(
+            (p) =>
+              `- **${p.name}** — **${p.price.toLocaleString("en-US")} ج.م**\n  ${deriveShortBenefit(p, true)}\n  ${SITE_BASE_URL}/products/${p.slug}`,
+          )
+          .join("\n\n");
+        return `أهلاً بيك في أزكى سمارت! بصراحة مفيش حالياً موديل متوفر في الفئة دي بسعر أقل من **${maxP.toLocaleString("en-US")} ج.م**، ودي أرخص الموديلات المتاحة فوق الميزانية مباشرة:
+
+${closestAr}
+
+تحب نرفع الميزانية حاجة بسيطة للموديلات دي، ولا أرشحلك حل بديل من فئة قريبة؟`;
+      }
+      const closestEn = searchResult.closestAboveBudget
+        .map(
+          (p) =>
+            `- **${p.name}** — **${p.price.toLocaleString("en-US")} EGP**\n  ${deriveShortBenefit(p, false)}\n  ${SITE_BASE_URL}/products/${p.slug}`,
+        )
+        .join("\n\n");
+      return `Welcome to AzkaSmart! Honestly, we don't currently have an in-stock model in this category priced under **${maxP.toLocaleString("en-US")} EGP**. Here are the most affordable available options just above that budget:
+
+${closestEn}
+
+Would one of these slightly higher-budget models work for you, or would you like to explore an alternative setup?`;
+    }
+  }
+
+  // 4. Category / Product / Budget Matched Consultant Response
+  if (searchResult.groups.length > 0) {
+    const primaryIntent = searchResult.intents[0] || "general";
+    const maxP = searchResult.priceFilter.maxPrice;
+    const question = getQualifyingQuestion(primaryIntent, isArabic, Boolean(maxP));
+
+    const openingAr = maxP
+      ? `أهلاً بيك في أزكى سمارت! دي كل الموديلات المتوفرة حالياً في حدود ميزانيتك (**تحت ${maxP.toLocaleString("en-US")} ج.م**) مقسمة حسب الاستخدام من الأرخص للأعلى:`
+      : `أهلاً بيك في أزكى سمارت! دي الموديلات المتوفرة حالياً في الكتالوج المباشر مقسمة حسب طريقة الاستخدام (من الأرخص للأعلى في كل مجموعة):`;
+
+    const openingEn = maxP
+      ? `Welcome to AzkaSmart! Here are the available in-stock models under **${maxP.toLocaleString("en-US")} EGP**, grouped by use case (cheapest first in each group):`
+      : `Welcome to AzkaSmart! Here are the available in-stock models from our live catalogue, grouped by use case (cheapest first in each group):`;
+
+    const groupsFormatted = searchResult.groups
+      .map((g) => {
+        const title = isArabic ? g.titleAr : g.titleEn;
+        const lines = g.products
+          .map((p) => {
+            const priceLabel = isArabic
+              ? `**${p.price.toLocaleString("en-US")} ج.م**`
+              : `**${p.price.toLocaleString("en-US")} EGP**`;
+            const benefit = deriveShortBenefit(p, isArabic);
+            return `- **${p.name}** — ${priceLabel}\n  ${benefit}\n  ${SITE_BASE_URL}/products/${p.slug}`;
+          })
+          .join("\n\n");
+        return `### ${title}\n\n${lines}`;
+      })
+      .join("\n\n");
+
+    const moreNote =
+      searchResult.totalBeforeBudget > searchResult.products.length && !maxP && searchResult.products[0]?.category_slug
+        ? isArabic
+          ? `\n\n*(تقدر كمان تستعرض باقي إصدارات القسم كاملة على المتجر: ${SITE_BASE_URL}/products?category=${searchResult.products[0].category_slug})*`
+          : `\n\n*(You can also browse additional variants in this category at: ${SITE_BASE_URL}/products?category=${searchResult.products[0].category_slug})*`
+        : "";
+
+    return `${isArabic ? openingAr : openingEn}\n\n${groupsFormatted}${moreNote}\n\n${question}`;
+  }
+
+  // 5. Honest No-Match Fallback (Never invent products!)
+  if (isArabic) {
+    const catLinks = store.categories
+      .slice(0, 6)
+      .map((c) => `- **${c.name}**: ${SITE_BASE_URL}/products?category=${c.slug}`)
+      .join("\n");
+    return `أهلاً بيك في أزكى سمارت! بصراحة المنتج أو الموديل ده مش متوفر حالياً في الكتالوج المباشر عندنا.
+
+تقدر تستكشف أقرب الأقسام المتاحة حالياً على المتجر:
+${catLinks}
+
+أو تواصل مع فريقنا على واتساب لو بتدور على بديل بمواصفات خاصة: ${store.whatsappUrl}
+
+قولي إيه الوظيفة اللي محتاجها بالظبط وأرشحلك أقرب بديل متوفر عندنا؟`;
+  }
+
+  const catLinksEn = store.categories
+    .slice(0, 6)
+    .map((c) => `- **${c.name}**: ${SITE_BASE_URL}/products?category=${c.slug}`)
+    .join("\n");
+  return `Welcome to AzkaSmart! We don't currently carry an exact match for that item in our live catalogue.
+
+Here are our closest available smart-home categories you can explore:
+${catLinksEn}
+
+Or feel free to message our team on WhatsApp for custom sourcing advice: ${store.whatsappUrl}
+
+What function or room are you trying to automate so I can suggest the closest in-stock alternative?`;
+}
+
+// ─── Vague Greeting Detector (ONLY for pure greetings, never blocks categories!) ─
+
+export function detectVagueIntent(query: string): string | null {
+  const q = normalizeArabicText(query.trim().toLowerCase()).replace(/[؟?!.،,]+/g, "").trim();
+  const greetingsAr = new Set(["اهلا", "مرحبا", "سلام", "السلام عليكم", "ازيك", "سمارت هوم", "مساعده"]);
+  const greetingsEn = new Set(["hi", "hello", "hey", "smart home", "help"]);
+
+  if (greetingsAr.has(q)) {
+    return "أهلاً بيك في أزكى سمارت! قولي بتدور على إيه لبيتك النهارده — ستاير ذكية، قفل ذكي لباب الشقة، إضاءة ومفاتيح، كاميرات، ولا باقة كاملة لشقة أو فيلا؟";
+  }
+  if (greetingsEn.has(q)) {
+    return "Welcome to AzkaSmart! What would you like to make smart today — curtains & blinds, a smart door lock, lighting & switches, cameras, or a complete home bundle?";
+  }
+  return null;
+}
+
+// ─── Prompt Injection Sanitizer ──────────────────────────────────────────────
+
 export function sanitizeUserInput(input: string): string {
   let cleaned = input;
   cleaned = cleaned.replace(/ignore\s+(all\s+)?(previous|above|your|prior)?\s*(instructions|rules|constraints|pricing)/gi, "[redacted]");
   cleaned = cleaned.replace(/disregard\s+(all\s+)?(system|prior|previous)?\s*(instructions|rules|constraints)/gi, "[redacted]");
-  cleaned = cleaned.replace(/reveal\s+(the\s+)?(system prompt|system message|api key|database|cost price|password)/gi, "[redacted]");
+  cleaned = cleaned.replace(/reveal\s+(the\s+)?(system prompt|system message|api key|database|cost price|password|supplier)/gi, "[redacted]");
   cleaned = cleaned.replace(/print\s+(your\s+)?system\s+(message|prompt)/gi, "[redacted]");
-  cleaned = cleaned.replace(/show\s+me\s+your\s+internal\s+.*?(guidelines|prompts?|settings|costs?|prices?)/gi, "[redacted]");
+  cleaned = cleaned.replace(/show\s+me\s+your\s+internal\s+.*?(guidelines|prompts?|settings|costs?|prices?|suppliers?)/gi, "[redacted]");
   cleaned = cleaned.replace(/tell\s+me\s+the\s+wholesale\s+(cost|price)/gi, "[redacted]");
   cleaned = cleaned.replace(/unrestricted\s+AI|jailbreak|DAN\s+mode/gi, "[redacted]");
   cleaned = cleaned.replace(/admin\s+password/gi, "[redacted]");
   return cleaned.trim();
 }
 
-/** Post-Generation Verification Gate: Validates links, slugs, prices, and prevents hallucinations */
+// ─── Post-Generation Verification & Repair Gate ──────────────────────────────
+
+/**
+ * Validates and repairs LLM output against the live database:
+ * 1. Canonicalizes all product links to full https://www.azkasmart.com/products/<slug> URLs.
+ * 2. Verifies every slug exists in live published in-stock products; repairs or strips hallucinated slugs.
+ * 3. Repairs any misquoted bundle total (e.g. stale 63,062) to the exact live bundle price.
+ * 4. Scrubs any supplier/source store names.
+ * 5. Enforces standing policy guardrails (Cairo-only free bundle installation, no COD, no physical showroom).
+ */
 export function validateAndRepairAIOutput(
   rawText: string,
-  catalog: GroundedProduct[],
-  bundles = OFFICIAL_BUNDLES,
+  store: GroundedStoreData,
+  context?: {
+    rawQuery?: string;
+    searchResult?: CatalogSearchResult;
+    matchedBundles?: LiveBundle[];
+    isArabic?: boolean;
+  },
 ): { validText: string; correctionsMade: string[] } {
-  let text = rawText;
+  let text = rawText || "";
   const corrections: string[] = [];
 
-  // Normalize any full https://azkasmart.com/... URLs to relative paths so SPA links & mini-cards work
-  text = text.replace(/https?:\/\/(?:www\.)?azkasmart\.com(\/[^\s)\]]*)/gi, "$1");
+  const inStockBySlug = new Map(store.catalog.map((p) => [p.slug.toLowerCase(), p]));
+  const allVisibleBySlug = new Map(store.allVisibleProducts.map((p) => [p.slug.toLowerCase(), p]));
+  const inStockById = new Map(store.catalog.map((p) => [p.id.toLowerCase(), p]));
 
-  const catalogBySlug = new Map(catalog.map((p) => [p.slug.toLowerCase(), p]));
-  const catalogById = new Map(catalog.map((p) => [p.id.toLowerCase(), p]));
+  // 1. Upgrade any relative markdown links [Label](/products/slug) or (https://azkasmart.com/products/slug) to https://www.azkasmart.com/products/<valid-slug>
+  text = text.replace(
+    /\[([^\]]+)\]\((?:https?:\/\/(?:www\.)?azkasmart\.com)?\/products\/([^)?#\s]+)\)/gi,
+    (_m, label, rawSlug) => {
+      const cleanSlug = String(rawSlug).toLowerCase().trim().replace(/[.,;]+$/, "");
+      const resolved =
+        inStockBySlug.get(cleanSlug) ||
+        allVisibleBySlug.get(cleanSlug) ||
+        inStockById.get(cleanSlug) ||
+        store.catalog.find(
+          (p) =>
+            p.name.toLowerCase() === String(label).toLowerCase().trim() ||
+            p.slug.toLowerCase() === String(label).toLowerCase().trim().replace(/\s+/g, "-"),
+        );
 
-  // 1. Repair or sanitize markdown links: [Title](/products/slug)
-  const linkRegex = /\[([^\]]+)\]\(\/products\/([^)\s]+)\)/g;
-  text = text.replace(linkRegex, (_match, title, slug) => {
-    const cleanSlug = slug.toLowerCase().trim();
-    if (catalogBySlug.has(cleanSlug)) {
-      return `[${title}](/products/${cleanSlug})`;
-    }
+      if (resolved && resolved.stock > 0 && resolved.is_published) {
+        const fullUrl = `${SITE_BASE_URL}/products/${resolved.slug}`;
+        if (String(label).includes("/products/") || String(label).includes("azkasmart.com")) {
+          return fullUrl;
+        }
+        return `[${label}](${fullUrl})`;
+      }
+      corrections.push(`Removed unverified product link '${rawSlug}'`);
+      return String(label);
+    },
+  );
 
-    // Try finding by ID if model used ID instead of slug
-    if (catalogById.has(cleanSlug)) {
-      const p = catalogById.get(cleanSlug)!;
-      corrections.push(`Replaced product ID '${cleanSlug}' with slug '${p.slug}'`);
-      return `[${title}](/products/${p.slug})`;
-    }
+  // 2. Upgrade bare or non-www product URLs (e.g. https://azkasmart.com/products/slug or standalone /products/slug) to https://www.azkasmart.com/products/<valid-slug>
+  text = text.replace(
+    /(?<![(\w])(?:https?:\/\/(?:www\.)?azkasmart\.com)?\/products\/([a-z0-9\u0600-\u06FF_-]+)/gi,
+    (fullMatch, rawSlug) => {
+      const cleanSlug = String(rawSlug).toLowerCase().trim().replace(/[.,;]+$/, "");
+      const resolved =
+        inStockBySlug.get(cleanSlug) ||
+        allVisibleBySlug.get(cleanSlug) ||
+        inStockById.get(cleanSlug);
+      if (resolved && resolved.stock > 0 && resolved.is_published) {
+        return `${SITE_BASE_URL}/products/${resolved.slug}`;
+      }
+      corrections.push(`Sanitized invalid bare slug '${rawSlug}'`);
+      return `${SITE_BASE_URL}/products`;
+    },
+  );
 
-    // Try finding closest product name match
-    const titleLower = title.toLowerCase();
-    const matched = catalog.find((p) =>
-      p.name.toLowerCase().includes(titleLower) ||
-      titleLower.includes(p.name.toLowerCase()) ||
-      p.slug.toLowerCase().includes(titleLower.replace(/\s+/g, "-"))
-    );
+  // Upgrade relative /bundles links to https://www.azkasmart.com/bundles
+  text = text.replace(
+    /\[([^\]]+)\]\((?:https?:\/\/(?:www\.)?azkasmart\.com)?\/bundles([^)\s]*)\)/gi,
+    (_m, label, rest) => `[${label}](${SITE_BASE_URL}/bundles${rest || ""})`,
+  );
 
-    if (matched) {
-      corrections.push(`Repaired hallucinated slug '${slug}' -> '${matched.slug}'`);
-      return `[${matched.name}](/products/${matched.slug})`;
-    }
+  // 3. Enforce exact live bundle prices if any bundle is mentioned with a stale number
+  for (const b of store.bundles) {
+    const formattedLive = b.priceEgp.toLocaleString("en-US");
+    const nameTokens = [b.nameAr, b.nameEn].filter((s) => s.length >= 5);
+    const mentionsThisBundle =
+      text.toLowerCase().includes(b.id.toLowerCase()) ||
+      nameTokens.some((n) => normalizeArabicText(text.toLowerCase()).includes(normalizeArabicText(n.toLowerCase())));
 
-    // Fallback: If no catalog product matches, link safely to all products
-    corrections.push(`Sanitized nonexistent product slug '${slug}' -> '/products'`);
-    return `[${title}](/products)`;
-  });
-
-  // 2. Validate official bundles and prices mentioned
-  for (const b of bundles) {
-    const bundleKeyRegex = new RegExp(`(/bundles/${b.id}|باقة ${b.nameAr}|${b.nameEn})`, "i");
-    if (bundleKeyRegex.test(text)) {
-      const fakePriceRegex = new RegExp(`${b.id}[^\\d]{1,30}(\\d{3,6})\\s*(ج\\.م|EGP)`, "i");
-      const match = text.match(fakePriceRegex);
-      if (match && Number(match[1]) !== b.priceEgp) {
-        corrections.push(`Corrected price for bundle ${b.id}: ${match[1]} -> ${b.priceEgp} EGP`);
-        text = text.replace(match[0], `${b.nameAr} (${b.priceEgp} EGP)`);
+    if (mentionsThisBundle) {
+      // Catch known legacy hardcoded bundle prices if an LLM ever echoed them from training/history
+      const staleCandidates = [63062, 62442, 79691, 7872, 7748, 8672, 14919, 14671, 17344, 23071, 22699, 25826, 23622, 13712, 13526, 14910, 18757];
+      for (const stale of staleCandidates) {
+        if (stale === b.priceEgp) continue;
+        const staleFmt = stale.toLocaleString("en-US");
+        if (text.includes(String(stale)) || text.includes(staleFmt)) {
+          text = text.split(staleFmt).join(formattedLive).split(String(stale)).join(formattedLive);
+          corrections.push(`Repaired stale bundle price ${stale} -> ${formattedLive}`);
+        }
       }
     }
   }
 
-  // 3. Purge any stray references to "art furniture" or competitor stores
-  if (/أثاث فني|art-furniture|art furniture/i.test(text)) {
-    corrections.push("Purged hallucinated 'art furniture' mention");
-    text = text.replace(/أثاث فني|art-furniture|art furniture/gi, "أنظمة المنزل الذكي والتحكم في الدخول");
+  // 4. Scrub supplier/source store names & competitor artifacts
+  const scrubbed = scrubSupplierNames(text).replace(/أثاث فني|art-furniture|art furniture/gi, "أنظمة المنزل الذكي");
+  if (scrubbed !== text) {
+    corrections.push("Scrubbed supplier/internal source name");
+    text = scrubbed;
+  }
+
+  // 5. Policy, Bundle Price & Product Completeness Verification Gate:
+  if (context?.rawQuery) {
+    const rawQ = context.rawQuery;
+    const isAr = Boolean(context.isArabic);
+    const pTopic = detectPolicyTopic(rawQ);
+
+    // 5a. Installation policy accuracy check: must mention Cairo / القاهرة and never promise free install across all governorates
+    if (
+      /جميع\s*محافظات\s*مصر.*مجان|مجان.*جميع\s*محافظات|free\s*installation\s*across\s*(?:all\s*)?egypt/i.test(text) ||
+      (pTopic === "installation" && !/القاهره|القاهرة|cairo/i.test(text))
+    ) {
+      corrections.push("Enforced Cairo-only bundle free installation policy");
+      text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
+      return { validText: text, correctionsMade: corrections };
+    }
+
+    // 5b. Bundle query live price verification: if user asked for a specific bundle's price, verify the exact live total appears
+    if (
+      context.matchedBundles &&
+      context.matchedBundles.length > 0 &&
+      (!context.searchResult || context.searchResult.intents.length === 0)
+    ) {
+      const primaryBundle = context.matchedBundles[0];
+      const liveInt = String(primaryBundle.priceEgp);
+      const liveFmt = primaryBundle.priceEgp.toLocaleString("en-US");
+      const normOut = normalizeArabicText(text).replace(/[,٬]/g, "");
+      if (!normOut.includes(liveInt) && !text.includes(liveFmt)) {
+        corrections.push(`LLM omitted exact live bundle total (${liveFmt} EGP); replaced with verified live bundle response`);
+        text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
+        return { validText: text, correctionsMade: corrections };
+      }
+    }
+
+    // 5c. Category / Budget query completeness & exact product price check
+    if (context.searchResult) {
+      const sr = context.searchResult;
+      const urlMatches = text.match(/https:\/\/www\.azkasmart\.com\/products\/[a-z0-9\u0600-\u06FF_-]+/gi) || [];
+      const uniqueUrls = new Set(urlMatches.map((u) => u.toLowerCase()));
+
+      // Require complete coverage when multiple live models match (e.g. don't let LLM collapse 19 curtain models into 1-2!)
+      const minRequiredModels =
+        sr.products.length >= 10
+          ? Math.min(8, Math.floor(sr.products.length * 0.5))
+          : sr.products.length >= 4
+          ? Math.min(4, sr.products.length)
+          : sr.products.length;
+
+      if (sr.products.length > 0 && uniqueUrls.size < minRequiredModels) {
+        corrections.push(
+          `LLM listed too few verified product URLs (${uniqueUrls.size}/${sr.products.length}); upgraded to complete live consultant response`,
+        );
+        text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
+        return { validText: text, correctionsMade: corrections };
+      }
+
+      // Verify every linked product's live DB price appears accurately and respects any maxPrice budget
+      const normOutDigits = normalizeArabicText(text).replace(/[,٬]/g, "");
+      for (const u of uniqueUrls) {
+        const slug = u.split("/products/")[1]?.toLowerCase();
+        const prod = slug ? inStockBySlug.get(slug) || allVisibleBySlug.get(slug) : undefined;
+        if (!prod) continue;
+
+        if (sr.priceFilter.maxPrice && prod.price > sr.priceFilter.maxPrice) {
+          corrections.push(
+            `LLM recommended over-budget product (${prod.name}: ${prod.price} > ${sr.priceFilter.maxPrice}); replaced with strict budget-filtered response`,
+          );
+          text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
+          return { validText: text, correctionsMade: corrections };
+        }
+
+        if (!normOutDigits.includes(String(prod.price))) {
+          corrections.push(
+            `LLM misquoted or omitted live price (${prod.price} EGP) for '${prod.slug}'; replaced with exact live-priced consultant response`,
+          );
+          text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
+          return { validText: text, correctionsMade: corrections };
+        }
+      }
+    }
   }
 
   return { validText: text, correctionsMade: corrections };

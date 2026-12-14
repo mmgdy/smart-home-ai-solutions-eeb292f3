@@ -13,6 +13,7 @@ import remarkGfm from 'remark-gfm';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  ADVISOR_MODEL_TAG,
   extractProductSlugsFromMarkdown,
   generateSmartClientAdvice,
   isLegacyFallbackResponse,
@@ -106,7 +107,7 @@ export function AISearchDialog() {
     try {
       const { data: sess } = await supabase.auth.getSession();
       const accessToken = sess.session?.access_token ?? SUPABASE_PUBLISHABLE_KEY;
-      const resp = await fetch(`${SUPABASE_URL}/functions/v1/site-assistant`, {
+      let resp = await fetch('/api/smart-home-consultant', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -119,11 +120,27 @@ export function AISearchDialog() {
           history: messages,
         }),
       });
+      if (!resp.ok || !resp.body || !(resp.headers.get('content-type') || '').includes('text/event-stream')) {
+        resp = await fetch(`${SUPABASE_URL}/functions/v1/site-assistant`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': SUPABASE_PUBLISHABLE_KEY,
+            'Authorization': `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({
+            query: text,
+            language: isRTL ? 'ar' : 'en',
+            history: messages,
+          }),
+        });
+      }
       if (!resp.ok || !resp.body) throw new Error(await resp.text());
       const reader = resp.body.getReader();
       const decoder = new TextDecoder();
       let buf = '';
       let acc = '';
+      let verifiedV2 = resp.headers.get('x-advisor-version') === '2';
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -136,8 +153,19 @@ export function AISearchDialog() {
           if (!payload || payload === '[DONE]') continue;
           try {
             const j = JSON.parse(payload);
+            if (typeof j?.model === 'string') {
+              if (j.model === ADVISOR_MODEL_TAG) verifiedV2 = true;
+              else if (!verifiedV2) {
+                try { await reader.cancel(); } catch { /* ignore */ }
+                throw new Error('stale-v1-assistant');
+              }
+            }
             const delta = j?.choices?.[0]?.delta?.content ?? '';
             if (delta) {
+              if (!verifiedV2) {
+                try { await reader.cancel(); } catch { /* ignore */ }
+                throw new Error('stale-v1-assistant');
+              }
               acc += delta;
               setMessages((prev) => {
                 const arr = [...prev];
@@ -145,7 +173,9 @@ export function AISearchDialog() {
                 return arr;
               });
             }
-          } catch { /* ignore */ }
+          } catch (innerErr: any) {
+            if (innerErr?.message === 'stale-v1-assistant') throw innerErr;
+          }
         }
       }
 
