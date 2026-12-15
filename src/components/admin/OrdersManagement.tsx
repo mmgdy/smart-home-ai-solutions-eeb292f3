@@ -1,7 +1,46 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
-import { Package, Eye, Truck, CheckCircle, Clock, CreditCard, Banknote, Loader2, X, RefreshCcw, Trash2, Smartphone, ExternalLink, Mail } from 'lucide-react';
+import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
+import {
+  AdminOrderItemRecord,
+  AdminOrderRecord,
+  formatEGP,
+  getInvoicePaymentSummary,
+  getOrderCustomerName,
+  getOrderCustomerPhone,
+  getOrderDeliveryAddress,
+  getOrderDisplayNumber,
+  getOrderFinancialBreakdown,
+  getOrderPaymentStatus,
+  isManualOrder,
+  MANUAL_ORDER_STATUSES,
+  MANUAL_PAYMENT_STATUSES,
+  ManualPaymentStatus,
+  updateAdminOrderPaymentStatus,
+} from '@/lib/manualOrders';
+import { ManualOrderDialog } from '@/components/admin/ManualOrderDialog';
+import {
+  Package,
+  Eye,
+  Truck,
+  CheckCircle,
+  Clock,
+  CreditCard,
+  Banknote,
+  Loader2,
+  X,
+  RefreshCcw,
+  Trash2,
+  Smartphone,
+  ExternalLink,
+  Mail,
+  Plus,
+  FileText,
+  Pencil,
+  Building2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -9,6 +48,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   Select,
   SelectContent,
@@ -21,24 +70,9 @@ interface Props {
   adminToken: string;
 }
 
-interface Order {
-  id: string;
-  email: string;
-  total: number;
-  status: string;
-  created_at: string;
-  shipping_address: any;
-  stripe_session_id: string | null;
-}
-
-interface OrderItem {
-  id: string;
-  product_name: string;
-  quantity: number;
-  price: number;
-}
-
 const statusColors: Record<string, string> = {
+  new: 'bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/30',
+  confirmed: 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/30',
   pending: 'bg-yellow-500/10 text-yellow-600 border-yellow-500/30',
   pending_payment: 'bg-amber-500/10 text-amber-600 border-amber-500/30',
   paid: 'bg-emerald-500/10 text-emerald-600 border-emerald-500/30',
@@ -51,6 +85,8 @@ const statusColors: Record<string, string> = {
 };
 
 const statusIcons: Record<string, typeof Clock> = {
+  new: Clock,
+  confirmed: CheckCircle,
   pending: Clock,
   pending_payment: Clock,
   paid: CheckCircle,
@@ -62,21 +98,50 @@ const statusIcons: Record<string, typeof Clock> = {
   cancelled: X,
 };
 
+const STOREFRONT_ORDER_STATUSES = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'pending_payment', label: 'Awaiting Payment' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'processing', label: 'Processing' },
+  { value: 'shipped', label: 'Shipped' },
+  { value: 'delivered', label: 'Delivered' },
+  { value: 'payment_failed', label: 'Payment Failed' },
+  { value: 'payment_expired', label: 'Payment Expired' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+function formatStatusLabel(status: string): string {
+  const manualMatch = MANUAL_ORDER_STATUSES.find((s) => s.value === status);
+  if (manualMatch) return manualMatch.label;
+  const sfMatch = STOREFRONT_ORDER_STATUSES.find((s) => s.value === status);
+  if (sfMatch) return sfMatch.label;
+  return status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ');
+}
+
 export const OrdersManagement = ({ adminToken }: Props) => {
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<AdminOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
+  const [selectedOrder, setSelectedOrder] = useState<AdminOrderRecord | null>(null);
+  const [orderItems, setOrderItems] = useState<AdminOrderItemRecord[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
+  const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null);
   const [resendingEmailId, setResendingEmailId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [orderToDelete, setOrderToDelete] = useState<AdminOrderRecord | null>(null);
+
+  // Manual Order Create / Edit Dialog state
+  const [manualDialogOpen, setManualDialogOpen] = useState(false);
+  const [editingOrder, setEditingOrder] = useState<AdminOrderRecord | null>(null);
+  const [editingItems, setEditingItems] = useState<AdminOrderItemRecord[]>([]);
+  const [loadingEditId, setLoadingEditId] = useState<string | null>(null);
+
   const { toast } = useToast();
 
   const fetchOrders = async () => {
     setLoading(true);
     const { data, error } = await supabase.functions.invoke('admin-write', {
-      headers: { Authorization: "Bearer " + adminToken },
+      headers: { Authorization: 'Bearer ' + adminToken },
       body: { action: 'list-orders' },
     });
     if (error || !data?.success) {
@@ -87,45 +152,119 @@ export const OrdersManagement = ({ adminToken }: Props) => {
     setLoading(false);
   };
 
-  useEffect(() => { fetchOrders(); }, []);
+  useEffect(() => {
+    fetchOrders();
+  }, []);
 
-  const fetchOrderItems = async (orderId: string) => {
-    setLoadingItems(true);
+  const fetchOrderItemsList = async (orderId: string): Promise<AdminOrderItemRecord[]> => {
     const { data, error } = await supabase.functions.invoke('admin-write', {
-      headers: { Authorization: "Bearer " + adminToken },
+      headers: { Authorization: 'Bearer ' + adminToken },
       body: { action: 'list-order-items', orderId },
     });
     if (error || !data?.success) {
-      toast({ variant: 'destructive', title: 'Error', description: 'Failed to fetch order items' });
-    } else {
-      setOrderItems(data.data || []);
+      throw new Error(data?.error || error?.message || 'Failed to fetch order items');
     }
-    setLoadingItems(false);
+    return (data.data || []) as AdminOrderItemRecord[];
   };
 
-  const updateOrderStatus = async (orderId: string, newStatus: string) => {
-    setUpdatingStatus(orderId);
+  const fetchOrderItems = async (orderId: string) => {
+    setLoadingItems(true);
+    try {
+      const items = await fetchOrderItemsList(orderId);
+      setOrderItems(items);
+    } catch {
+      toast({ variant: 'destructive', title: 'Error', description: 'Failed to fetch order items' });
+    } finally {
+      setLoadingItems(false);
+    }
+  };
+
+  const updateOrderStatus = async (order: AdminOrderRecord, newStatus: string) => {
+    const manual = isManualOrder(order);
+    setUpdatingStatus(order.id);
     const { data, error } = await supabase.functions.invoke('admin-write', {
-      headers: { Authorization: "Bearer " + adminToken },
-      body: { action: 'update-order-status', id: orderId, status: newStatus },
+      headers: { Authorization: 'Bearer ' + adminToken },
+      body: {
+        action: 'update-order-status',
+        id: order.id,
+        status: newStatus,
+        sendNotification: !manual && Boolean(order.email),
+      },
     });
     if (error || !data?.success) {
-      toast({ variant: 'destructive', title: 'Error', description: data?.error || error?.message || 'Failed to update order status' });
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: data?.error || error?.message || 'Failed to update order status',
+      });
     } else {
       const emailSent = data?.notification?.emailSent || data?.notification?.customerDelivered;
       toast({
         title: 'Status Updated',
-        description: `Order #${orderId.slice(0, 8).toUpperCase()} updated to ${newStatus}${emailSent ? ' (Customer notified by email)' : ''}`,
+        description: `${getOrderDisplayNumber(order)} updated to ${formatStatusLabel(newStatus)}${
+          emailSent ? ' (Customer notified by email)' : ''
+        }`,
       });
-      fetchOrders();
-      if (selectedOrder?.id === orderId) {
-        setSelectedOrder((prev) => (prev ? { ...prev, status: newStatus } : null));
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? {
+                ...o,
+                status: newStatus,
+                shipping_address: manual
+                  ? { ...(o.shipping_address || {}), orderStatus: newStatus }
+                  : o.shipping_address,
+              }
+            : o,
+        ),
+      );
+      if (selectedOrder?.id === order.id) {
+        setSelectedOrder((prev) =>
+          prev
+            ? {
+                ...prev,
+                status: newStatus,
+                shipping_address: manual
+                  ? { ...(prev.shipping_address || {}), orderStatus: newStatus }
+                  : prev.shipping_address,
+              }
+            : null,
+        );
       }
     }
     setUpdatingStatus(null);
   };
 
-  const resendStatusEmail = async (order: Order) => {
+  const handleUpdatePaymentStatus = async (
+    order: AdminOrderRecord,
+    newPaymentStatus: ManualPaymentStatus,
+  ) => {
+    setUpdatingPaymentId(order.id);
+    try {
+      const updated = await updateAdminOrderPaymentStatus(adminToken, order, newPaymentStatus);
+      setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
+      if (selectedOrder?.id === order.id) {
+        setSelectedOrder(updated);
+      }
+      toast({
+        title: 'Payment Status Updated',
+        description: `${getOrderDisplayNumber(order)} marked as ${
+          MANUAL_PAYMENT_STATUSES.find((s) => s.value === newPaymentStatus)?.label || newPaymentStatus
+        }`,
+      });
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to update payment status',
+        description: err?.message || 'Could not update payment status',
+      });
+    } finally {
+      setUpdatingPaymentId(null);
+    }
+  };
+
+  const resendStatusEmail = async (order: AdminOrderRecord) => {
+    if (!order.email) return;
     setResendingEmailId(order.id);
     const { data, error } = await supabase.functions.invoke('send-order-notification', {
       body: {
@@ -150,42 +289,109 @@ export const OrdersManagement = ({ adminToken }: Props) => {
     setResendingEmailId(null);
   };
 
-  const deleteOrder = async (order: Order) => {
-    if (!confirm(`Delete order #${order.id.slice(0, 8)} from ${order.email}? This cannot be undone.`)) return;
-    setDeletingId(order.id);
+  const confirmDeleteManualOrder = async () => {
+    if (!orderToDelete) return;
+    const target = orderToDelete;
+    setDeletingId(target.id);
     const { data, error } = await supabase.functions.invoke('admin-write', {
-      headers: { Authorization: "Bearer " + adminToken },
-      body: { action: 'delete-order', id: order.id },
+      headers: { Authorization: 'Bearer ' + adminToken },
+      body: { action: 'delete-order', id: target.id },
     });
     if (error || !data?.success) {
-      toast({ variant: 'destructive', title: 'Delete failed', description: data?.error || error?.message });
+      toast({
+        variant: 'destructive',
+        title: 'Delete failed',
+        description: data?.error || error?.message || 'Failed to delete order',
+      });
     } else {
-      toast({ title: 'Order deleted' });
-      setOrders((prev) => prev.filter((o) => o.id !== order.id));
-      if (selectedOrder?.id === order.id) setSelectedOrder(null);
+      toast({
+        title: 'Manual order deleted',
+        description: `${getOrderDisplayNumber(target)} has been deleted.`,
+      });
+      setOrders((prev) => prev.filter((o) => o.id !== target.id));
+      if (selectedOrder?.id === target.id) setSelectedOrder(null);
     }
     setDeletingId(null);
+    setOrderToDelete(null);
   };
 
-  const openOrderDetails = (order: Order) => {
+  const openOrderDetails = (order: AdminOrderRecord) => {
     setSelectedOrder(order);
     fetchOrderItems(order.id);
   };
 
+  const openCreateManualOrder = () => {
+    setEditingOrder(null);
+    setEditingItems([]);
+    setManualDialogOpen(true);
+  };
+
+  const openEditManualOrder = async (order: AdminOrderRecord) => {
+    setLoadingEditId(order.id);
+    try {
+      const items =
+        selectedOrder?.id === order.id && orderItems.length > 0
+          ? orderItems
+          : await fetchOrderItemsList(order.id);
+      setEditingOrder(order);
+      setEditingItems(items);
+      setManualDialogOpen(true);
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'Could not load order items',
+        description: err?.message || 'Please try again.',
+      });
+    } finally {
+      setLoadingEditId(null);
+    }
+  };
+
+  const handleManualOrderSaved = (savedOrder: AdminOrderRecord, savedItems: AdminOrderItemRecord[]) => {
+    setOrders((prev) => {
+      const exists = prev.some((o) => o.id === savedOrder.id);
+      if (exists) {
+        return prev.map((o) => (o.id === savedOrder.id ? savedOrder : o));
+      }
+      return [savedOrder, ...prev];
+    });
+    if (selectedOrder?.id === savedOrder.id) {
+      setSelectedOrder(savedOrder);
+      setOrderItems(savedItems);
+    }
+  };
+
   const formatDate = (dateStr: string) =>
     new Date(dateStr).toLocaleDateString('en-EG', {
-      day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
     });
 
-  const getPaymentMethod = (order: Order) => {
-    const pm = order.shipping_address?.paymentMethod;
-    if (pm === 'instapay') return { type: 'instapay', label: 'InstaPay', icon: Smartphone, color: 'bg-purple-100 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-300 dark:border-purple-800' };
-    if (pm === 'xpay') return { type: 'xpay', label: 'Card (XPay)', icon: CreditCard, color: 'bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800' };
-    if (pm === 'card') return { type: 'card', label: 'Card (Online)', icon: CreditCard, color: 'bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800' };
-    if (pm === 'cod') return { type: 'cod', label: 'Cash on Delivery', icon: Banknote, color: 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800' };
-    if (order.stripe_session_id?.startsWith('cod_')) return { type: 'cod', label: 'Cash on Delivery', icon: Banknote, color: 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800' };
-    if (order.stripe_session_id) return { type: 'card', label: 'Online Payment', icon: CreditCard, color: 'bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-300 dark:border-blue-800' };
-    return { type: 'cod', label: 'Cash on Delivery', icon: Banknote, color: 'bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-300 dark:border-emerald-800' };
+  const getPaymentBadgeInfo = (order: AdminOrderRecord) => {
+    const pm = String(order.shipping_address?.paymentMethod || '').toLowerCase();
+    const summary = getInvoicePaymentSummary(order);
+
+    let icon = Banknote;
+    if (pm === 'instapay') icon = Smartphone;
+    else if (pm === 'xpay' || pm === 'card' || order.stripe_session_id) icon = CreditCard;
+    else if (pm === 'bank_transfer') icon = Building2;
+
+    const color =
+      summary.paymentStatus === 'paid'
+        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+        : summary.paymentStatus === 'partially_paid'
+        ? 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/30'
+        : 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30';
+
+    return {
+      icon,
+      color,
+      label: summary.combinedLabel,
+      methodLabel: summary.paymentMethodLabel,
+    };
   };
 
   if (loading) {
@@ -198,59 +404,116 @@ export const OrdersManagement = ({ adminToken }: Props) => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold flex items-center gap-2">
           <Package className="w-5 h-5 text-primary" />
           Orders ({orders.length})
         </h2>
-        <Button variant="outline" size="sm" onClick={fetchOrders}>
-          <RefreshCcw className="w-4 h-4 mr-2" />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={fetchOrders}>
+            <RefreshCcw className="w-4 h-4 mr-2" />
+            Refresh
+          </Button>
+          <Button size="sm" onClick={openCreateManualOrder} className="gap-1.5">
+            <Plus className="w-4 h-4" />
+            New Manual Order
+          </Button>
+        </div>
       </div>
 
       {orders.length === 0 ? (
-        <div className="text-center py-12 text-muted-foreground">No orders yet</div>
+        <div className="text-center py-12 border border-dashed border-border rounded-xl space-y-3">
+          <p className="text-muted-foreground">No orders yet</p>
+          <Button variant="outline" size="sm" onClick={openCreateManualOrder} className="gap-1.5">
+            <Plus className="w-4 h-4" />
+            New Manual Order
+          </Button>
+        </div>
       ) : (
         <div className="space-y-4">
           {orders.map((order) => {
+            const manual = isManualOrder(order);
             const StatusIcon = statusIcons[order.status] || Clock;
-            const payment = getPaymentMethod(order);
+            const payment = getPaymentBadgeInfo(order);
             const PaymentIcon = payment.icon;
+            const customerName = getOrderCustomerName(order);
+            const customerPhone = getOrderCustomerPhone(order);
+            const deliveryAddress = getOrderDeliveryAddress(order);
+            const statusOptions = manual ? MANUAL_ORDER_STATUSES : STOREFRONT_ORDER_STATUSES;
+            const currentPaymentStatus = getOrderPaymentStatus(order);
 
             return (
               <div
                 key={order.id}
                 className="bg-card border border-border rounded-xl p-4 hover:border-primary/50 transition-colors"
               >
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-3 mb-2">
-                      <span className="font-mono text-sm text-muted-foreground">#{order.id.slice(0, 8)}</span>
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium border ${statusColors[order.status] || statusColors.pending}`}>
-                        <StatusIcon className="w-3 h-3 inline mr-1" />
-                        {order.status.charAt(0).toUpperCase() + order.status.slice(1)}
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <span className="font-mono text-sm font-semibold text-foreground">
+                        {getOrderDisplayNumber(order)}
                       </span>
-                      <span className={`px-2 py-1 rounded-full text-xs font-medium border ${payment.color || 'bg-muted text-muted-foreground'}`}>
+
+                      {manual && (
+                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wide bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                          Manual
+                        </span>
+                      )}
+
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-medium border ${
+                          statusColors[order.status] || statusColors.pending
+                        }`}
+                      >
+                        <StatusIcon className="w-3 h-3 inline mr-1" />
+                        {formatStatusLabel(order.status)}
+                      </span>
+
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${payment.color}`}>
                         <PaymentIcon className="w-3 h-3 inline mr-1" />
                         {payment.label}
                       </span>
                     </div>
-                    <p className="font-medium text-foreground truncate">{order.email}</p>
-                    <p className="text-sm text-muted-foreground">{formatDate(order.created_at)}</p>
+
+                    <div className="space-y-0.5">
+                      <p
+                        className="font-semibold text-foreground truncate"
+                        dir={getTextDirection(customerName)}
+                      >
+                        {isolateBidiUnits(customerName)}
+                      </p>
+
+                      {deliveryAddress && (
+                        <p
+                          className="text-sm text-muted-foreground truncate"
+                          dir={getTextDirection(deliveryAddress)}
+                        >
+                          {isolateBidiUnits(deliveryAddress)}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground pt-0.5">
+                        <span>{formatDate(order.created_at)}</span>
+                        {customerPhone && <span dir="ltr">{customerPhone}</span>}
+                        {order.email && <span>{order.email}</span>}
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-3">
-                    <div className="text-right">
-                      <p className="text-lg font-bold text-primary">{order.total.toLocaleString()} EGP</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="mr-2 text-left lg:text-right">
+                      <p className="text-lg font-bold text-primary" dir="ltr">
+                        {formatEGP(order.total)}
+                      </p>
                     </div>
 
+                    {/* Order Status Selector */}
                     <Select
                       value={order.status}
-                      onValueChange={(value) => updateOrderStatus(order.id, value)}
+                      onValueChange={(value) => updateOrderStatus(order, value)}
                       disabled={updatingStatus === order.id}
                     >
-                      <SelectTrigger className="w-[130px]">
+                      <SelectTrigger className="w-[135px] h-9 text-xs" title="Order Status">
                         {updatingStatus === order.id ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
                         ) : (
@@ -258,33 +521,91 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                         )}
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="pending_payment">Awaiting Payment</SelectItem>
-                        <SelectItem value="paid">Paid</SelectItem>
-                        <SelectItem value="processing">Processing</SelectItem>
-                        <SelectItem value="shipped">Shipped</SelectItem>
-                        <SelectItem value="delivered">Delivered</SelectItem>
-                        <SelectItem value="payment_failed">Payment Failed</SelectItem>
-                        <SelectItem value="payment_expired">Payment Expired</SelectItem>
-                        <SelectItem value="cancelled">Cancelled</SelectItem>
+                        {statusOptions.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
 
-                    <Button variant="outline" size="sm" onClick={() => openOrderDetails(order)}>
+                    {/* Payment Status Selector (for both Storefront & Manual orders) */}
+                    <Select
+                      value={currentPaymentStatus}
+                      onValueChange={(val) =>
+                        handleUpdatePaymentStatus(order, val as ManualPaymentStatus)
+                      }
+                      disabled={updatingPaymentId === order.id}
+                    >
+                      <SelectTrigger className="w-[125px] h-9 text-xs" title="Payment Status">
+                        {updatingPaymentId === order.id ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <SelectValue />
+                        )}
+                      </SelectTrigger>
+                      <SelectContent>
+                        {MANUAL_PAYMENT_STATUSES.map((ps) => (
+                          <SelectItem key={ps.value} value={ps.value}>
+                            {ps.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    {/* Invoice Button (all orders) */}
+                    <Link to={`/admin/invoice/${order.id}`}>
+                      <Button variant="outline" size="sm" className="h-9 gap-1.5">
+                        <FileText className="w-4 h-4 text-primary" />
+                        Invoice
+                      </Button>
+                    </Link>
+
+                    {/* View Details */}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-9 px-2.5"
+                      onClick={() => openOrderDetails(order)}
+                      title="View order details"
+                    >
                       <Eye className="w-4 h-4" />
                     </Button>
 
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => deleteOrder(order)}
-                      disabled={deletingId === order.id}
-                    >
-                      {deletingId === order.id
-                        ? <Loader2 className="w-4 h-4 animate-spin" />
-                        : <Trash2 className="w-4 h-4 text-destructive" />
-                      }
-                    </Button>
+                    {/* Manual Orders Only: Full Edit & Delete */}
+                    {manual && (
+                      <>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9 px-2.5"
+                          onClick={() => openEditManualOrder(order)}
+                          disabled={loadingEditId === order.id}
+                          title="Edit manual order"
+                        >
+                          {loadingEditId === order.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Pencil className="w-4 h-4" />
+                          )}
+                        </Button>
+
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-9 px-2.5"
+                          onClick={() => setOrderToDelete(order)}
+                          disabled={deletingId === order.id}
+                          title="Delete manual order"
+                        >
+                          {deletingId === order.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="w-4 h-4 text-destructive" />
+                          )}
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
               </div>
@@ -293,201 +614,392 @@ export const OrdersManagement = ({ adminToken }: Props) => {
         </div>
       )}
 
+      {/* Order Details Dialog */}
       <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+            <DialogTitle className="flex flex-wrap items-center gap-2">
               <Package className="w-5 h-5 text-primary" />
-              Order #{selectedOrder?.id.slice(0, 8)}
+              <span>Order {selectedOrder ? getOrderDisplayNumber(selectedOrder) : ''}</span>
+              {selectedOrder && isManualOrder(selectedOrder) && (
+                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wide bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                  Manual
+                </span>
+              )}
             </DialogTitle>
           </DialogHeader>
 
-          {selectedOrder && (
-            <div className="space-y-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-muted/50 rounded-lg">
-                <div>
-                  <p className="text-xs font-semibold text-muted-foreground mb-1.5 uppercase tracking-wide">
-                    Status (Notifies customer on change)
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <Select
-                      value={selectedOrder.status}
-                      onValueChange={(val) => updateOrderStatus(selectedOrder.id, val)}
-                      disabled={updatingStatus === selectedOrder.id}
-                    >
-                      <SelectTrigger className="w-[140px] h-9">
-                        {updatingStatus === selectedOrder.id ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <SelectValue />
-                        )}
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="pending_payment">Awaiting Payment</SelectItem>
-                        <SelectItem value="paid">Paid</SelectItem>
-                        <SelectItem value="processing">Processing</SelectItem>
-                        <SelectItem value="shipped">Shipped</SelectItem>
-                        <SelectItem value="delivered">Delivered</SelectItem>
-                        <SelectItem value="payment_failed">Payment Failed</SelectItem>
-                        <SelectItem value="payment_expired">Payment Expired</SelectItem>
-                        <SelectItem value="cancelled">Cancelled</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-9 gap-1 text-xs"
-                      onClick={() => resendStatusEmail(selectedOrder)}
-                      disabled={resendingEmailId === selectedOrder.id}
-                      title="Resend status notification email to customer"
-                    >
-                      {resendingEmailId === selectedOrder.id ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Mail className="w-3.5 h-3.5 text-primary" />
-                      )}
-                      Resend Email
-                    </Button>
-                  </div>
-                </div>
-                <div className="text-left sm:text-right">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Total</p>
-                  <p className="text-xl font-bold text-primary">{selectedOrder.total.toLocaleString()} EGP</p>
-                </div>
-              </div>
+          {selectedOrder && (() => {
+            const manual = isManualOrder(selectedOrder);
+            const statusOptions = manual ? MANUAL_ORDER_STATUSES : STOREFRONT_ORDER_STATUSES;
+            const customerName = getOrderCustomerName(selectedOrder);
+            const customerPhone = getOrderCustomerPhone(selectedOrder);
+            const deliveryAddress = getOrderDeliveryAddress(selectedOrder);
+            const financials = getOrderFinancialBreakdown(selectedOrder, orderItems);
 
-              <div>
-                <h4 className="font-semibold mb-3">Customer Information</h4>
-                <div className="grid grid-cols-2 gap-4 text-sm">
-                  <div>
-                    <p className="text-muted-foreground">Email</p>
-                    <p className="font-medium">{selectedOrder.email}</p>
+            return (
+              <div className="space-y-6">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 bg-muted/50 rounded-lg">
+                  <div className="space-y-2">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                      Order & Payment Status
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Select
+                        value={selectedOrder.status}
+                        onValueChange={(val) => updateOrderStatus(selectedOrder, val)}
+                        disabled={updatingStatus === selectedOrder.id}
+                      >
+                        <SelectTrigger className="w-[145px] h-9">
+                          {updatingStatus === selectedOrder.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <SelectValue />
+                          )}
+                        </SelectTrigger>
+                        <SelectContent>
+                          {statusOptions.map((opt) => (
+                            <SelectItem key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+
+                      <Select
+                        value={getOrderPaymentStatus(selectedOrder)}
+                        onValueChange={(val) =>
+                          handleUpdatePaymentStatus(selectedOrder, val as ManualPaymentStatus)
+                        }
+                        disabled={updatingPaymentId === selectedOrder.id}
+                      >
+                        <SelectTrigger className="w-[135px] h-9">
+                          {updatingPaymentId === selectedOrder.id ? (
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                          ) : (
+                            <SelectValue />
+                          )}
+                        </SelectTrigger>
+                        <SelectContent>
+                          {MANUAL_PAYMENT_STATUSES.map((ps) => (
+                            <SelectItem key={ps.value} value={ps.value}>
+                              {ps.label}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+
+                      {!manual && selectedOrder.email && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="h-9 gap-1 text-xs"
+                          onClick={() => resendStatusEmail(selectedOrder)}
+                          disabled={resendingEmailId === selectedOrder.id}
+                          title="Resend status notification email to customer"
+                        >
+                          {resendingEmailId === selectedOrder.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Mail className="w-3.5 h-3.5 text-primary" />
+                          )}
+                          Resend Email
+                        </Button>
+                      )}
+                    </div>
                   </div>
-                  {selectedOrder.shipping_address && (
-                    <>
-                      <div>
-                        <p className="text-muted-foreground">Name</p>
-                        <p className="font-medium">
-                          {selectedOrder.shipping_address.firstName} {selectedOrder.shipping_address.lastName}
-                        </p>
-                      </div>
+
+                  <div className="text-left sm:text-right">
+                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
+                      Total
+                    </p>
+                    <p className="text-xl font-bold text-primary" dir="ltr">
+                      {formatEGP(selectedOrder.total)}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold mb-3">Customer Information</h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                    <div>
+                      <p className="text-muted-foreground">Name</p>
+                      <p className="font-medium" dir={getTextDirection(customerName)}>
+                        {isolateBidiUnits(customerName)}
+                      </p>
+                    </div>
+
+                    {customerPhone && (
                       <div>
                         <p className="text-muted-foreground">Phone</p>
-                        <p className="font-medium">{selectedOrder.shipping_address.phone}</p>
-                      </div>
-                      <div className="col-span-2">
-                        <p className="text-muted-foreground">Address</p>
-                        <p className="font-medium">
-                          {selectedOrder.shipping_address.address}, {selectedOrder.shipping_address.city}, {selectedOrder.shipping_address.governorate}
+                        <p className="font-medium" dir="ltr">
+                          {customerPhone}
                         </p>
                       </div>
-                      {selectedOrder.shipping_address.notes && (
-                        <div className="col-span-2 p-3 bg-muted/40 rounded-lg border border-border">
-                          <p className="text-muted-foreground text-xs font-semibold mb-1">Delivery Notes</p>
-                          <p className="font-medium text-foreground">{selectedOrder.shipping_address.notes}</p>
+                    )}
+
+                    {selectedOrder.email && (
+                      <div>
+                        <p className="text-muted-foreground">Email</p>
+                        <p className="font-medium">{selectedOrder.email}</p>
+                      </div>
+                    )}
+
+                    {deliveryAddress && (
+                      <div className="sm:col-span-2">
+                        <p className="text-muted-foreground">Delivery Address</p>
+                        <p
+                          className="font-medium whitespace-pre-line"
+                          dir={getTextDirection(deliveryAddress)}
+                        >
+                          {isolateBidiUnits(deliveryAddress)}
+                        </p>
+                      </div>
+                    )}
+
+                    {selectedOrder.shipping_address?.notes && (
+                      <div className="sm:col-span-2 p-3 bg-muted/40 rounded-lg border border-border">
+                        <p className="text-muted-foreground text-xs font-semibold mb-1">Notes</p>
+                        <p
+                          className="font-medium text-foreground whitespace-pre-line"
+                          dir={getTextDirection(selectedOrder.shipping_address.notes)}
+                        >
+                          {isolateBidiUnits(selectedOrder.shipping_address.notes)}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="sm:col-span-2 pt-2 border-t border-border">
+                      <p className="text-muted-foreground text-xs font-semibold mb-1">Payment</p>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${
+                            getPaymentBadgeInfo(selectedOrder).color
+                          }`}
+                        >
+                          {getPaymentBadgeInfo(selectedOrder).label}
+                        </span>
+                      </div>
+                    </div>
+
+                    {selectedOrder.shipping_address?.xpay && (
+                      <div className="sm:col-span-2 p-3 bg-blue-50/50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-900 space-y-1 text-xs">
+                        <p className="font-semibold text-blue-900 dark:text-blue-200">
+                          XPay Payment Details
+                        </p>
+                        <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+                          {selectedOrder.shipping_address.xpay.mode && (
+                            <span>
+                              Mode:{' '}
+                              <strong className="text-foreground uppercase">
+                                {selectedOrder.shipping_address.xpay.mode}
+                              </strong>
+                            </span>
+                          )}
+                          {selectedOrder.shipping_address.xpay.paymentStatus && (
+                            <span>
+                              Status:{' '}
+                              <strong className="text-foreground">
+                                {selectedOrder.shipping_address.xpay.paymentStatus}
+                              </strong>
+                            </span>
+                          )}
+                          {selectedOrder.shipping_address.xpay.sessionId && (
+                            <span>
+                              Session:{' '}
+                              <code className="font-mono text-foreground">
+                                {selectedOrder.shipping_address.xpay.sessionId}
+                              </code>
+                            </span>
+                          )}
+                          {selectedOrder.shipping_address.xpay.paymentIntentId && (
+                            <span>
+                              Intent:{' '}
+                              <code className="font-mono text-foreground">
+                                {selectedOrder.shipping_address.xpay.paymentIntentId}
+                              </code>
+                            </span>
+                          )}
                         </div>
-                      )}
-                      <div className="col-span-2 pt-2 border-t border-border">
-                        <p className="text-muted-foreground text-xs font-semibold mb-1">Payment Method</p>
-                        <div className="flex items-center gap-2">
-                          <span className={`px-2.5 py-1 rounded-md text-xs font-semibold border ${getPaymentMethod(selectedOrder).color}`}>
-                            {getPaymentMethod(selectedOrder).label}
+                        {selectedOrder.shipping_address.xpay.failureReason && (
+                          <p className="text-destructive">
+                            Reason: {selectedOrder.shipping_address.xpay.failureReason}
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {selectedOrder.shipping_address?.instapayReference && (
+                      <div>
+                        <p className="text-muted-foreground">InstaPay Reference</p>
+                        <p className="font-mono font-bold text-foreground">
+                          {selectedOrder.shipping_address.instapayReference}
+                        </p>
+                      </div>
+                    )}
+
+                    {selectedOrder.shipping_address?.instapayReceiptUrl && (
+                      <div>
+                        <p className="text-muted-foreground mb-1">InstaPay Receipt</p>
+                        <a
+                          href={selectedOrder.shipping_address.instapayReceiptUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs text-primary font-medium hover:underline bg-primary/5 px-2.5 py-1.5 rounded-md border border-primary/20"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          View Receipt Image
+                        </a>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <h4 className="font-semibold mb-3">Order Items</h4>
+                  {loadingItems ? (
+                    <div className="flex items-center justify-center py-8">
+                      <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {orderItems.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center justify-between gap-3 p-3 bg-muted/30 rounded-lg"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium" dir={getTextDirection(item.product_name)}>
+                              {isolateBidiUnits(item.product_name)}
+                            </p>
+                            <p className="text-sm text-muted-foreground" dir="ltr">
+                              Qty: {item.quantity} × {formatEGP(item.price)}
+                            </p>
+                          </div>
+                          <p className="font-bold shrink-0" dir="ltr">
+                            {formatEGP(item.quantity * item.price)}
+                          </p>
+                        </div>
+                      ))}
+
+                      <div className="pt-3 border-t border-border space-y-1.5 text-sm">
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>Items Subtotal</span>
+                          <span dir="ltr">{formatEGP(financials.itemsSubtotal)}</span>
+                        </div>
+                        <div className="flex justify-between text-muted-foreground">
+                          <span>Shipping</span>
+                          <span dir="ltr">{formatEGP(financials.shippingFee)}</span>
+                        </div>
+                        {financials.discount > 0 && (
+                          <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                            <span>Discount</span>
+                            <span dir="ltr">-{formatEGP(financials.discount)}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between font-bold text-base pt-1 border-t border-border">
+                          <span>Total</span>
+                          <span className="text-primary" dir="ltr">
+                            {formatEGP(selectedOrder.total)}
                           </span>
                         </div>
                       </div>
-                      {selectedOrder.shipping_address.xpay && (
-                        <div className="col-span-2 p-3 bg-blue-50/50 dark:bg-blue-950/20 rounded-lg border border-blue-200 dark:border-blue-900 space-y-1 text-xs">
-                          <p className="font-semibold text-blue-900 dark:text-blue-200">XPay Payment Details</p>
-                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-                            {selectedOrder.shipping_address.xpay.mode && (
-                              <span>Mode: <strong className="text-foreground uppercase">{selectedOrder.shipping_address.xpay.mode}</strong></span>
-                            )}
-                            {selectedOrder.shipping_address.xpay.paymentStatus && (
-                              <span>Status: <strong className="text-foreground">{selectedOrder.shipping_address.xpay.paymentStatus}</strong></span>
-                            )}
-                            {selectedOrder.shipping_address.xpay.sessionId && (
-                              <span>Session: <code className="font-mono text-foreground">{selectedOrder.shipping_address.xpay.sessionId}</code></span>
-                            )}
-                            {selectedOrder.shipping_address.xpay.paymentIntentId && (
-                              <span>Intent: <code className="font-mono text-foreground">{selectedOrder.shipping_address.xpay.paymentIntentId}</code></span>
-                            )}
-                          </div>
-                          {selectedOrder.shipping_address.xpay.failureReason && (
-                            <p className="text-destructive">Reason: {selectedOrder.shipping_address.xpay.failureReason}</p>
-                          )}
-                        </div>
-                      )}
-                      {selectedOrder.shipping_address.instapayReference && (
-                        <div>
-                          <p className="text-muted-foreground">InstaPay Reference</p>
-                          <p className="font-mono font-bold text-foreground">{selectedOrder.shipping_address.instapayReference}</p>
-                        </div>
-                      )}
-                      {selectedOrder.shipping_address.instapayReceiptUrl && (
-                        <div>
-                          <p className="text-muted-foreground mb-1">InstaPay Receipt</p>
-                          <a
-                            href={selectedOrder.shipping_address.instapayReceiptUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs text-primary font-medium hover:underline bg-primary/5 px-2.5 py-1.5 rounded-md border border-primary/20"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                            View Receipt Image
-                          </a>
-                        </div>
-                      )}
-                    </>
+                    </div>
+                  )}
+                </div>
+
+                <div className="text-sm text-muted-foreground text-center pt-4 border-t">
+                  Order recorded on {formatDate(selectedOrder.created_at)}
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
+                  <Link to={`/admin/invoice/${selectedOrder.id}`}>
+                    <Button variant="outline" size="sm" className="gap-1.5">
+                      <FileText className="w-4 h-4 text-primary" />
+                      Open Printable Invoice
+                    </Button>
+                  </Link>
+
+                  {manual && (
+                    <div className="flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          const target = selectedOrder;
+                          setSelectedOrder(null);
+                          openEditManualOrder(target);
+                        }}
+                      >
+                        <Pencil className="w-4 h-4 mr-1.5" />
+                        Edit Order
+                      </Button>
+
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={() => {
+                          const target = selectedOrder;
+                          setSelectedOrder(null);
+                          setOrderToDelete(target);
+                        }}
+                        disabled={deletingId === selectedOrder.id}
+                      >
+                        {deletingId === selectedOrder.id ? (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-4 h-4 mr-2" />
+                        )}
+                        Delete Order
+                      </Button>
+                    </div>
                   )}
                 </div>
               </div>
-
-              <div>
-                <h4 className="font-semibold mb-3">Order Items</h4>
-                {loadingItems ? (
-                  <div className="flex items-center justify-center py-8">
-                    <Loader2 className="w-6 h-6 animate-spin text-primary" />
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {orderItems.map((item) => (
-                      <div key={item.id} className="flex items-center justify-between p-3 bg-muted/30 rounded-lg">
-                        <div>
-                          <p className="font-medium">{item.product_name}</p>
-                          <p className="text-sm text-muted-foreground">
-                            Qty: {item.quantity} × {item.price.toLocaleString()} EGP
-                          </p>
-                        </div>
-                        <p className="font-bold">{(item.quantity * item.price).toLocaleString()} EGP</p>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="text-sm text-muted-foreground text-center pt-4 border-t">
-                Order placed on {formatDate(selectedOrder.created_at)}
-              </div>
-
-              <div className="flex justify-end pt-2 border-t">
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => { setSelectedOrder(null); deleteOrder(selectedOrder); }}
-                  disabled={deletingId === selectedOrder.id}
-                >
-                  {deletingId === selectedOrder.id
-                    ? <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    : <Trash2 className="w-4 h-4 mr-2" />
-                  }
-                  Delete Order
-                </Button>
-              </div>
-            </div>
-          )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
+
+      {/* Manual Order Create / Edit Dialog */}
+      <ManualOrderDialog
+        open={manualDialogOpen}
+        onOpenChange={setManualDialogOpen}
+        adminToken={adminToken}
+        editingOrder={editingOrder}
+        editingItems={editingItems}
+        onSaved={handleManualOrderSaved}
+      />
+
+      {/* Delete Manual Order Confirmation Dialog */}
+      <AlertDialog open={!!orderToDelete} onOpenChange={(open) => !open && setOrderToDelete(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Delete manual order {orderToDelete ? getOrderDisplayNumber(orderToDelete) : ''}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove the manual order for{' '}
+              <strong>{orderToDelete ? getOrderCustomerName(orderToDelete) : ''}</strong> and its
+              invoice line items. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={!!deletingId}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                confirmDeleteManualOrder();
+              }}
+              disabled={!!deletingId}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletingId && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Delete Order
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

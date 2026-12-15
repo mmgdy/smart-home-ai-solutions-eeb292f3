@@ -28,6 +28,7 @@ const AIConsultant = lazy(() => import("./pages/AIConsultant"));
 const Services = lazy(() => import("./pages/Services"));
 const Loyalty = lazy(() => import("./pages/Loyalty"));
 const Admin = lazy(() => import("./pages/Admin"));
+const AdminInvoice = lazy(() => import("./pages/AdminInvoice"));
 const Calculator = lazy(() => import("./pages/Calculator"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Legal = lazy(() => import("./pages/Legal"));
@@ -149,6 +150,7 @@ const App = () => (
                     <Route path="/home-designer" element={<HomeDesigner />} />
                     <Route path="/app-simulator" element={<AppSimulator />} />
                     <Route path="/admin" element={<Admin />} />
+                    <Route path="/admin/invoice/:orderId" element={<AdminInvoice />} />
                     <Route path="/profile" element={<Profile />} />
                     <Route path="/legal/:page" element={<Legal />} />
                     <Route path="/login" element={<Login />} />

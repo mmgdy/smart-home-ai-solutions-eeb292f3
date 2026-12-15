@@ -818,11 +818,304 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
       const { orderId } = body;
       const { data, error } = await supabase
         .from("order_items")
-        .select("id, product_name, quantity, price")
+        .select("id, product_id, product_name, quantity, price")
         .eq("order_id", orderId)
         .order("id");
       if (error) throw error;
       return new Response(JSON.stringify({ success: true, data: data || [] }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "get-order-invoice") {
+      const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
+      if (!orderId) {
+        return new Response(JSON.stringify({ success: false, error: "orderId required" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: order, error: orderErr } = await supabase
+        .from("orders")
+        .select("id, email, total, status, created_at, shipping_address, stripe_session_id")
+        .eq("id", orderId)
+        .maybeSingle();
+      if (orderErr) throw orderErr;
+      if (!order) {
+        return new Response(JSON.stringify({ success: false, error: "Order not found" }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const { data: items, error: itemsErr } = await supabase
+        .from("order_items")
+        .select("id, product_id, product_name, quantity, price")
+        .eq("order_id", orderId)
+        .order("id");
+      if (itemsErr) throw itemsErr;
+      return new Response(JSON.stringify({ success: true, order, items: items || [] }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (action === "create-manual-order" || action === "update-manual-order") {
+      const isUpdate = action === "update-manual-order";
+      const existingId = isUpdate && typeof body.id === "string" ? body.id.trim() : "";
+      if (isUpdate && !existingId) {
+        return new Response(JSON.stringify({ success: false, error: "Order id is required for update" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const payload = (body.order && typeof body.order === "object" ? body.order : body) as Record<string, any>;
+      const customerName = typeof payload.customerName === "string" ? payload.customerName.trim() : "";
+      const customerPhone = typeof payload.customerPhone === "string" ? payload.customerPhone.trim() : "";
+      const deliveryAddress = typeof payload.deliveryAddress === "string" ? payload.deliveryAddress.trim() : "";
+      const notes = typeof payload.notes === "string" ? payload.notes.trim() : "";
+
+      if (!customerName) {
+        return new Response(JSON.stringify({ success: false, error: "Customer name is required" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      if (!deliveryAddress) {
+        return new Response(JSON.stringify({ success: false, error: "Delivery address is required" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const rawItems = Array.isArray(payload.items) ? payload.items : [];
+      const cleanedItems = rawItems
+        .map((it: any) => ({
+          productId: typeof it?.productId === "string" && it.productId.trim() ? it.productId.trim() : null,
+          productName: typeof it?.productName === "string" ? it.productName.trim() : "",
+          quantity: Math.max(1, Math.round(Number(it?.quantity) || 0)),
+          unitPrice: Math.round(Math.max(0, Number(it?.unitPrice) || 0) * 100) / 100,
+        }))
+        .filter((it: any) => it.productName.length > 0 && Number.isFinite(it.quantity) && it.quantity >= 1);
+
+      if (cleanedItems.length === 0) {
+        return new Response(JSON.stringify({ success: false, error: "At least one line item with a name is required" }), {
+          status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const allowedPaymentMethods = ["instapay", "xpay", "bank_transfer", "cash"];
+      const paymentMethod = allowedPaymentMethods.includes(String(payload.paymentMethod))
+        ? String(payload.paymentMethod)
+        : "instapay";
+
+      const allowedPaymentStatuses = ["paid", "unpaid", "partially_paid"];
+      const paymentStatus = allowedPaymentStatuses.includes(String(payload.paymentStatus))
+        ? String(payload.paymentStatus)
+        : "unpaid";
+
+      const allowedOrderStatuses = ["new", "confirmed", "shipped", "delivered", "cancelled"];
+      const orderStatus = allowedOrderStatuses.includes(String(payload.orderStatus))
+        ? String(payload.orderStatus)
+        : "new";
+
+      const shippingFee = Math.round(Math.max(0, Number(payload.shippingFee) || 0) * 100) / 100;
+      const discount = Math.round(Math.max(0, Number(payload.discount) || 0) * 100) / 100;
+      const subtotal = Math.round(
+        cleanedItems.reduce((sum: number, it: any) => sum + it.quantity * it.unitPrice, 0) * 100
+      ) / 100;
+      const total = Math.round(Math.max(0, subtotal + shippingFee - discount) * 100) / 100;
+
+      const candidateProductIds = cleanedItems
+        .map((it: any) => it.productId)
+        .filter((pid: string | null): pid is string => Boolean(pid));
+      let validProductIds = new Set<string>();
+      if (candidateProductIds.length > 0) {
+        const { data: foundProds } = await supabase
+          .from("products")
+          .select("id")
+          .in("id", candidateProductIds);
+        validProductIds = new Set((foundProds ?? []).map((p: any) => String(p.id)));
+      }
+
+      let orderNumber = "";
+      let existingShipping: Record<string, any> = {};
+
+      if (isUpdate) {
+        const { data: currentOrder, error: curErr } = await supabase
+          .from("orders")
+          .select("id, shipping_address")
+          .eq("id", existingId)
+          .maybeSingle();
+        if (curErr || !currentOrder) {
+          return new Response(JSON.stringify({ success: false, error: "Manual order not found" }), {
+            status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        existingShipping =
+          currentOrder.shipping_address && typeof currentOrder.shipping_address === "object"
+            ? (currentOrder.shipping_address as Record<string, any>)
+            : {};
+        if (!existingShipping.isManual && existingShipping.source !== "manual") {
+          return new Response(JSON.stringify({ success: false, error: "Only manual orders can be edited in full" }), {
+            status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        orderNumber = typeof existingShipping.orderNumber === "string" ? existingShipping.orderNumber : "";
+      }
+
+      if (!orderNumber) {
+        const cairoParts = new Intl.DateTimeFormat("en-CA", {
+          timeZone: "Africa/Cairo",
+          year: "numeric",
+          month: "2-digit",
+          day: "2-digit",
+        }).formatToParts(new Date());
+        const yyyy = cairoParts.find((p) => p.type === "year")?.value || String(new Date().getUTCFullYear());
+        const mm = cairoParts.find((p) => p.type === "month")?.value || String(new Date().getUTCMonth() + 1).padStart(2, "0");
+        const dd = cairoParts.find((p) => p.type === "day")?.value || String(new Date().getUTCDate()).padStart(2, "0");
+        const prefix = `AZK-${yyyy}${mm}${dd}-`;
+
+        const { data: recentOrders } = await supabase
+          .from("orders")
+          .select("shipping_address")
+          .order("created_at", { ascending: false })
+          .limit(500);
+
+        let maxSeq = 0;
+        for (const row of recentOrders ?? []) {
+          const num = (row?.shipping_address as any)?.orderNumber;
+          if (typeof num === "string" && num.startsWith(prefix)) {
+            const seq = parseInt(num.slice(prefix.length), 10);
+            if (Number.isFinite(seq) && seq > maxSeq) maxSeq = seq;
+          }
+        }
+        orderNumber = `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
+      }
+
+      const shippingAddress = {
+        ...existingShipping,
+        source: "manual",
+        isManual: true,
+        orderNumber,
+        customerName,
+        firstName: customerName,
+        lastName: "",
+        phone: customerPhone,
+        address: deliveryAddress,
+        city: "",
+        governorate: "",
+        shippingFee,
+        shippingCost: shippingFee,
+        discount,
+        subtotal,
+        paymentMethod,
+        paymentStatus,
+        isPaid: paymentStatus === "paid",
+        orderStatus,
+        notes,
+      };
+
+      const targetOrderId = isUpdate ? existingId : crypto.randomUUID();
+      const nowIso = new Date().toISOString();
+
+      if (isUpdate) {
+        const { error: updErr } = await supabase
+          .from("orders")
+          .update({
+            total,
+            status: orderStatus,
+            shipping_address: shippingAddress,
+            updated_at: nowIso,
+          })
+          .eq("id", targetOrderId);
+        if (updErr) throw updErr;
+
+        const { error: delItemsErr } = await supabase
+          .from("order_items")
+          .delete()
+          .eq("order_id", targetOrderId);
+        if (delItemsErr) throw delItemsErr;
+      } else {
+        const { error: insErr } = await supabase
+          .from("orders")
+          .insert({
+            id: targetOrderId,
+            email: "",
+            user_id: null,
+            total,
+            status: orderStatus,
+            stripe_session_id: null,
+            shipping_address: shippingAddress,
+          });
+        if (insErr) throw insErr;
+      }
+
+      const itemRows = cleanedItems.map((it: any) => ({
+        order_id: targetOrderId,
+        product_id: it.productId && validProductIds.has(it.productId) ? it.productId : null,
+        product_name: it.productName,
+        quantity: it.quantity,
+        price: it.unitPrice,
+      }));
+
+      const { data: insertedItems, error: itemsInsErr } = await supabase
+        .from("order_items")
+        .insert(itemRows)
+        .select("id, product_id, product_name, quantity, price");
+      if (itemsInsErr) throw itemsInsErr;
+
+      const { data: savedOrder, error: fetchSavedErr } = await supabase
+        .from("orders")
+        .select("id, email, total, status, created_at, shipping_address, stripe_session_id")
+        .eq("id", targetOrderId)
+        .single();
+      if (fetchSavedErr) throw fetchSavedErr;
+
+      return new Response(
+        JSON.stringify({ success: true, order: savedOrder, items: insertedItems || [] }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (action === "update-order-payment-status") {
+      const id = typeof body.id === "string" ? body.id.trim() : "";
+      const allowedPaymentStatuses = ["paid", "unpaid", "partially_paid"];
+      const paymentStatus = String(body.paymentStatus || "");
+      if (!id || !allowedPaymentStatuses.includes(paymentStatus)) {
+        return new Response(
+          JSON.stringify({ success: false, error: "Valid order id and paymentStatus required" }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
+
+      const { data: currentOrder, error: fetchErr } = await supabase
+        .from("orders")
+        .select("id, status, shipping_address")
+        .eq("id", id)
+        .maybeSingle();
+      if (fetchErr || !currentOrder) {
+        return new Response(JSON.stringify({ success: false, error: "Order not found" }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const prevSa =
+        currentOrder.shipping_address && typeof currentOrder.shipping_address === "object"
+          ? (currentOrder.shipping_address as Record<string, any>)
+          : {};
+      const nextSa = {
+        ...prevSa,
+        paymentStatus,
+        isPaid: paymentStatus === "paid",
+      };
+
+      const { data: updatedOrder, error: updErr } = await supabase
+        .from("orders")
+        .update({
+          shipping_address: nextSa,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", id)
+        .select("id, email, total, status, created_at, shipping_address, stripe_session_id")
+        .single();
+      if (updErr) throw updErr;
+
+      return new Response(JSON.stringify({ success: true, order: updatedOrder }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -842,9 +1135,21 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
 
       const oldStatus = currentOrder.status;
 
+      const prevSa =
+        currentOrder.shipping_address && typeof currentOrder.shipping_address === "object"
+          ? (currentOrder.shipping_address as Record<string, any>)
+          : null;
+      const orderUpdatePayload: Record<string, any> = {
+        status,
+        updated_at: new Date().toISOString(),
+      };
+      if (prevSa && (prevSa.isManual || prevSa.source === "manual")) {
+        orderUpdatePayload.shipping_address = { ...prevSa, orderStatus: status };
+      }
+
       const { error: updateErr } = await supabase
         .from("orders")
-        .update({ status, updated_at: new Date().toISOString() })
+        .update(orderUpdatePayload)
         .eq("id", id);
       if (updateErr) throw updateErr;
 
@@ -889,6 +1194,24 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
 
     if (action === "delete-order") {
       const { id } = body;
+      const { data: currentOrder } = await supabase
+        .from("orders")
+        .select("id, shipping_address")
+        .eq("id", id)
+        .maybeSingle();
+      if (!currentOrder) {
+        return new Response(JSON.stringify({ success: false, error: "Order not found" }), {
+          status: 404, headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const sa = currentOrder.shipping_address as Record<string, any> | null;
+      const isManual = Boolean(sa && (sa.isManual || sa.source === "manual"));
+      if (!isManual && !body.force) {
+        return new Response(
+          JSON.stringify({ success: false, error: "Only manual orders can be deleted from the admin panel." }),
+          { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        );
+      }
       const { error } = await supabase.from("orders").delete().eq("id", id);
       if (error) throw error;
       return new Response(JSON.stringify({ success: true }), {
