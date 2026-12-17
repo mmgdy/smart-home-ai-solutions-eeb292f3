@@ -12,6 +12,7 @@ import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { applyFavicon, loadBrandingSettings, resolveBrandingAssetUrl } from '@/lib/favicon';
+import { MaintenanceBanner } from "@/components/layout/MaintenanceBanner";
 
 // Core shopping funnel is eagerly loaded for instant navigation (no suspense delay)
 import Index from "./pages/Index";
@@ -129,6 +130,7 @@ const App = () => (
               <Toaster />
               <Sonner />
               <BrowserRouter>
+                <MaintenanceBanner />
                 <Suspense fallback={<PageLoader />}>
                   <Routes>
                     <Route path="/" element={<Index />} />

@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import {
   X,
@@ -15,7 +15,16 @@ import {
   Router,
   Shield,
   RotateCcw,
+  Wrench,
+  RefreshCw,
+  ShoppingBag,
 } from 'lucide-react';
+import WhatsappIcon from '@/components/icons/whatsapp-icon';
+import {
+  MAINTENANCE_WHATSAPP_DISPLAY,
+  MAINTENANCE_WHATSAPP_URL,
+  useMaintenanceBanner,
+} from '@/hooks/useMaintenanceBanner';
 import SlidersHorizontalIcon from '@/components/icons/sliders-horizontal-icon';
 import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Layout } from '@/components/layout/Layout';
@@ -34,7 +43,11 @@ import { supabase } from '@/integrations/supabase/client';
 import { Product, Category } from '@/types/store';
 import { useLanguage } from '@/lib/i18n';
 import { normalizeBrand } from '@/lib/brands';
-import { getPublicShopCategories, sortCategories } from '@/lib/categories';
+import {
+  getLocalizedCategoryName,
+  getPublicShopCategories,
+  sortCategories,
+} from '@/lib/categories';
 import { fetchHiddenProductIds, filterPublicProducts } from '@/lib/productVisibility';
 import { SMART_ROOMS, isRoomId, matchesProductRoom, type RoomId } from '@/lib/rooms';
 import { cn } from '@/lib/utils';
@@ -80,6 +93,7 @@ const Products = () => {
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(32);
   const { t, isRTL } = useLanguage();
+  const { enabled: maintenanceEnabled } = useMaintenanceBanner();
   const { iconRef: filterIconRef, triggerProps: filterTrigger } = useAnimatedIconTrigger();
 
   useEffect(() => {
@@ -98,6 +112,7 @@ const Products = () => {
   const { data: rawCategories } = useQuery({
     queryKey: ['categories'],
     staleTime: 60 * 1000,
+    retry: maintenanceEnabled ? false : 3,
     queryFn: async () => {
       const { data, error } = await supabase
         .from('categories')
@@ -118,6 +133,7 @@ const Products = () => {
   const { data: rawProducts, isLoading: productsLoading, isError: productsError, refetch: refetchProducts } = useQuery({
     queryKey: ['products'],
     staleTime: 60 * 1000,
+    retry: maintenanceEnabled ? false : 3,
     queryFn: async () => {
       const pageSize = 1000;
       const rows: any[] = [];
@@ -386,7 +402,7 @@ const Products = () => {
     [rawCategories, selectedCategory],
   );
   const categorySlugForSeo = activeCategoryObj?.slug || selectedCategory;
-  const categoryNameForDisplay =
+  const rawCategoryName =
     activeCategoryObj?.name ||
     (selectedCategory
       ? selectedCategory
@@ -394,6 +410,9 @@ const Products = () => {
           .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
           .join(' ')
       : null);
+  const categoryNameForDisplay = rawCategoryName
+    ? getLocalizedCategoryName({ slug: categorySlugForSeo, name: rawCategoryName }, isRTL)
+    : null;
   const canonicalUrl = categorySlugForSeo
     ? `${SITE_URL}/products?category=${encodeURIComponent(categorySlugForSeo)}`
     : `${SITE_URL}/products`;
@@ -480,7 +499,7 @@ const Products = () => {
                   )}
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{cat.name}</span>
+                  <span>{getLocalizedCategoryName(cat, isRTL)}</span>
                   <span className="text-[11px] opacity-80 tabular-nums">({count})</span>
                 </button>
               );
@@ -546,7 +565,7 @@ const Products = () => {
                               className="min-h-[44px]"
                               onClick={() => { handleCategoryChange(category.slug); }}
                             >
-                              {category.name}
+                              {getLocalizedCategoryName(category, isRTL)}
                             </Button>
                           ))}
                         </div>
@@ -659,7 +678,7 @@ const Products = () => {
                       size="sm"
                       onClick={() => handleCategoryChange(category.slug)}
                     >
-                      {category.name}
+                      {getLocalizedCategoryName(category, isRTL)}
                     </Button>
                   ))}
                 </div>
@@ -683,7 +702,13 @@ const Products = () => {
                   <span className="text-sm text-muted-foreground">{t('activeFilters')}</span>
                   {selectedCategory && (
                     <Button variant="secondary" size="sm" className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7" onClick={() => handleCategoryChange(null)}>
-                      {rawCategories?.find((c) => c.slug === selectedCategory || c.id === selectedCategory)?.name || selectedCategory}
+                      {getLocalizedCategoryName(
+                        rawCategories?.find((c) => c.slug === selectedCategory || c.id === selectedCategory) ?? {
+                          slug: selectedCategory,
+                          name: selectedCategory,
+                        },
+                        isRTL,
+                      )}
                       <X className="h-3.5 w-3.5" />
                     </Button>
                   )}
@@ -751,14 +776,86 @@ const Products = () => {
                   ))}
                 </div>
                 ) : productsError ? (
-                <StateCard
-                  variant="error"
-                  title={isRTL ? 'تعذر تحميل المنتجات' : 'Could not load products'}
-                  description={isRTL ? 'حدث خطأ أثناء تحميل الكتالوج. يمكنك المحاولة مرة أخرى أو التواصل معنا على واتساب.' : 'Something went wrong while loading the catalog. Retry or chat with our team on WhatsApp.'}
-                  onRetry={() => refetchProducts()}
-                  browseTo="/bundles"
-                  browseLabel={isRTL ? 'تصفح الباقات' : 'Browse Bundles'}
-                />
+                maintenanceEnabled ? (
+                  <div
+                    role="status"
+                    aria-live="polite"
+                    dir={isRTL ? 'rtl' : 'ltr'}
+                    className="rounded-2xl azka-glass border border-dashed border-border/80 px-5 py-12 sm:py-16 text-center"
+                  >
+                    <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border bg-[#070D16] text-[#FF8A1E] border-[#FF8A1E]/35 shadow-sm">
+                      <Wrench className="h-6 w-6" strokeWidth={2} />
+                    </div>
+
+                    <p className="mx-auto max-w-xl font-display text-base sm:text-xl font-bold text-foreground mb-6 leading-relaxed">
+                      {isRTL ? (
+                        <>
+                          {'بنحدّث الموقع دلوقتي، المنتجات هترجع خلال وقت قصير. للطلب واتساب: '}
+                          <a
+                            href={MAINTENANCE_WHATSAPP_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            dir="ltr"
+                            className="font-bold text-[#FF8A1E] hover:text-[#FFA94D] underline underline-offset-4 whitespace-nowrap transition-colors"
+                          >
+                            {MAINTENANCE_WHATSAPP_DISPLAY}
+                          </a>
+                        </>
+                      ) : (
+                        <>
+                          {"We're updating the site, products will be back shortly. WhatsApp: "}
+                          <a
+                            href={MAINTENANCE_WHATSAPP_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            dir="ltr"
+                            className="font-bold text-[#FF8A1E] hover:text-[#FFA94D] underline underline-offset-4 whitespace-nowrap transition-colors"
+                          >
+                            {MAINTENANCE_WHATSAPP_DISPLAY}
+                          </a>
+                        </>
+                      )}
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <a href={MAINTENANCE_WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+                        <Button
+                          type="button"
+                          className="min-h-[44px] rounded-full px-5 gap-2 bg-[#FF8A1E] hover:bg-[#FFA94D] text-[#070D16] font-semibold"
+                        >
+                          <WhatsappIcon size={18} strokeWidth={2} />
+                          <span>{isRTL ? 'تواصل عبر واتساب' : 'Order via WhatsApp'}</span>
+                        </Button>
+                      </a>
+
+                      <Link to="/bundles">
+                        <Button variant="outline" className="min-h-[44px] rounded-full px-5 gap-2 font-medium">
+                          <ShoppingBag className="h-4 w-4" />
+                          <span>{isRTL ? 'تصفح الباقات' : 'Browse Bundles'}</span>
+                        </Button>
+                      </Link>
+
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => refetchProducts()}
+                        className="min-h-[44px] rounded-full px-5 gap-2 font-medium"
+                      >
+                        <RefreshCw className="h-4 w-4" />
+                        <span>{isRTL ? 'إعادة المحاولة' : 'Try Again'}</span>
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <StateCard
+                    variant="error"
+                    title={isRTL ? 'تعذر تحميل المنتجات' : 'Could not load products'}
+                    description={isRTL ? 'حدث خطأ أثناء تحميل الكتالوج. يمكنك المحاولة مرة أخرى أو التواصل معنا على واتساب.' : 'Something went wrong while loading the catalog. Retry or chat with our team on WhatsApp.'}
+                    onRetry={() => refetchProducts()}
+                    browseTo="/bundles"
+                    browseLabel={isRTL ? 'تصفح الباقات' : 'Browse Bundles'}
+                  />
+                )
               ) : filteredProducts.length > 0 ? (
                 <>
                   <p className="mb-6 text-sm text-muted-foreground">

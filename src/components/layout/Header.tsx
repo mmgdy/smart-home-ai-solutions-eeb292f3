@@ -192,8 +192,11 @@ export function Header() {
   const ArrowIcon = isRTL ? ChevronLeft : ChevronRight;
 
   return (
-    <header className={cn(
-      "fixed top-0 left-0 right-0 z-50 transition-all duration-300",
+    <header
+      id="azka-site-header"
+      style={{ top: 'var(--maintenance-banner-h, 0px)' }}
+      className={cn(
+      "fixed top-0 left-0 right-0 z-50 transition-[background-color,border-color,box-shadow] duration-300",
       scrolled
         ? "bg-background/90 backdrop-blur-2xl border-b border-border/75 shadow-[0_10px_30px_-15px_rgba(0,0,0,0.6)] after:content-[''] after:absolute after:inset-x-0 after:bottom-0 after:h-px after:bg-gradient-to-r after:from-transparent after:via-primary/50 after:to-transparent"
         : "bg-background/70 backdrop-blur-xl border-b border-border/40"

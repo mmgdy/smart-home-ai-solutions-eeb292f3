@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
@@ -9,7 +9,12 @@ import { componentTagger } from "lovable-tagger";
 // owned copy of that bundle. The function is maintained by hand now.
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const loadedEnv = loadEnv(mode, process.cwd(), "");
+  for (const [k, v] of Object.entries(loadedEnv)) {
+    if (process.env[k] === undefined) process.env[k] = v;
+  }
+  return {
   server: {
     host: "::",
     port: 8080,
@@ -28,6 +33,20 @@ export default defineConfig(({ mode }) => ({
           const rawBody = Buffer.concat(chunks).toString("utf8");
           (req as any).body = rawBody;
           const mod = await server.ssrLoadModule("/api/smart-home-consultant.ts");
+          await mod.default(req, res);
+        });
+        server.middlewares.use("/api/send-quotation", async (req, res) => {
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) {
+            chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+          }
+          const rawBody = Buffer.concat(chunks).toString("utf8");
+          (req as any).body = rawBody;
+          const mod = await server.ssrLoadModule("/api/send-quotation.ts");
+          await mod.default(req, res);
+        });
+        server.middlewares.use("/api/maintenance-status", async (req, res) => {
+          const mod = await server.ssrLoadModule("/api/maintenance-status.ts");
           await mod.default(req, res);
         });
       },
@@ -86,4 +105,5 @@ export default defineConfig(({ mode }) => ({
       },
     },
   },
-}));
+  };
+});

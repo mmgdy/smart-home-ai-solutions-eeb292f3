@@ -1,12 +1,19 @@
 import { useState, useEffect, useRef } from 'react';
-import { Upload, Loader2, Image, Lock, Eye, EyeOff, Save, LogOut, CheckCircle, Globe, Smartphone, Sun, Moon } from 'lucide-react';
+import { Upload, Loader2, Image, Lock, Eye, EyeOff, Save, LogOut, CheckCircle, Globe, Smartphone, Sun, Moon, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { applyFavicon } from '@/lib/favicon';
+import { refreshSiteInfo } from '@/hooks/useSiteInfo';
+import {
+  MAINTENANCE_DISMISS_SESSION_KEY,
+  notifyMaintenanceFlagChanged,
+  useMaintenanceBanner,
+} from '@/hooks/useMaintenanceBanner';
 
 interface SiteSettingsProps {
   adminToken: string;
@@ -15,6 +22,8 @@ interface SiteSettingsProps {
 
 export function SiteSettings({ adminToken, onLogout }: SiteSettingsProps) {
   const { toast } = useToast();
+  const { enabled: maintenanceEnabled, envOverride } = useMaintenanceBanner();
+  const [isSavingMaintenance, setIsSavingMaintenance] = useState(false);
   
   // Dual theme logo settings
   const lightFileInputRef = useRef<HTMLInputElement>(null);
@@ -339,6 +348,56 @@ export function SiteSettings({ adminToken, onLogout }: SiteSettingsProps) {
     }
   };
 
+  const handleMaintenanceToggle = async (nextEnabled: boolean) => {
+    setIsSavingMaintenance(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-write', {
+        body: {
+          action: 'update-site-info',
+          token: adminToken,
+          entries: [
+            {
+              section: 'maintenance',
+              key: 'banner_enabled',
+              value: nextEnabled ? 'true' : 'false',
+            },
+          ],
+        },
+      });
+      if (error || !data?.success) {
+        throw new Error(data?.error || error?.message || 'Failed to update maintenance banner');
+      }
+
+      if (nextEnabled) {
+        try {
+          window.sessionStorage.removeItem(MAINTENANCE_DISMISS_SESSION_KEY);
+        } catch {
+          // Ignore sessionStorage failures
+        }
+      }
+
+      notifyMaintenanceFlagChanged(nextEnabled);
+      await refreshSiteInfo();
+
+      toast({
+        title: nextEnabled ? 'Maintenance banner enabled' : 'Maintenance banner disabled',
+        description: nextEnabled
+          ? 'The top maintenance banner and friendly /products fallback are now live.'
+          : 'The maintenance banner is now turned off across the site.',
+      });
+    } catch (error: any) {
+      toast({
+        title: 'Failed to update maintenance flag',
+        description:
+          error?.message ||
+          'Could not reach Supabase. You can also toggle MAINTENANCE_BANNER=false in Vercel Environment Variables.',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsSavingMaintenance(false);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await supabase.functions.invoke('admin-auth', {
@@ -354,6 +413,55 @@ export function SiteSettings({ adminToken, onLogout }: SiteSettingsProps) {
 
   return (
     <div className="space-y-8">
+      {/* Temporary Maintenance Banner Toggle */}
+      <div className="bg-card border border-border rounded-xl p-6">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-xl font-semibold flex items-center gap-2">
+                <Wrench className="w-5 h-5 text-primary" />
+                Temporary Maintenance Banner
+              </h2>
+              <span
+                className={
+                  maintenanceEnabled
+                    ? 'text-xs px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-500 border border-amber-500/30 font-semibold'
+                    : 'text-xs px-2.5 py-0.5 rounded-full bg-muted text-muted-foreground font-medium'
+                }
+              >
+                {maintenanceEnabled ? 'ON (Visible)' : 'OFF (Hidden)'}
+              </span>
+              {envOverride !== null && (
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25 font-medium">
+                  Controlled by ENV ({envOverride ? 'true' : 'false'})
+                </span>
+              )}
+            </div>
+            <p className="text-sm text-muted-foreground max-w-2xl">
+              Shows the dismissible maintenance notice above the header on every page (azkasmart.com &amp; baytzaki.com) and replaces the catalog load error on <code className="text-xs bg-muted px-1.5 py-0.5 rounded">/products</code> with a friendly WhatsApp notice.
+            </p>
+            {envOverride !== null && (
+              <p className="text-xs text-amber-500">
+                Note: <code className="bg-muted px-1 py-0.5 rounded">MAINTENANCE_BANNER</code> / <code className="bg-muted px-1 py-0.5 rounded">VITE_MAINTENANCE_BANNER</code> environment variable is set and takes priority over this database switch. Remove the env var to control from here.
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {isSavingMaintenance && <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />}
+            <Label htmlFor="maintenance-banner-switch" className="text-sm font-medium cursor-pointer">
+              {maintenanceEnabled ? 'Enabled' : 'Disabled'}
+            </Label>
+            <Switch
+              id="maintenance-banner-switch"
+              checked={maintenanceEnabled}
+              onCheckedChange={handleMaintenanceToggle}
+              disabled={isSavingMaintenance || envOverride !== null}
+            />
+          </div>
+        </div>
+      </div>
+
       {/* Dual Theme Logo Section */}
       <div className="bg-card border border-border rounded-xl p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
