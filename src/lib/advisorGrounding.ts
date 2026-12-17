@@ -4,11 +4,15 @@ import {
   SITE_BASE_URL,
   loadGroundedStoreData,
   searchAndGroupCatalog,
+  isShowAllModelsRequest,
+  detectCategoryIntents,
   matchLiveBundles,
   detectPolicyTopic,
   buildConsultantSystemPrompt,
   buildSmartGroundedResponse,
   validateAndRepairAIOutput,
+  enforceNoBrokenProductLinks,
+  formatConsultantMarkdown,
   detectVagueIntent,
   sanitizeUserInput,
   type GroundedStoreData,
@@ -19,11 +23,15 @@ export {
   SITE_BASE_URL,
   loadGroundedStoreData,
   searchAndGroupCatalog,
+  isShowAllModelsRequest,
+  detectCategoryIntents,
   matchLiveBundles,
   detectPolicyTopic,
   buildConsultantSystemPrompt,
   buildSmartGroundedResponse,
   validateAndRepairAIOutput,
+  enforceNoBrokenProductLinks,
+  formatConsultantMarkdown,
   detectVagueIntent,
   sanitizeUserInput,
   type GroundedStoreData,
@@ -253,25 +261,33 @@ export async function executeLiveConsultantTurn(opts: AdvisorTurnOptions): Promi
   const isArabic = hasArabic ? true : hasLatin ? false : opts.langHint === "ar";
 
   const policyTopic = detectPolicyTopic(cleaned);
+  const showAllRequested = isShowAllModelsRequest(cleaned);
   let effectiveSearchQuery = cleaned;
-  let searchResult = searchAndGroupCatalog(cleaned, store.catalog, 26);
+  let searchResult = searchAndGroupCatalog(cleaned, store.catalog, { showAll: showAllRequested });
   let matchedBundles = matchLiveBundles(cleaned, store.bundles);
 
-  // Multi-turn context inheritance when follow-up doesn't repeat the category keyword
+  // Multi-turn context inheritance when follow-up doesn't repeat the category keyword (e.g. "عايز كل الموديلات")
   if (
     !policyTopic &&
     searchResult.intents.length === 0 &&
-    searchResult.products.length === 0 &&
     matchedBundles.length === 0 &&
     chatHistory.length > 1
   ) {
-    const prevUsers = chatHistory
+    const priorUsers = chatHistory
+      .slice(0, -1)
       .filter((m) => m.role === "user")
-      .slice(-3, -1)
-      .map((m) => sanitizeUserInput(m.content.slice(0, 1000)));
-    if (prevUsers.length > 0) {
-      effectiveSearchQuery = `${prevUsers.join(" ")} ${cleaned}`;
-      searchResult = searchAndGroupCatalog(effectiveSearchQuery, store.catalog, 26);
+      .map((m) => sanitizeUserInput(m.content.slice(0, 1000)))
+      .reverse();
+
+    const lastIntentMsg =
+      priorUsers.find((u) => detectCategoryIntents(u).length > 0 || matchLiveBundles(u, store.bundles).length > 0) ||
+      priorUsers[0];
+
+    if (lastIntentMsg) {
+      effectiveSearchQuery = `${lastIntentMsg} ${cleaned}`;
+      searchResult = searchAndGroupCatalog(effectiveSearchQuery, store.catalog, {
+        showAll: showAllRequested,
+      });
       matchedBundles = matchLiveBundles(effectiveSearchQuery, store.bundles);
     }
   }
@@ -311,7 +327,7 @@ export async function executeLiveConsultantTurn(opts: AdvisorTurnOptions): Promi
   }
 
   if (!rawText) {
-    rawText = buildSmartGroundedResponse(effectiveSearchQuery, store, isArabic ? "ar" : "en");
+    rawText = buildSmartGroundedResponse(effectiveSearchQuery, store, isArabic ? "ar" : "en", searchResult);
   }
 
   const { validText } = validateAndRepairAIOutput(rawText, store, {

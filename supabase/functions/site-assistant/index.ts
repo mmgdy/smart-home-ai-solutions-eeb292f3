@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
     const hasLatin = /[a-zA-Z]{3,}/.test(cleanQuery);
     const isArabicQuery = hasArabic ? true : hasLatin ? false : language === "ar";
 
-    const searchResult = searchAndGroupCatalog(cleanQuery, store.catalog, 22);
+    const searchResult = searchAndGroupCatalog(cleanQuery, store.catalog);
     const matchedBundles = matchLiveBundles(cleanQuery, store.bundles);
 
     const systemPrompt = buildConsultantSystemPrompt({
@@ -120,7 +120,7 @@ Deno.serve(async (req) => {
       });
     } catch (aiErr) {
       console.warn("site-assistant AI provider unavailable, using live grounded consultant:", aiErr);
-      fullText = buildSmartGroundedResponse(cleanQuery, store, isArabicQuery ? "ar" : "en");
+      fullText = buildSmartGroundedResponse(cleanQuery, store, isArabicQuery ? "ar" : "en", searchResult);
     }
 
     const { validText } = validateAndRepairAIOutput(fullText, store, {

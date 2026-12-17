@@ -2,7 +2,9 @@ import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/integrations/supabase/
 import {
   ADVISOR_MODEL_TAG,
   SITE_BASE_URL,
+  enforceNoBrokenProductLinks,
   executeLiveConsultantTurn,
+  formatConsultantMarkdown,
   type AdvisorChatMessage,
 } from "@/lib/advisorGrounding";
 
@@ -23,14 +25,15 @@ export function isLegacyFallbackResponse(text: string): boolean {
 }
 
 /**
- * Ensures product links always keep the canonical full https://www.azkasmart.com/products/<slug> URL
- * required by the consultant guidelines (never stripping the domain).
+ * Ensures product links always keep the canonical full https://www.azkasmart.com/products/<slug> URL,
+ * strips any broken "/products" or "/products/" slugless links, and enforces blank lines before headings.
  */
 export function normalizeAssistantLinks(text: string): string {
   if (!text) return "";
-  return text
+  const upgraded = text
     .replace(/https?:\/\/azkasmart\.com(\/[^\s)\]]*)/gi, `${SITE_BASE_URL}$1`)
     .replace(/\]\(\/products\/([^)?#\s]+)\)/gi, `](${SITE_BASE_URL}/products/$1)`);
+  return formatConsultantMarkdown(enforceNoBrokenProductLinks(upgraded));
 }
 
 /** Extract unique /products/<slug> values from assistant markdown (full URLs or markdown links) */

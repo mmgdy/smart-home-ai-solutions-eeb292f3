@@ -353,8 +353,17 @@ function MessageBubble({
               <ReactMarkdown
                 remarkPlugins={[remarkGfm]}
                 components={{
+                  h2: ({ children }) => (
+                    <h2 className="block font-display text-sm font-bold text-foreground mt-3.5 mb-1.5 first:mt-0">{children}</h2>
+                  ),
+                  h3: ({ children }) => (
+                    <h3 className="block font-display text-sm font-bold text-foreground mt-3.5 mb-1.5 first:mt-0">{children}</h3>
+                  ),
                   a: ({ href, children }) => {
                     const cleanHref = href?.replace(/^https?:\/\/(?:www\.)?azkasmart\.com/i, '') || '';
+                    if (/^\/products\/?(?:[?#].*)?$/i.test(cleanHref)) {
+                      return <span>{children}</span>;
+                    }
                     if (cleanHref.startsWith('/')) {
                       return (
                         <Link

@@ -10,6 +10,8 @@ import {
   ADVISOR_MODEL_TAG,
   loadGroundedStoreData,
   searchAndGroupCatalog,
+  isShowAllModelsRequest,
+  detectCategoryIntents,
   matchLiveBundles,
   detectPolicyTopic,
   buildConsultantSystemPrompt,
@@ -136,25 +138,33 @@ serve(async (req) => {
     const isArabic = hasArabic ? true : hasLatin ? false : true;
 
     const policyTopic = detectPolicyTopic(cleaned);
+    const showAllRequested = isShowAllModelsRequest(cleaned);
     let effectiveSearchQuery = cleaned;
-    let searchResult = searchAndGroupCatalog(cleaned, store.catalog, 26);
+    let searchResult = searchAndGroupCatalog(cleaned, store.catalog, { showAll: showAllRequested });
     let matchedBundles = matchLiveBundles(cleaned, store.bundles);
 
-    // Multi-turn context inheritance if follow-up query didn't repeat the category name
+    // Multi-turn context inheritance (e.g. follow-up "عايز كل الموديلات" or "طيب إيه اللي من غير هاب؟")
     if (
       !policyTopic &&
       searchResult.intents.length === 0 &&
-      searchResult.products.length === 0 &&
       matchedBundles.length === 0 &&
       chatHistory.length > 1
     ) {
-      const prevUsers = chatHistory
+      const priorUsers = chatHistory
+        .slice(0, -1)
         .filter((m) => m.role === "user")
-        .slice(-3, -1)
-        .map((m) => sanitizeUserInput(cleanString(m.content, 1000)));
-      if (prevUsers.length > 0) {
-        effectiveSearchQuery = `${prevUsers.join(" ")} ${cleaned}`;
-        searchResult = searchAndGroupCatalog(effectiveSearchQuery, store.catalog, 26);
+        .map((m) => sanitizeUserInput(cleanString(m.content, 1000)))
+        .reverse();
+
+      const lastIntentMsg =
+        priorUsers.find((u) => detectCategoryIntents(u).length > 0 || matchLiveBundles(u, store.bundles).length > 0) ||
+        priorUsers[0];
+
+      if (lastIntentMsg) {
+        effectiveSearchQuery = `${lastIntentMsg} ${cleaned}`;
+        searchResult = searchAndGroupCatalog(effectiveSearchQuery, store.catalog, {
+          showAll: showAllRequested,
+        });
         matchedBundles = matchLiveBundles(effectiveSearchQuery, store.bundles);
       }
     }
@@ -204,7 +214,7 @@ serve(async (req) => {
       providerUsed = getLastSuccessfulProvider();
     } catch (aiErr) {
       console.warn("smart-home-consultant: AI provider unavailable, using live grounded consultant:", aiErr);
-      aiRawText = buildSmartGroundedResponse(effectiveSearchQuery, store, isArabic ? "ar" : "en");
+      aiRawText = buildSmartGroundedResponse(effectiveSearchQuery, store, isArabic ? "ar" : "en", searchResult);
     }
 
     // 4. Post-Generation Live Verification & Repair Gate

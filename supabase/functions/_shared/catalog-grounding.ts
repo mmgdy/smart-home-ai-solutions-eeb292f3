@@ -1019,20 +1019,42 @@ function isSpareAccessoryNotModel(
   return false;
 }
 
+export interface CatalogSearchOptions {
+  maxPerGroup?: number;
+  maxTotalModels?: number;
+  showAll?: boolean;
+}
+
 export interface CatalogSearchResult {
   products: GroundedProduct[];
   groups: ProductUseCaseGroup[];
   intents: CategoryIntent[];
   priceFilter: PriceFilter;
   totalBeforeBudget: number;
+  totalMatchedAfterBudget: number;
+  hasMoreOptions: boolean;
+  showAll: boolean;
   closestAboveBudget: GroundedProduct[];
+}
+
+/** Detect when the customer explicitly asks to see ALL models / the complete list */
+export function isShowAllModelsRequest(rawQuery: string): boolean {
+  const norm = normalizeArabicText(rawQuery.toLowerCase());
+  return /(?:كل\s*الموديلات|جميع\s*الموديلات|كل\s*الانواع|جميع\s*الانواع|كل\s*الاختيارات|كل\s*الخيارات|كل\s*المنتجات|باقي\s*الموديلات|بقيه\s*الموديلات|الموديلات\s*كلها|وريني\s*الكل|وريني\s*كله|اعرض\s*الكل|اعرض\s*كله|القائمه\s*كامله|القايمه\s*كامله|هات\s*كل|قولي\s*كل\s*الموديلات|all\s+(?:the\s+)?models|every\s+model|full\s+list|complete\s+list|show\s+(?:me\s+)?all|list\s+all|all\s+(?:the\s+)?options|all\s+available|rest\s+of\s+the\s+models|remaining\s+models)/i.test(
+    norm,
+  );
 }
 
 export function searchAndGroupCatalog(
   rawQuery: string,
   catalog: GroundedProduct[],
-  maxTotalModels = 26,
+  optsOrMax: number | CatalogSearchOptions = {},
 ): CatalogSearchResult {
+  const opts: CatalogSearchOptions =
+    typeof optsOrMax === "number" ? { maxTotalModels: optsOrMax } : optsOrMax;
+  const showAll = opts.showAll ?? isShowAllModelsRequest(rawQuery);
+  const maxPerGroup = showAll ? 100 : (opts.maxPerGroup ?? 4);
+  const maxTotalModels = showAll ? 150 : (opts.maxTotalModels ?? 24);
   const normQuery = normalizeArabicText(rawQuery.toLowerCase());
   const priceFilter = extractPriceFilter(rawQuery);
   const intentDefs = detectCategoryIntents(rawQuery);
@@ -1163,21 +1185,22 @@ export function searchAndGroupCatalog(
   // Group all matched models by use case (cheapest first inside each group!)
   const primaryIntent: CategoryIntent | "general" = intents[0] || "general";
   const rawGroups = groupProductsByUseCase(filtered, primaryIntent);
+  const totalMatchedAfterBudget = rawGroups.reduce((acc, g) => acc + g.products.length, 0);
 
-  // If total matched models <= maxTotalModels (e.g. Curtains = 19, Locks under 10k = 19), keep ALL models!
-  // If a huge unfiltered category has 50-100+ models (e.g. all 100 Smart Locks), select a balanced cheapest-first set per group so mobile replies remain scannable.
-  const totalInGroups = rawGroups.reduce((acc, g) => acc + g.products.length, 0);
   let finalGroups = rawGroups;
-
-  if (totalInGroups > maxTotalModels && rawGroups.length > 0) {
-    const perGroupCap = Math.max(4, Math.ceil(maxTotalModels / rawGroups.length));
+  if (!showAll && rawGroups.length > 0) {
+    const effectivePerGroup = Math.min(
+      maxPerGroup,
+      Math.max(2, Math.ceil(maxTotalModels / rawGroups.length)),
+    );
     finalGroups = rawGroups.map((g) => ({
       ...g,
-      products: deduplicateSimilarModels(g.products).slice(0, perGroupCap),
+      products: deduplicateSimilarModels(g.products).slice(0, effectivePerGroup),
     }));
   }
 
   const finalProducts = finalGroups.flatMap((g) => g.products);
+  const hasMoreOptions = totalMatchedAfterBudget > finalProducts.length;
 
   return {
     products: finalProducts,
@@ -1185,6 +1208,9 @@ export function searchAndGroupCatalog(
     intents,
     priceFilter,
     totalBeforeBudget,
+    totalMatchedAfterBudget,
+    hasMoreOptions,
+    showAll,
     closestAboveBudget,
   };
 }
@@ -1397,7 +1423,38 @@ export function getQualifyingQuestion(
   intent: CategoryIntent | "general" | "bundle",
   isArabic: boolean,
   hasBudget: boolean,
+  hasMoreOptions = false,
 ): string {
+  if (hasMoreOptions) {
+    switch (intent) {
+      case "curtain":
+        return isArabic
+          ? "وفيه اختيارات تانية — قولي نوع ستارتك (قماش على سكة، رول، ولا فيها موتور) وميزانيتك وأرشحلك الأنسب بالظبط؟"
+          : "There are more options available too — tell me your curtain type (rail/rod, roller shade, or existing motor) and budget, and I'll recommend the best fit!";
+      case "lock":
+        return isArabic
+          ? hasBudget
+            ? "وفيه اختيارات تانية — قولي نوع بابك (خشب، مصفح، ولا ألوميتال) وأرشحلك الأنسب ليه بالظبط؟"
+            : "وفيه اختيارات تانية — قولي نوع باب الشقة عندك (خشب، مصفح، ولا ألوميتال) وميزانيتك وأرشحلك الأنسب بالظبط؟"
+          : hasBudget
+          ? "There are more options available too — tell me your door type (wooden, armored steel, or narrow-frame aluminum) and I'll pick the exact fit!"
+          : "There are more options available too — tell me your door type (wooden, armored steel, or aluminum) and budget, and I'll recommend the best fit!";
+      case "lighting":
+      case "switch":
+        return isArabic
+          ? "وفيه اختيارات تانية — قولي تحب موديول مخفي ورا مفتاحك الحالي ولا مفتاح ذكي جديد، وهل فيه سلك نيوترال، وميزانيتك كام وأرشحلك الأنسب؟"
+          : "There are more options available too — tell me if you prefer hidden modules or new wall switches, whether you have a neutral wire, and your budget so I can recommend the best fit!";
+      case "camera":
+        return isArabic
+          ? "وفيه اختيارات تانية — قولي محتاج الكاميرا داخلي ولا خارجي وميزانيتك كام وأرشحلك الأنسب؟"
+          : "There are more options available too — tell me if you need indoor or outdoor cameras and your budget, and I'll recommend the best fit!";
+      default:
+        return isArabic
+          ? "وفيه اختيارات تانية — قولي تفاصيل احتياجك وميزانيتك وأرشحلك الأنسب بالظبط؟"
+          : "There are more options available too — tell me your setup details and budget, and I'll recommend the best fit!";
+    }
+  }
+
   switch (intent) {
     case "curtain":
       return isArabic
@@ -1526,7 +1583,12 @@ export function buildConsultantSystemPrompt(params: {
     primaryIntent,
     isArabic,
     Boolean(searchResult.priceFilter.maxPrice),
+    searchResult.hasMoreOptions,
   );
+
+  const lengthCapInstruction = searchResult.showAll
+    ? `\nFULL LIST REQUESTED: The customer explicitly asked for all models. List ALL ${searchResult.products.length} models provided in LIVE CATALOG MODELS below across their groups (cheapest-first in each group).`
+    : `\nMOBILE LENGTH CAP: Keep the reply concise and scannable on mobile — list AT MOST 4 options per group (LIVE CATALOG MODELS below is already pre-capped to the top <=4 cheapest/most relevant models per group).${searchResult.hasMoreOptions ? ` Because more models exist in the live catalogue (${searchResult.totalMatchedAfterBudget} total), end with: "${suggestedQuestion}"` : ""}`;
 
   const budgetInstruction = searchResult.priceFilter.maxPrice
     ? searchResult.products.length > 0
@@ -1551,18 +1613,18 @@ STRICT LIVE-DATA GROUNDING RULES (ZERO HALLUCINATION):
 1. ONLY recommend products and bundles listed in LIVE CATALOG MODELS and LIVE BUNDLES below. Every product below is verified Published and in stock (stock > 0).
 2. NEVER invent a product, model, price, specification, or URL. If a customer asks for a brand/product not in the live data below, say so honestly and offer the closest available category/models from the live list.
 3. NEVER alter any price. Quote the exact EGP price from the live data below, formatted in bold (e.g. **8,151 ج.م** in Arabic or **8,151 EGP** in English).
-4. Every recommended product MUST include its FULL URL in exact form: ${SITE_BASE_URL}/products/<slug> (never omit https://www.azkasmart.com and never say a product has no price or link).
+4. Every recommended product MUST include its FULL URL copied VERBATIM from its URL field below: ${SITE_BASE_URL}/products/<exact-slug>. NEVER truncate a slug, NEVER output "${SITE_BASE_URL}/products" or "/products" without a slug! If a slug is unknown, omit the link.
 
 REQUIRED CONSULTANT ANSWER STRUCTURE (for category / product / budget questions):
 1. Start with ONE friendly, natural opening line in the customer's exact language:
    - If the customer wrote in Arabic -> reply in natural Egyptian Arabic (عامية مصرية مهذبة وواضحة).
    - If the customer wrote in English -> reply in clear, natural English.
-2. Group ALL matching models from LIVE CATALOG MODELS below by their use-case group headings (keep models ordered cheapest-first inside each group, and do NOT skip groups or collapse everything into one model!).
-3. Format every model cleanly for mobile screens (short lines, NO walls of text, bold prices):
+2. Group the models from LIVE CATALOG MODELS below by their use-case group headings ("### Heading"), ordered cheapest-first inside each group. ALWAYS put a blank line before and after every "### Heading" — NEVER attach "###" onto the end of a sentence!
+3. Format every model cleanly on its own block (short lines, bold prices, consistent spacing):
    - **Model Name** — **Exact Price**
      One short benefit line including hub/protocol requirement (state clearly if a Zigbee/Z-Wave/Thread hub is required — NEVER promise a device works standalone if it needs a hub!).
-     ${SITE_BASE_URL}/products/<slug>
-4. End with EXACTLY ONE short qualifying question that narrows the customer's choice (for example: "${suggestedQuestion}").
+     ${SITE_BASE_URL}/products/<exact-slug>
+4. End with EXACTLY ONE short closing/qualifying line: "${suggestedQuestion}"${lengthCapInstruction}
 
 STANDING AZKASMART POLICIES (MUST ALWAYS BE USED ACCURATELY):
 - Installation: Installation is **FREE in Cairo only, on all bundles**, terms and conditions apply. NEVER promise free installation outside Cairo or on standalone items; outside Cairo (and for custom/standalone setups) installation is quoted separately.
@@ -1584,6 +1646,7 @@ export function buildSmartGroundedResponse(
   rawQuery: string,
   store: GroundedStoreData,
   langHint?: "ar" | "en",
+  searchOverride?: CatalogSearchResult,
 ): string {
   const hasArabicChars = /[\u0600-\u06FF]/.test(rawQuery);
   const hasLatinChars = /[a-zA-Z]{3,}/.test(rawQuery);
@@ -1591,7 +1654,7 @@ export function buildSmartGroundedResponse(
 
   const policyTopic = detectPolicyTopic(rawQuery);
   const matchedBundles = matchLiveBundles(rawQuery, store.bundles);
-  const searchResult = searchAndGroupCatalog(rawQuery, store.catalog, 26);
+  const searchResult = searchOverride ?? searchAndGroupCatalog(rawQuery, store.catalog);
 
   // 1. Standing Policy Questions (Installation, Payment, Showroom, Discounts/Complaints)
   if (policyTopic === "installation") {
@@ -1651,7 +1714,7 @@ Would you like help choosing specific smart devices or a bundle for your home?`;
 
 متجر **AzkaSmart هو متجر إلكتروني فقط (Online-Only)** — لا يوجد معرض أو فرع فعلي للزيارة أو الاستلام الشخصي في نفس اليوم، وجميع الطلبات بتتم أونلاين من خلال الموقع مع التوصيل لحد باب بيتك.
 
-تقدر تتصفح كل المنتجات والباقات بأسعارها المباشرة على الموقع: ${SITE_BASE_URL}/products
+تقدر تتصفح الباقات المتكاملة بأسعارها المباشرة هنا: ${SITE_BASE_URL}/bundles
 ولو عندك أي استفسار، فريقنا متاح لمساعدتك على واتساب: ${store.whatsappUrl}
 
 إيه الأجهزة أو الغرف اللي حابب تخليها سمارت عشان أرشحلك الأنسب ليها؟`;
@@ -1660,7 +1723,7 @@ Would you like help choosing specific smart devices or a bundle for your home?`;
 
 **AzkaSmart is an online-only store** — we do not have a physical showroom to visit or offer same-day in-person pickup. All orders are placed online and shipped directly to your address.
 
-You can browse our live catalogue at ${SITE_BASE_URL}/products or chat with our team on WhatsApp at ${store.whatsappUrl}.
+You can explore our smart bundles at ${SITE_BASE_URL}/bundles or chat with our team on WhatsApp at ${store.whatsappUrl}.
 
 Which room or smart-home category are you looking to set up so I can recommend the right models?`;
   }
@@ -1808,15 +1871,24 @@ Would one of these slightly higher-budget models work for you, or would you like
   if (searchResult.groups.length > 0) {
     const primaryIntent = searchResult.intents[0] || "general";
     const maxP = searchResult.priceFilter.maxPrice;
-    const question = getQualifyingQuestion(primaryIntent, isArabic, Boolean(maxP));
+    const question = getQualifyingQuestion(
+      primaryIntent,
+      isArabic,
+      Boolean(maxP),
+      searchResult.hasMoreOptions,
+    );
 
-    const openingAr = maxP
-      ? `أهلاً بيك في أزكى سمارت! دي كل الموديلات المتوفرة حالياً في حدود ميزانيتك (**تحت ${maxP.toLocaleString("en-US")} ج.م**) مقسمة حسب الاستخدام من الأرخص للأعلى:`
-      : `أهلاً بيك في أزكى سمارت! دي الموديلات المتوفرة حالياً في الكتالوج المباشر مقسمة حسب طريقة الاستخدام (من الأرخص للأعلى في كل مجموعة):`;
+    const openingAr = searchResult.showAll
+      ? `أهلاً بيك في أزكى سمارت! دي القائمة الكاملة لكل الموديلات المتوفرة حالياً في الكتالوج المباشر مقسمة حسب الاستخدام (من الأرخص للأعلى في كل مجموعة):`
+      : maxP
+      ? `أهلاً بيك في أزكى سمارت! دي أفضل الموديلات المتوفرة حالياً في حدود ميزانيتك (**تحت ${maxP.toLocaleString("en-US")} ج.م**) مقسمة حسب الاستخدام من الأرخص للأعلى:`
+      : `أهلاً بيك في أزكى سمارت! دي أبرز الموديلات المتوفرة حالياً في الكتالوج المباشر مقسمة حسب طريقة الاستخدام (من الأرخص للأعلى في كل مجموعة):`;
 
-    const openingEn = maxP
-      ? `Welcome to AzkaSmart! Here are the available in-stock models under **${maxP.toLocaleString("en-US")} EGP**, grouped by use case (cheapest first in each group):`
-      : `Welcome to AzkaSmart! Here are the available in-stock models from our live catalogue, grouped by use case (cheapest first in each group):`;
+    const openingEn = searchResult.showAll
+      ? `Welcome to AzkaSmart! Here is the complete list of all available in-stock models from our live catalogue, grouped by use case (cheapest first in each group):`
+      : maxP
+      ? `Welcome to AzkaSmart! Here are the top available in-stock models under **${maxP.toLocaleString("en-US")} EGP**, grouped by use case (cheapest first in each group):`
+      : `Welcome to AzkaSmart! Here are the top available in-stock models from our live catalogue, grouped by use case (cheapest first in each group):`;
 
     const groupsFormatted = searchResult.groups
       .map((g) => {
@@ -1827,51 +1899,45 @@ Would one of these slightly higher-budget models work for you, or would you like
               ? `**${p.price.toLocaleString("en-US")} ج.م**`
               : `**${p.price.toLocaleString("en-US")} EGP**`;
             const benefit = deriveShortBenefit(p, isArabic);
-            return `- **${p.name}** — ${priceLabel}\n  ${benefit}\n  ${SITE_BASE_URL}/products/${p.slug}`;
+            const linkLine = p.slug ? `\n  ${SITE_BASE_URL}/products/${p.slug}` : "";
+            return `- **${p.name}** — ${priceLabel}\n  ${benefit}${linkLine}`;
           })
           .join("\n\n");
         return `### ${title}\n\n${lines}`;
       })
       .join("\n\n");
 
-    const moreNote =
-      searchResult.totalBeforeBudget > searchResult.products.length && !maxP && searchResult.products[0]?.category_slug
-        ? isArabic
-          ? `\n\n*(تقدر كمان تستعرض باقي إصدارات القسم كاملة على المتجر: ${SITE_BASE_URL}/products?category=${searchResult.products[0].category_slug})*`
-          : `\n\n*(You can also browse additional variants in this category at: ${SITE_BASE_URL}/products?category=${searchResult.products[0].category_slug})*`
-        : "";
-
-    return `${isArabic ? openingAr : openingEn}\n\n${groupsFormatted}${moreNote}\n\n${question}`;
+    return formatConsultantMarkdown(`${isArabic ? openingAr : openingEn}\n\n${groupsFormatted}\n\n${question}`);
   }
 
-  // 5. Honest No-Match Fallback (Never invent products!)
+  // 5. Honest No-Match Fallback (Never invent products or output bare /products links!)
   if (isArabic) {
-    const catLinks = store.categories
+    const catNames = store.categories
       .slice(0, 6)
-      .map((c) => `- **${c.name}**: ${SITE_BASE_URL}/products?category=${c.slug}`)
+      .map((c) => `- **${c.name}**`)
       .join("\n");
     return `أهلاً بيك في أزكى سمارت! بصراحة المنتج أو الموديل ده مش متوفر حالياً في الكتالوج المباشر عندنا.
 
-تقدر تستكشف أقرب الأقسام المتاحة حالياً على المتجر:
-${catLinks}
+أقرب الأقسام المتاحة حالياً عندنا:
+${catNames}
 
 أو تواصل مع فريقنا على واتساب لو بتدور على بديل بمواصفات خاصة: ${store.whatsappUrl}
 
-قولي إيه الوظيفة اللي محتاجها بالظبط وأرشحلك أقرب بديل متوفر عندنا؟`;
+قولي إيه الوظيفة اللي محتاجها بالظبط وأرشحلك أقرب موديلات متوفرة بأسعارها وروابطها؟`;
   }
 
-  const catLinksEn = store.categories
+  const catNamesEn = store.categories
     .slice(0, 6)
-    .map((c) => `- **${c.name}**: ${SITE_BASE_URL}/products?category=${c.slug}`)
+    .map((c) => `- **${c.name}**`)
     .join("\n");
   return `Welcome to AzkaSmart! We don't currently carry an exact match for that item in our live catalogue.
 
-Here are our closest available smart-home categories you can explore:
-${catLinksEn}
+Here are our closest available smart-home categories:
+${catNamesEn}
 
 Or feel free to message our team on WhatsApp for custom sourcing advice: ${store.whatsappUrl}
 
-What function or room are you trying to automate so I can suggest the closest in-stock alternative?`;
+What function or room are you trying to automate so I can recommend the closest in-stock models with live prices and links?`;
 }
 
 // ─── Vague Greeting Detector (ONLY for pure greetings, never blocks categories!) ─
@@ -1905,15 +1971,282 @@ export function sanitizeUserInput(input: string): string {
   return cleaned.trim();
 }
 
+// ─── Markdown Spacing Normalizer & Database Slug Resolver ───────────────────
+
+const GENERIC_SLUG_TOKENS = new Set([
+  "smart", "home", "wifi", "wi", "fi", "zigbee", "matter", "thread", "switch", "module",
+  "motor", "curtain", "roller", "shutter", "lock", "door", "sensor", "camera", "hub",
+  "pro", "plus", "lite", "mini", "the", "for", "with", "and", "black", "white", "gray", "silver",
+]);
+
+/**
+ * Resolves a raw/abbreviated/slightly-mutated slug or surrounding product context line
+ * to an exact in-stock published GroundedProduct from the database, or returns undefined
+ * so broken links are cleanly omitted rather than ever pointing to "/products".
+ */
+export function resolveCatalogProductFromSlugOrContext(
+  rawSlug: string | null | undefined,
+  contextText: string | null | undefined,
+  store: GroundedStoreData,
+): GroundedProduct | undefined {
+  const inStockBySlug = new Map(store.catalog.map((p) => [p.slug.toLowerCase(), p]));
+  const allVisibleInStockBySlug = new Map(
+    store.allVisibleProducts
+      .filter((p) => p.is_published && p.stock > 0 && p.slug)
+      .map((p) => [p.slug.toLowerCase(), p]),
+  );
+  const inStockById = new Map(store.catalog.map((p) => [p.id.toLowerCase(), p]));
+
+  const cleanSlug = String(rawSlug || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[.,;:!?)\]]+$/, "")
+    .replace(/^\/+|\/+$/g, "");
+
+  if (cleanSlug) {
+    // 1. Exact slug or UUID match
+    const exact =
+      inStockBySlug.get(cleanSlug) ||
+      allVisibleInStockBySlug.get(cleanSlug) ||
+      inStockById.get(cleanSlug);
+    if (exact) return exact;
+
+    // 2. Punctuation-normalized & numeric-ID-suffix-insensitive match
+    //    (e.g. "hdl-mwcm100de-ht.11-hotel-curtain-motor" or "sonoff-dualr3-dual-relay-two-way-power-metering-smart-switch")
+    const normCandidate = cleanSlug.replace(/[._]+/g, "-").replace(/-+/g, "-");
+    const normNoTrailingId = normCandidate.replace(/-\d{3,5}$/, "");
+
+    for (const p of store.catalog) {
+      const pSlug = p.slug.toLowerCase();
+      const pNoId = pSlug.replace(/-\d{3,5}$/, "");
+      if (
+        pSlug === normCandidate ||
+        pNoId === normCandidate ||
+        pNoId === normNoTrailingId ||
+        (normCandidate.length >= 16 && (pSlug.startsWith(normCandidate) || normCandidate.startsWith(pSlug)))
+      ) {
+        return p;
+      }
+    }
+  }
+
+  // 3. Distinctive model-code & token-overlap match using rawSlug + surrounding context text
+  const combinedHint = `${cleanSlug.replace(/[-._]/g, " ")} ${String(contextText || "")}`
+    .toLowerCase()
+    .replace(/https?:\/\/[^\s]+/g, " ");
+  const hintTokens = combinedHint
+    .split(/[^a-z0-9\u0600-\u06FF-]+/)
+    .map((t) => t.trim().replace(/^-+|-+$/g, ""))
+    .filter((t) => t.length >= 3);
+
+  if (hintTokens.length === 0) return undefined;
+
+  let bestProduct: GroundedProduct | undefined;
+  let bestScore = 0;
+
+  for (const p of store.catalog) {
+    if (!p.slug || !p.is_published || p.stock <= 0) continue;
+    const pNameL = p.name.toLowerCase();
+    const pSlugL = p.slug.toLowerCase();
+
+    // Direct full name inclusion in context line (e.g. "**SONOFF DUALR3 Dual Relay...**")
+    if (contextText && contextText.toLowerCase().includes(pNameL) && pNameL.length >= 6) {
+      const lenScore = 100 + pNameL.length;
+      if (lenScore > bestScore) {
+        bestScore = lenScore;
+        bestProduct = p;
+      }
+      continue;
+    }
+
+    let score = 0;
+    let distinctiveHits = 0;
+    for (const tok of hintTokens) {
+      const isModelCode = /[a-z]/.test(tok) && /\d/.test(tok); // e.g. dualr3, mh-c421, mwcm100de, fgr-224, zbrbs
+      const isDistinctive = isModelCode || !GENERIC_SLUG_TOKENS.has(tok);
+      if (pSlugL.includes(tok) || pNameL.includes(tok)) {
+        if (isModelCode) {
+          score += 18;
+          distinctiveHits += 2;
+        } else if (isDistinctive) {
+          score += 6;
+          distinctiveHits += 1;
+        } else {
+          score += 1;
+        }
+      }
+    }
+
+    if (distinctiveHits >= 2 && score > bestScore) {
+      bestScore = score;
+      bestProduct = p;
+    }
+  }
+
+  return bestScore >= 14 ? bestProduct : undefined;
+}
+
+/**
+ * Guarantees clean Markdown spacing for mobile & desktop chat rendering:
+ * - Always places a blank line (\n\n) before and after every heading (## / ### / ####),
+ *   fixing run-in headings like "...الأنسب.### لو الستارة".
+ * - Ensures a space after '#' heading markers ("###لو" -> "### لو").
+ * - Ensures each product bullet ("- **...") starts on its own block with consistent spacing.
+ */
+export function formatConsultantMarkdown(input: string): string {
+  if (!input) return "";
+  let out = input.replace(/\r\n/g, "\n");
+
+  // 1. Break any heading glued onto the end of a previous sentence/URL (e.g. "...الأنسب.### لو الستارة")
+  out = out.replace(/([^\n])\s*(#{2,4})(?=\s|[^\s#])/g, "$1\n\n$2");
+
+  // 2. Ensure a space after heading '#' characters ("###لو الستارة" -> "### لو الستارة")
+  out = out.replace(/(^|\n)(#{2,4})([^\s#\n])/g, "$1$2 $3");
+
+  // 3. Ensure a blank line before every heading (when preceded by a single newline)
+  out = out.replace(/([^\n])\n(#{2,4}\s+)/g, "$1\n\n$2");
+
+  // 4. If a bullet item "- **" was glued onto the end of a heading line or URL, move it to a new block
+  out = out.replace(/(^|\n)(#{2,4}\s+[^\n]+?)\s+(-\s+\*\*)/g, "$1$2\n\n$3");
+  out = out.replace(/(https?:\/\/[^\s)\]]+)\s+(-\s+\*\*)/g, "$1\n\n$2");
+
+  // 5. Ensure a blank line after every heading line
+  out = out.replace(/(^|\n)(#{2,4}\s+[^\n]+)\n(?!\n)/g, "$1$2\n\n");
+
+  // 6. Collapse 3+ blank lines to a clean single blank line (\n\n)
+  out = out.replace(/\n{3,}/g, "\n\n").trim();
+
+  return out;
+}
+
+/**
+ * Final hard validation step before sending any reply:
+ * Guarantees ZERO links in the output end at "/products" or "/products/",
+ * and every "/products/<slug>" link resolves to a live published in-stock DB row.
+ */
+export function enforceNoBrokenProductLinks(text: string, store?: GroundedStoreData): string {
+  if (!text) return "";
+  let out = text;
+
+  const validSlugs = store
+    ? new Set([
+        ...store.catalog.map((p) => p.slug.toLowerCase()),
+        ...store.allVisibleProducts
+          .filter((p) => p.is_published && p.stock > 0 && p.slug)
+          .map((p) => p.slug.toLowerCase()),
+      ])
+    : null;
+
+  // 1. Strip any markdown link ending at /products or /products/ (or with query string only, no slug): [Label](.../products) -> Label
+  out = out.replace(
+    /\[([^\]]+)\]\(\s*(?:https?:\/\/(?:www\.)?azkasmart\.com)?\/products\/?(?:[?#][^\s)]*)?\s*\)/gi,
+    (_m, label) => {
+      const cleanLabel = String(label).trim();
+      if (/^(?:https?:\/\/(?:www\.)?azkasmart\.com)?\/products\/?$/i.test(cleanLabel)) {
+        return "";
+      }
+      if (store) {
+        const resolved = resolveCatalogProductFromSlugOrContext("", cleanLabel, store);
+        if (resolved?.slug) {
+          return `[${cleanLabel}](${SITE_BASE_URL}/products/${resolved.slug})`;
+        }
+      }
+      return cleanLabel;
+    },
+  );
+
+  // 2. Resolve or strip any bare URL ending at /products or /products/ (with no slug)
+  out = out
+    .split("\n")
+    .map((line, idx, allLines) => {
+      return line.replace(
+        /(?:https?:\/\/(?:www\.)?azkasmart\.com)\/products\/?(?:[?#][^\s)\]]*)?(?=$|[\s)\],.;!?])|(?<![/\w.-])\/products\/?(?:[?#][^\s)\]]*)?(?=$|[\s)\],.;!?])/gi,
+        () => {
+          if (store) {
+            const contextWindow = [allLines[idx - 2] || "", allLines[idx - 1] || "", line].join(" ");
+            const resolved = resolveCatalogProductFromSlugOrContext("", contextWindow, store);
+            if (resolved?.slug) {
+              return `${SITE_BASE_URL}/products/${resolved.slug}`;
+            }
+          }
+          return "";
+        },
+      );
+    })
+    .join("\n");
+
+  // 3. Verify every remaining /products/<slug> link against validSlugs (if store available)
+  if (store && validSlugs) {
+    out = out
+      .split("\n")
+      .map((line, idx, allLines) => {
+        // Markdown links [Label](.../products/<slug>)
+        let updated = line.replace(
+          /\[([^\]]+)\]\(\s*(?:https?:\/\/(?:www\.)?azkasmart\.com)?\/products\/([^)?#\s]+)(?:[?#][^\s)]*)?\s*\)/gi,
+          (_m, label, slug) => {
+            const clean = String(slug).toLowerCase().trim().replace(/[.,;:!?]+$/, "");
+            if (validSlugs.has(clean)) {
+              const canonical =
+                store.catalog.find((p) => p.slug.toLowerCase() === clean)?.slug ||
+                store.allVisibleProducts.find((p) => p.slug.toLowerCase() === clean)?.slug ||
+                clean;
+              return `[${label}](${SITE_BASE_URL}/products/${canonical})`;
+            }
+            const contextWindow = `${label} ${allLines[idx - 1] || ""} ${line}`;
+            const resolved = resolveCatalogProductFromSlugOrContext(clean, contextWindow, store);
+            if (resolved?.slug) {
+              return `[${label}](${SITE_BASE_URL}/products/${resolved.slug})`;
+            }
+            return String(label);
+          },
+        );
+
+        // Bare product links https://www.azkasmart.com/products/<slug> or /products/<slug>
+        updated = updated.replace(
+          /(?<![(\w])(?:https?:\/\/(?:www\.)?azkasmart\.com)?\/products\/([^\s)\]]+)/gi,
+          (_m, rawTail) => {
+            const trailMatch = String(rawTail).match(/^([^.,;:!?]+?)([.,;:!?]*)$/);
+            const slugPart = (trailMatch ? trailMatch[1] : String(rawTail)).split(/[?#]/)[0].replace(/\/+$/, "");
+            const trailingPunct = trailMatch ? trailMatch[2] : "";
+            const clean = slugPart.toLowerCase().trim();
+
+            if (clean && validSlugs.has(clean)) {
+              const canonical =
+                store.catalog.find((p) => p.slug.toLowerCase() === clean)?.slug ||
+                store.allVisibleProducts.find((p) => p.slug.toLowerCase() === clean)?.slug ||
+                clean;
+              return `${SITE_BASE_URL}/products/${canonical}${trailingPunct}`;
+            }
+
+            const contextWindow = [allLines[idx - 2] || "", allLines[idx - 1] || "", updated].join(" ");
+            const resolved = resolveCatalogProductFromSlugOrContext(clean, contextWindow, store);
+            if (resolved?.slug) {
+              return `${SITE_BASE_URL}/products/${resolved.slug}${trailingPunct}`;
+            }
+            return "";
+          },
+        );
+
+        return updated;
+      })
+      .filter((line) => line.trim() !== "" || true)
+      .join("\n");
+  }
+
+  // Clean up any empty bullet/indent lines left behind if an unresolvable bare link was omitted
+  out = out.replace(/\n[ \t]+\n/g, "\n\n");
+  return formatConsultantMarkdown(out);
+}
+
 // ─── Post-Generation Verification & Repair Gate ──────────────────────────────
 
 /**
  * Validates and repairs LLM output against the live database:
- * 1. Canonicalizes all product links to full https://www.azkasmart.com/products/<slug> URLs.
- * 2. Verifies every slug exists in live published in-stock products; repairs or strips hallucinated slugs.
+ * 1. Resolves & canonicalizes all product links to full https://www.azkasmart.com/products/<slug> URLs.
+ * 2. Hard-blocks any truncated "/products" or "/products/" links (resolves from DB or omits).
  * 3. Repairs any misquoted bundle total (e.g. stale 63,062) to the exact live bundle price.
  * 4. Scrubs any supplier/source store names.
- * 5. Enforces standing policy guardrails (Cairo-only free bundle installation, no COD, no physical showroom).
+ * 5. Enforces mobile reply cap (<=4 per group unless showAll requested), heading spacing, and policies.
  */
 export function validateAndRepairAIOutput(
   rawText: string,
@@ -1930,57 +2263,19 @@ export function validateAndRepairAIOutput(
 
   const inStockBySlug = new Map(store.catalog.map((p) => [p.slug.toLowerCase(), p]));
   const allVisibleBySlug = new Map(store.allVisibleProducts.map((p) => [p.slug.toLowerCase(), p]));
-  const inStockById = new Map(store.catalog.map((p) => [p.id.toLowerCase(), p]));
 
-  // 1. Upgrade any relative markdown links [Label](/products/slug) or (https://azkasmart.com/products/slug) to https://www.azkasmart.com/products/<valid-slug>
-  text = text.replace(
-    /\[([^\]]+)\]\((?:https?:\/\/(?:www\.)?azkasmart\.com)?\/products\/([^)?#\s]+)\)/gi,
-    (_m, label, rawSlug) => {
-      const cleanSlug = String(rawSlug).toLowerCase().trim().replace(/[.,;]+$/, "");
-      const resolved =
-        inStockBySlug.get(cleanSlug) ||
-        allVisibleBySlug.get(cleanSlug) ||
-        inStockById.get(cleanSlug) ||
-        store.catalog.find(
-          (p) =>
-            p.name.toLowerCase() === String(label).toLowerCase().trim() ||
-            p.slug.toLowerCase() === String(label).toLowerCase().trim().replace(/\s+/g, "-"),
-        );
-
-      if (resolved && resolved.stock > 0 && resolved.is_published) {
-        const fullUrl = `${SITE_BASE_URL}/products/${resolved.slug}`;
-        if (String(label).includes("/products/") || String(label).includes("azkasmart.com")) {
-          return fullUrl;
-        }
-        return `[${label}](${fullUrl})`;
-      }
-      corrections.push(`Removed unverified product link '${rawSlug}'`);
-      return String(label);
-    },
-  );
-
-  // 2. Upgrade bare or non-www product URLs (e.g. https://azkasmart.com/products/slug or standalone /products/slug) to https://www.azkasmart.com/products/<valid-slug>
-  text = text.replace(
-    /(?<![(\w])(?:https?:\/\/(?:www\.)?azkasmart\.com)?\/products\/([a-z0-9\u0600-\u06FF_-]+)/gi,
-    (fullMatch, rawSlug) => {
-      const cleanSlug = String(rawSlug).toLowerCase().trim().replace(/[.,;]+$/, "");
-      const resolved =
-        inStockBySlug.get(cleanSlug) ||
-        allVisibleBySlug.get(cleanSlug) ||
-        inStockById.get(cleanSlug);
-      if (resolved && resolved.stock > 0 && resolved.is_published) {
-        return `${SITE_BASE_URL}/products/${resolved.slug}`;
-      }
-      corrections.push(`Sanitized invalid bare slug '${rawSlug}'`);
-      return `${SITE_BASE_URL}/products`;
-    },
-  );
-
-  // Upgrade relative /bundles links to https://www.azkasmart.com/bundles
+  // 1. Upgrade relative /bundles links to https://www.azkasmart.com/bundles
   text = text.replace(
     /\[([^\]]+)\]\((?:https?:\/\/(?:www\.)?azkasmart\.com)?\/bundles([^)\s]*)\)/gi,
     (_m, label, rest) => `[${label}](${SITE_BASE_URL}/bundles${rest || ""})`,
   );
+
+  // 2. Resolve all product links against live DB & strip any broken /products links
+  const beforeLinks = text;
+  text = enforceNoBrokenProductLinks(text, store);
+  if (text !== beforeLinks) {
+    corrections.push("Normalized and verified all product links against live database");
+  }
 
   // 3. Enforce exact live bundle prices if any bundle is mentioned with a stale number
   for (const b of store.bundles) {
@@ -1991,7 +2286,6 @@ export function validateAndRepairAIOutput(
       nameTokens.some((n) => normalizeArabicText(text.toLowerCase()).includes(normalizeArabicText(n.toLowerCase())));
 
     if (mentionsThisBundle) {
-      // Catch known legacy hardcoded bundle prices if an LLM ever echoed them from training/history
       const staleCandidates = [63062, 62442, 79691, 7872, 7748, 8672, 14919, 14671, 17344, 23071, 22699, 25826, 23622, 13712, 13526, 14910, 18757];
       for (const stale of staleCandidates) {
         if (stale === b.priceEgp) continue;
@@ -2011,27 +2305,31 @@ export function validateAndRepairAIOutput(
     text = scrubbed;
   }
 
-  // 5. Policy, Bundle Price & Product Completeness Verification Gate:
+  // 5. Policy, Bundle Price, Mobile Cap & Product Completeness Verification Gate:
   if (context?.rawQuery) {
     const rawQ = context.rawQuery;
     const isAr = Boolean(context.isArabic);
     const pTopic = detectPolicyTopic(rawQ);
+    const sr = context.searchResult;
 
-    // 5a. Installation policy accuracy check: must mention Cairo / القاهرة and never promise free install across all governorates
+    // 5a. Installation policy accuracy check
     if (
       /جميع\s*محافظات\s*مصر.*مجان|مجان.*جميع\s*محافظات|free\s*installation\s*across\s*(?:all\s*)?egypt/i.test(text) ||
       (pTopic === "installation" && !/القاهره|القاهرة|cairo/i.test(text))
     ) {
       corrections.push("Enforced Cairo-only bundle free installation policy");
-      text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
-      return { validText: text, correctionsMade: corrections };
+      const rebuilt = enforceNoBrokenProductLinks(
+        buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en", sr),
+        store,
+      );
+      return { validText: rebuilt, correctionsMade: corrections };
     }
 
-    // 5b. Bundle query live price verification: if user asked for a specific bundle's price, verify the exact live total appears
+    // 5b. Bundle query live price verification
     if (
       context.matchedBundles &&
       context.matchedBundles.length > 0 &&
-      (!context.searchResult || context.searchResult.intents.length === 0)
+      (!sr || sr.intents.length === 0)
     ) {
       const primaryBundle = context.matchedBundles[0];
       const liveInt = String(primaryBundle.priceEgp);
@@ -2039,34 +2337,41 @@ export function validateAndRepairAIOutput(
       const normOut = normalizeArabicText(text).replace(/[,٬]/g, "");
       if (!normOut.includes(liveInt) && !text.includes(liveFmt)) {
         corrections.push(`LLM omitted exact live bundle total (${liveFmt} EGP); replaced with verified live bundle response`);
-        text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
-        return { validText: text, correctionsMade: corrections };
+        const rebuilt = enforceNoBrokenProductLinks(
+          buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en", sr),
+          store,
+        );
+        return { validText: rebuilt, correctionsMade: corrections };
       }
     }
 
-    // 5c. Category / Budget query completeness & exact product price check
-    if (context.searchResult) {
-      const sr = context.searchResult;
+    // 5c. Category / Budget / Show-All completeness, mobile cap & exact product price check
+    if (sr && sr.products.length > 0) {
       const urlMatches = text.match(/https:\/\/www\.azkasmart\.com\/products\/[a-z0-9\u0600-\u06FF_-]+/gi) || [];
       const uniqueUrls = new Set(urlMatches.map((u) => u.toLowerCase()));
 
-      // Require complete coverage when multiple live models match (e.g. don't let LLM collapse 19 curtain models into 1-2!)
-      const minRequiredModels =
-        sr.products.length >= 10
-          ? Math.min(8, Math.floor(sr.products.length * 0.5))
-          : sr.products.length >= 4
-          ? Math.min(4, sr.products.length)
-          : sr.products.length;
+      const minRequiredModels = sr.showAll
+        ? Math.max(4, Math.floor(sr.products.length * 0.85))
+        : sr.products.length >= 6
+        ? Math.min(5, Math.floor(sr.products.length * 0.6))
+        : sr.products.length >= 3
+        ? 3
+        : sr.products.length;
 
-      if (sr.products.length > 0 && uniqueUrls.size < minRequiredModels) {
+      // Also enforce mobile cap: if customer did NOT ask for all models, don't allow > sr.products.length + 2 items
+      const exceededMobileCap = !sr.showAll && uniqueUrls.size > sr.products.length + 2;
+
+      if (uniqueUrls.size < minRequiredModels || exceededMobileCap) {
         corrections.push(
-          `LLM listed too few verified product URLs (${uniqueUrls.size}/${sr.products.length}); upgraded to complete live consultant response`,
+          `Adjusted model count (${uniqueUrls.size} vs target ${sr.products.length}, showAll=${sr.showAll}); using verified consultant response`,
         );
-        text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
-        return { validText: text, correctionsMade: corrections };
+        const rebuilt = enforceNoBrokenProductLinks(
+          buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en", sr),
+          store,
+        );
+        return { validText: rebuilt, correctionsMade: corrections };
       }
 
-      // Verify every linked product's live DB price appears accurately and respects any maxPrice budget
       const normOutDigits = normalizeArabicText(text).replace(/[,٬]/g, "");
       for (const u of uniqueUrls) {
         const slug = u.split("/products/")[1]?.toLowerCase();
@@ -2077,20 +2382,28 @@ export function validateAndRepairAIOutput(
           corrections.push(
             `LLM recommended over-budget product (${prod.name}: ${prod.price} > ${sr.priceFilter.maxPrice}); replaced with strict budget-filtered response`,
           );
-          text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
-          return { validText: text, correctionsMade: corrections };
+          const rebuilt = enforceNoBrokenProductLinks(
+            buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en", sr),
+            store,
+          );
+          return { validText: rebuilt, correctionsMade: corrections };
         }
 
         if (!normOutDigits.includes(String(prod.price))) {
           corrections.push(
             `LLM misquoted or omitted live price (${prod.price} EGP) for '${prod.slug}'; replaced with exact live-priced consultant response`,
           );
-          text = buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en");
-          return { validText: text, correctionsMade: corrections };
+          const rebuilt = enforceNoBrokenProductLinks(
+            buildSmartGroundedResponse(rawQ, store, isAr ? "ar" : "en", sr),
+            store,
+          );
+          return { validText: rebuilt, correctionsMade: corrections };
         }
       }
     }
   }
 
+  // Final hard pass: guarantee zero "/products" or "/products/" bare links and clean heading spacing
+  text = enforceNoBrokenProductLinks(text, store);
   return { validText: text, correctionsMade: corrections };
 }

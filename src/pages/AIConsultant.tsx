@@ -238,8 +238,8 @@ const AIConsultant = () => {
         assistantContent = await generateSmartClientAdvice(userPrompt, isRTL, userMessages);
       } catch {
         assistantContent = isRTL
-          ? `أهلاً بك في **AzkaSmart**! لمساعدتك في اختيار أفضل الأجهزة الذكية لمنزلك، يمكنك تصفح https://www.azkasmart.com/products أو https://www.azkasmart.com/bundles، أو التحدث مباشرة مع فريقنا عبر واتساب: https://wa.me/${whatsappNumber}`
-          : `Welcome to **AzkaSmart**! To explore our live catalogue, visit https://www.azkasmart.com/products or https://www.azkasmart.com/bundles, or chat directly with our team on WhatsApp: https://wa.me/${whatsappNumber}`;
+          ? `أهلاً بك في **AzkaSmart**! لمساعدتك في اختيار أفضل الأجهزة الذكية لمنزلك، يمكنك تصفح باقاتنا عبر https://www.azkasmart.com/bundles أو التحدث مباشرة مع فريقنا عبر واتساب: https://wa.me/${whatsappNumber}`
+          : `Welcome to **AzkaSmart**! To explore our live bundles, visit https://www.azkasmart.com/bundles or chat directly with our team on WhatsApp: https://wa.me/${whatsappNumber}`;
       }
 
       setMessages(prev => {
@@ -382,8 +382,26 @@ const AIConsultant = () => {
                                 <ReactMarkdown
                                   remarkPlugins={[remarkGfm]}
                                   components={{
+                                    h2: ({ children }) => (
+                                      <h2 className="block font-display text-base font-bold text-foreground mt-4 mb-2 first:mt-0 border-b border-border/40 pb-1">
+                                        {children}
+                                      </h2>
+                                    ),
+                                    h3: ({ children }) => (
+                                      <h3 className="block font-display text-sm sm:text-[15px] font-bold text-foreground mt-4 mb-2 first:mt-0">
+                                        {children}
+                                      </h3>
+                                    ),
+                                    h4: ({ children }) => (
+                                      <h4 className="block font-display text-sm font-semibold text-foreground mt-3 mb-1.5 first:mt-0">
+                                        {children}
+                                      </h4>
+                                    ),
                                     a: ({ href, children }) => {
                                       const cleanHref = href?.replace(/^https?:\/\/(?:www\.)?azkasmart\.com/i, '') || '';
+                                      if (/^\/products\/?(?:[?#].*)?$/i.test(cleanHref)) {
+                                        return <span>{children}</span>;
+                                      }
                                       if (cleanHref.startsWith('/')) {
                                         return (
                                           <Link to={cleanHref} className="inline px-1.5 py-0.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary font-semibold no-underline transition-colors break-words [overflow-wrap:anywhere]">
