@@ -1,0 +1,54 @@
+name: SideUp diagnostics release
+on:
+  push:
+    branches: [release/sideup-beta-diagnostics]
+permissions:
+  contents: read
+concurrency:
+  group: azkasmart-sideup-beta-release
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_REF: djsibxhkfvwtjzvnjmhp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm run test:sideup
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Dry-run and apply the SideUp diagnostics migration
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          for outcome in ROLLBACK COMMIT; do
+            {
+              printf 'BEGIN;\nSET LOCAL lock_timeout = %s;\n' "'5s'"
+              cat supabase/migrations/20261230_sideup_request_diagnostics.sql
+              printf "\nINSERT INTO public.site_info(section,key,value,updated_at) VALUES ('sideup','test_mode','true',now()) ON CONFLICT (section,key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at;\n"
+              printf '%s;\n' "$outcome"
+            } | jq -Rs '{query: .}' | curl -fsS --max-time 45 \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" \
+              --data-binary @- "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query"
+            echo "SideUp diagnostics SQL completed with $outcome"
+          done
+      - name: Deploy SideUp diagnostics and shared clients
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+        run: |
+          set -euo pipefail
+          for name in sideup-webhook sideup-poll sideup-sync xpay-webhook admin-write; do
+            supabase functions deploy "$name" --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
+          done
+      - name: Verify the existing paid beta order once
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+          REPORT_CERTIFICATE: LS0tLS1CRUdJTiBDRVJUSUZJQ0FURS0tLS0tCk1JSUVNVENDQXBtZ0F3SUJBZ0lVY1RYQWJFT2ZNMFhNL3kxWTlPb0UweEk5bTV3d0RRWUpLb1pJaHZjTkFRRUwKQlFBd0tERW1NQ1FHQTFVRUF3d2RVMmxrWlZWd0lHSmxkR0VnWkdsaFoyNXZjM1JwWXlCeVpYTjFiSFF3SGhjTgpNall4TWpJM01qSXlNalU1V2hjTk1qWXhNakk1TWpJeU1qVTVXakFvTVNZd0pBWURWUVFEREIxVGFXUmxWWEFnClltVjBZU0JrYVdGbmJtOXpkR2xqSUhKbGMzVnNkRENDQWFJd0RRWUpLb1pJaHZjTkFRRUJCUUFEZ2dHUEFEQ0MKQVlvQ2dnR0JBTExlM00vVXN6ZTBtYjUxcW53Y2ZMZDRSSW0wNmZMZ0VsaDlIYkdnSEN4Z3ZmTXFiS1AwVlJaQwpVNnUrRWpxYUZIbGVXYzc5bWhnQmhIdGNId0hpcTE3akluK0ZTUUQ5ZjVhc294aElQQVh4ajY5SC9RRGVSZ1ZMCklZVEhEZ0lvSjRkZllITmN3MUZQYVBocjZBa3VkU2RSK1BNWHBrcGhKQnpUTEU2aExqUklpTXdhZkFJSzkvTFEKQ1JOamVJMDhTMloyU0lHdTFVYXFSUTNFZ3VENW9CeURYbWN1S2gyU3pVZmlKSHlIeCtBZHp5QllQMlAzQWVWYQpORFFHaEtSZUFCWVBWQWFVRVFEMnFXQ3pNa3BGcTZDRTJObDlZUlg5U2JhRDhoOUtQZkNDUlRHMVV2YmVqMStmCm1ldy9GT1grbW0wY2NGNzlnOG9VZVRKL2V0M1QwZlEzQ081OVN2UkVyVGJ5ZWN0T2hHWFhQaU9FWCtqc2JMeWEKQS9nOUh5ckY4T0tsT1BsK3JRYkd4ZEpOMHRRRVZqcHJDbkY3UWNwT3pMcU1VTWV5d3dNZHVkTHdZU0JoYTNXbQpQRUMvbTlSeUhQMXVqZWlCOTNvblJkUWI5UzNvVXZvVCtncFBpeXlnUFFhL2g0aDlUbG1Bcy9kWGtqa0tXUVl3CmRUSW4vMXQ1MndJREFRQUJvMU13VVRBZEJnTlZIUTRFRmdRVVkzUFFEK1g0K2NNdEVIa3lmVkdIUDFJRGJhWXcKSHdZRFZSMGpCQmd3Rm9BVVkzUFFEK1g0K2NNdEVIa3lmVkdIUDFJRGJhWXdEd1lEVlIwVEFRSC9CQVV3QXdFQgovekFOQmdrcWhraUc5dzBCQVFzRkFBT0NBWUVBbWxFaXNtOGQ4TkNSNGxURjJCeEM1cm8vVTg0NXlzdEwraWF6CnZhWVVCcXNjNVpjRkdFN04rL3V3dU1WOGhNUUxUb0VEUVlTVkJ0bGlrdndSOXVKWWswQU9VWHA2aVhCbDM0a1oKN245Q2NlVGdQd05mVDllNlFZOGpPQW1pN1h4RlcveDNrSnZoQUt6SThsSVlBbFV1SzhQNkJMSWNEcVIwa0tBNApLRkFkYnZraXhDZVdEUk9OTmd0cTV2T1BtQjRMaDBDZ2dwU0RhWFFwYk1yY0lHRUhFTlRGejhYSmt3bzJHMEpPClBiclNGVEFYdnQrdllQL2p0UFNLcjhGSnE4MlNNRm5ueUxZN05rd0tPRVlFWFYwN1Z2dCtlSC9sOFpiNmVuazcKVngwajU2VXFTUUJ5RzJkTjZPNFNFd2N0OFUrTzFOWFJQbnBpQ0V0RHgwUkRyaTNtYitNeWN5U2d3eXVJQm9SOApqSzBFcC9VN3FZNVdDZ2ZBMXZBbC9xYVJnMzNwWC9GVDZmMnd4YUFjMFFCZkh3OTRGZG9GcGJBZWtZYU94SjNwCnVtRWNocjBhWFBaSi9KU0ZnK0JlcnYzRm9qK09CTDdzZEgvaFFGc1hudnkycmxHWVl1R3lRQjhJa0Y3Zmo4NG0KYTBUWG5UWDAyRDR1ckltQWdmQTRDb1dDNUMyTgotLS0tLUVORCBDRVJUSUZJQ0FURS0tLS0tCg==
+        run: bash .github/sideup-beta-diagnostics.sh
