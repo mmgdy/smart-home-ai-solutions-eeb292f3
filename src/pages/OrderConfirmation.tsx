@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { CheckCircle, AlertCircle, Clock, Package, Truck, MapPin, Mail, Phone, ArrowRight, ArrowLeft, Copy, Check, Smartphone, MessageCircle, Download, FileText, Loader2, RefreshCw } from 'lucide-react';
+import { CheckCircle, AlertCircle, Clock, Package, Truck, MapPin, Mail, Phone, ArrowRight, ArrowLeft, Copy, Check, Smartphone, MessageCircle, Download, FileText, Loader2, RefreshCw, ExternalLink } from 'lucide-react';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import { Layout } from '@/components/layout/Layout';
@@ -18,6 +18,9 @@ interface OrderDetails {
   total: number;
   status: string;
   created_at: string;
+  sideup_shipment_id?: string | null;
+  sideup_tracking_url?: string | null;
+  delivery_status?: string | null;
   shipping_address: {
     firstName: string;
     lastName: string;
@@ -60,6 +63,8 @@ const OrderConfirmation = () => {
   const [guestStatus, setGuestStatus] = useState<string | null>(null);
   const [guestTotal, setGuestTotal] = useState<number | null>(null);
   const [guestFailureReason, setGuestFailureReason] = useState<string | null>(null);
+  const [guestTrackingUrl, setGuestTrackingUrl] = useState<string | null>(null);
+  const [guestShipmentId, setGuestShipmentId] = useState<string | null>(null);
   const [isPollingStatus, setIsPollingStatus] = useState(false);
   const [loading, setLoading] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -95,12 +100,17 @@ const OrderConfirmation = () => {
       setGuestStatus(authOrder.status);
       if (typeof authOrder.total === 'number') setGuestTotal(authOrder.total);
       setGuestFailureReason(authOrder.xpay?.failureReason || null);
+      if (authOrder.sideup_shipment_id) setGuestShipmentId(authOrder.sideup_shipment_id);
+      if (authOrder.sideup_tracking_url) setGuestTrackingUrl(authOrder.sideup_tracking_url);
 
       setOrder((prev) => {
         if (!prev) return prev;
         return {
           ...prev,
           status: authOrder.status,
+          sideup_shipment_id: authOrder.sideup_shipment_id ?? prev.sideup_shipment_id,
+          sideup_tracking_url: authOrder.sideup_tracking_url ?? prev.sideup_tracking_url,
+          delivery_status: authOrder.delivery_status ?? prev.delivery_status,
           shipping_address: {
             ...prev.shipping_address,
             isPaid: Boolean(authOrder.isPaid),
@@ -370,6 +380,7 @@ const OrderConfirmation = () => {
     processing: language === 'ar' ? 'قيد المعالجة' : 'Processing',
     shipped: language === 'ar' ? 'تم الشحن' : 'Shipped',
     delivered: language === 'ar' ? 'تم التسليم' : 'Delivered',
+    returned: language === 'ar' ? 'مرتجع' : 'Returned',
     payment_failed: language === 'ar' ? 'فشل الدفع' : 'Payment Failed',
     payment_expired: language === 'ar' ? 'انتهت مهلة الدفع' : 'Payment Expired',
     cancelled: language === 'ar' ? 'ملغي' : 'Cancelled',
@@ -399,6 +410,7 @@ const OrderConfirmation = () => {
       case 'processing': return labels.processing;
       case 'shipped': return labels.shipped;
       case 'delivered': return labels.delivered;
+      case 'returned': return labels.returned;
       case 'payment_failed': return labels.payment_failed;
       case 'payment_expired': return labels.payment_expired;
       case 'cancelled': return labels.cancelled;
@@ -547,6 +559,20 @@ const OrderConfirmation = () => {
                     {guestTotal !== null && (
                       <span className="text-sm font-semibold text-foreground">{formatPrice(guestTotal)}</span>
                     )}
+                  </div>
+                )}
+                {guestShipmentId && guestTrackingUrl && (
+                  <div className="pt-2">
+                    <a
+                      href={guestTrackingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3.5 py-2 text-xs font-semibold text-primary hover:bg-primary/15 transition-colors"
+                    >
+                      <Truck className="h-3.5 w-3.5" />
+                      <span>تتبع الشحنة / Track shipment</span>
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
                   </div>
                 )}
               </div>
@@ -703,6 +729,27 @@ const OrderConfirmation = () => {
                   </span>
                 </div>
               </div>
+              {order.sideup_shipment_id && order.sideup_tracking_url && (
+                <div className="mt-5 pt-4 border-t border-border flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Truck className="h-4 w-4 text-primary shrink-0" />
+                    <span>{language === 'ar' ? 'رقم الشحنة:' : 'Tracking ID:'}</span>
+                    <code className="font-mono font-semibold text-foreground" dir="ltr">
+                      {order.sideup_shipment_id}
+                    </code>
+                  </div>
+                  <a
+                    href={order.sideup_tracking_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-semibold text-primary hover:bg-primary/15 transition-colors"
+                  >
+                    <Truck className="h-4 w-4" />
+                    <span>تتبع الشحنة / Track shipment</span>
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              )}
             </div>
 
             <div className="grid gap-8 lg:grid-cols-2">

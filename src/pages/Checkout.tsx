@@ -249,9 +249,9 @@ const Checkout = () => {
 
   const subtotal = getTotal();
   const isBundleOrder = Boolean(activeBundleId);
-  const shippingFlat = Number(getInfo('service_prices', 'shipping_flat', '50')) || 0;
-  const shippingThreshold = Number(getInfo('service_prices', 'shipping_free_threshold', '1000')) || 0;
-  const shippingCost = shippingThreshold > 0 && subtotal >= shippingThreshold ? 0 : shippingFlat;
+  const shippingFlat = Number(getInfo('service_prices', 'shipping_flat', '200')) || 0;
+  const shippingThreshold = Number(getInfo('service_prices', 'shipping_free_threshold', '2000')) || 0;
+  const shippingCost = shippingThreshold > 0 && subtotal > shippingThreshold ? 0 : shippingFlat;
   // Regular installation fee: 20% of subtotal, minimum 1500 EGP per visit.
   // For official bundles, certified installation is 100% FREE (0 EGP).
   const regularInstallationFee = subtotal > 0 ? Math.max(1500, Math.round(subtotal * 0.20)) : 0;
@@ -659,6 +659,9 @@ const Checkout = () => {
 
     const order = await createOrder('pending', {
       paymentMethod: 'instapay',
+      shippingCost,
+      couponDiscount,
+      pointsDiscount,
       instapayReference: instapayReference.trim(),
       instapayReceiptUrl: receiptUrl,
     });

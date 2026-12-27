@@ -80,3 +80,12 @@ verify_jwt = false
 
 [functions.sync-from-sources]
 verify_jwt = false
+
+[functions.send-quotation]
+verify_jwt = false
+
+[functions.sideup-sync]
+verify_jwt = false
+
+[functions.sideup-webhook]
+verify_jwt = false

@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
 import { verifyXPayWebhookSignature } from "../_shared/xpay.ts";
 import { resolveXPayWebhookSecrets } from "../_shared/xpay-secrets.ts";
+import { triggerSideUpSyncAsync } from "../_shared/sideup.ts";
 
 const ALREADY_PAID_STATUSES = new Set(["paid", "processing", "shipped", "delivered"]);
 
@@ -305,6 +306,18 @@ Deno.serve(async (req: Request) => {
         ]);
       } catch (notifyErr) {
         console.warn("Non-fatal notification trigger error:", (notifyErr as any)?.message || "error");
+      }
+
+      // Asynchronously sync confirmed XPay prepaid order to SideUp (non-blocking; never fails payment webhook)
+      try {
+        triggerSideUpSyncAsync({
+          supabaseUrl,
+          serviceRoleKey: supabaseServiceKey,
+          orderId: order.id,
+          trigger: "auto_confirmed",
+        });
+      } catch (sideupErr) {
+        console.warn("Non-fatal SideUp trigger error:", (sideupErr as any)?.message || "error");
       }
 
       return new Response(JSON.stringify({ received: true, paid: true, orderId: order.id }), {

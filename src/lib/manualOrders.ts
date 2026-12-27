@@ -33,6 +33,13 @@ export interface AdminOrderRecord {
   created_at: string;
   shipping_address: Record<string, any> | null;
   stripe_session_id: string | null;
+  sideup_shipment_id?: string | null;
+  sideup_tracking_url?: string | null;
+  delivery_status?: string | null;
+  delivery_status_raw?: string | null;
+  delivery_status_updated_at?: string | null;
+  sideup_sync_error?: string | null;
+  sideup_synced_at?: string | null;
 }
 
 export interface AdminOrderItemRecord {

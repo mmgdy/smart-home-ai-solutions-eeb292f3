@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { User, Mail, Gift, ShoppingBag, LogOut } from 'lucide-react';
+import { User, Mail, Gift, ShoppingBag, LogOut, Truck, ExternalLink } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
@@ -202,41 +202,63 @@ const Profile = () => {
               ) : (
                 <div className="space-y-3">
                   {orders.slice(0, 5).map((order) => (
-                    <div key={order.id} className="flex items-center justify-between rounded-lg bg-muted/50 p-3">
-                      <div>
-                        <p className="text-sm font-medium text-foreground">
-                          #{order.id.slice(0, 8)}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {new Date(order.created_at).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US')}
-                        </p>
+                    <div key={order.id} className="rounded-lg bg-muted/50 p-3 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-medium text-foreground">
+                            #{order.id.slice(0, 8)}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {new Date(order.created_at).toLocaleDateString(language === 'ar' ? 'ar-EG' : 'en-US')}
+                          </p>
+                        </div>
+                        <div className="text-end">
+                          <p
+                            dir={isRTL ? 'rtl' : 'ltr'}
+                            style={{ unicodeBidi: 'isolate' }}
+                            className="text-sm font-semibold text-foreground tabular-nums"
+                          >
+                            {formatPrice(order.total)}
+                          </p>
+                          <span className={`text-xs px-2 py-0.5 rounded-full ${
+                            order.status === 'delivered' ? 'bg-green-100 text-green-700' :
+                            order.status === 'paid' ? 'bg-emerald-100 text-emerald-700' :
+                            order.status === 'shipped' ? 'bg-blue-100 text-blue-700' :
+                            order.status === 'returned' ? 'bg-orange-100 text-orange-700' :
+                            order.status === 'payment_failed' || order.status === 'payment_expired' || order.status === 'cancelled' ? 'bg-red-100 text-red-700' :
+                            'bg-yellow-100 text-yellow-700'
+                          }`}>
+                            {order.status === 'pending_payment'
+                              ? (language === 'ar' ? 'بانتظار الدفع' : 'Awaiting Payment')
+                              : order.status === 'paid'
+                              ? (language === 'ar' ? 'مدفوع' : 'Paid')
+                              : order.status === 'returned'
+                              ? (language === 'ar' ? 'مرتجع' : 'Returned')
+                              : order.status === 'payment_failed'
+                              ? (language === 'ar' ? 'فشل الدفع' : 'Payment Failed')
+                              : order.status === 'payment_expired'
+                              ? (language === 'ar' ? 'انتهت الجلسة' : 'Payment Expired')
+                              : order.status}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-end">
-                        <p
-                          dir={isRTL ? 'rtl' : 'ltr'}
-                          style={{ unicodeBidi: 'isolate' }}
-                          className="text-sm font-semibold text-foreground tabular-nums"
-                        >
-                          {formatPrice(order.total)}
-                        </p>
-                        <span className={`text-xs px-2 py-0.5 rounded-full ${
-                          order.status === 'delivered' ? 'bg-green-100 text-green-700' :
-                          order.status === 'paid' ? 'bg-emerald-100 text-emerald-700' :
-                          order.status === 'shipped' ? 'bg-blue-100 text-blue-700' :
-                          order.status === 'payment_failed' || order.status === 'payment_expired' || order.status === 'cancelled' ? 'bg-red-100 text-red-700' :
-                          'bg-yellow-100 text-yellow-700'
-                        }`}>
-                          {order.status === 'pending_payment'
-                            ? (language === 'ar' ? 'بانتظار الدفع' : 'Awaiting Payment')
-                            : order.status === 'paid'
-                            ? (language === 'ar' ? 'مدفوع' : 'Paid')
-                            : order.status === 'payment_failed'
-                            ? (language === 'ar' ? 'فشل الدفع' : 'Payment Failed')
-                            : order.status === 'payment_expired'
-                            ? (language === 'ar' ? 'انتهت الجلسة' : 'Payment Expired')
-                            : order.status}
-                        </span>
-                      </div>
+                      {order.sideup_shipment_id && order.sideup_tracking_url && (
+                        <div className="pt-1 border-t border-border/60 flex items-center justify-between gap-2">
+                          <span className="text-xs font-mono text-muted-foreground" dir="ltr">
+                            {order.sideup_shipment_id}
+                          </span>
+                          <a
+                            href={order.sideup_tracking_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
+                          >
+                            <Truck className="h-3.5 w-3.5" />
+                            <span>تتبع الشحنة / Track shipment</span>
+                            <ExternalLink className="h-3 w-3" />
+                          </a>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>

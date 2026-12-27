@@ -9,6 +9,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { applyFavicon } from '@/lib/favicon';
 import { refreshSiteInfo } from '@/hooks/useSiteInfo';
+import { SideUpSettingsCard } from '@/components/admin/SideUpSettingsCard';
 import {
   MAINTENANCE_DISMISS_SESSION_KEY,
   notifyMaintenanceFlagChanged,
@@ -413,6 +414,9 @@ export function SiteSettings({ adminToken, onLogout }: SiteSettingsProps) {
 
   return (
     <div className="space-y-8">
+      {/* SideUp Logistics Integration Settings */}
+      <SideUpSettingsCard adminToken={adminToken} />
+
       {/* Temporary Maintenance Banner Toggle */}
       <div className="bg-card border border-border rounded-xl p-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

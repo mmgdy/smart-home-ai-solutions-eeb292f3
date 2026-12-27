@@ -212,9 +212,17 @@ export type Database = {
       orders: {
         Row: {
           created_at: string
+          delivery_status: string | null
+          delivery_status_raw: string | null
+          delivery_status_updated_at: string | null
           email: string
           id: string
           shipping_address: Json | null
+          sideup_shipment_id: string | null
+          sideup_sync_error: string | null
+          sideup_sync_lock_at: string | null
+          sideup_synced_at: string | null
+          sideup_tracking_url: string | null
           status: string
           stripe_session_id: string | null
           total: number
@@ -223,9 +231,17 @@ export type Database = {
         }
         Insert: {
           created_at?: string
+          delivery_status?: string | null
+          delivery_status_raw?: string | null
+          delivery_status_updated_at?: string | null
           email: string
           id?: string
           shipping_address?: Json | null
+          sideup_shipment_id?: string | null
+          sideup_sync_error?: string | null
+          sideup_sync_lock_at?: string | null
+          sideup_synced_at?: string | null
+          sideup_tracking_url?: string | null
           status?: string
           stripe_session_id?: string | null
           total: number
@@ -234,9 +250,17 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          delivery_status?: string | null
+          delivery_status_raw?: string | null
+          delivery_status_updated_at?: string | null
           email?: string
           id?: string
           shipping_address?: Json | null
+          sideup_shipment_id?: string | null
+          sideup_sync_error?: string | null
+          sideup_sync_lock_at?: string | null
+          sideup_synced_at?: string | null
+          sideup_tracking_url?: string | null
           status?: string
           stripe_session_id?: string | null
           total?: number

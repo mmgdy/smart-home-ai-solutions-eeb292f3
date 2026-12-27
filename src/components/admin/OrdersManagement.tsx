@@ -40,6 +40,8 @@ import {
   FileText,
   Pencil,
   Building2,
+  AlertCircle,
+  Send,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -79,6 +81,7 @@ const statusColors: Record<string, string> = {
   processing: 'bg-blue-500/10 text-blue-600 border-blue-500/30',
   shipped: 'bg-purple-500/10 text-purple-600 border-purple-500/30',
   delivered: 'bg-green-500/10 text-green-600 border-green-500/30',
+  returned: 'bg-orange-500/10 text-orange-600 border-orange-500/30',
   payment_failed: 'bg-red-500/10 text-red-600 border-red-500/30',
   payment_expired: 'bg-orange-500/10 text-orange-600 border-orange-500/30',
   cancelled: 'bg-red-500/10 text-red-600 border-red-500/30',
@@ -93,6 +96,7 @@ const statusIcons: Record<string, typeof Clock> = {
   processing: Package,
   shipped: Truck,
   delivered: CheckCircle,
+  returned: RefreshCcw,
   payment_failed: X,
   payment_expired: X,
   cancelled: X,
@@ -105,6 +109,7 @@ const STOREFRONT_ORDER_STATUSES = [
   { value: 'processing', label: 'Processing' },
   { value: 'shipped', label: 'Shipped' },
   { value: 'delivered', label: 'Delivered' },
+  { value: 'returned', label: 'Returned' },
   { value: 'payment_failed', label: 'Payment Failed' },
   { value: 'payment_expired', label: 'Payment Expired' },
   { value: 'cancelled', label: 'Cancelled' },
@@ -118,6 +123,56 @@ function formatStatusLabel(status: string): string {
   return status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ');
 }
 
+function formatDeliveryStatusBadge(deliveryStatus?: string | null, rawStatus?: string | null): {
+  label: string;
+  color: string;
+} {
+  const ds = String(deliveryStatus || '').toLowerCase();
+  if (ds === 'delivered') {
+    return { label: 'SideUp: Delivered', color: 'bg-green-500/10 text-green-700 dark:text-green-400 border-green-500/30' };
+  }
+  if (ds === 'out_for_delivery') {
+    return { label: 'SideUp: Out for Delivery', color: 'bg-blue-500/10 text-blue-700 dark:text-blue-400 border-blue-500/30' };
+  }
+  if (ds === 'picked_up' || ds === 'in_transit') {
+    return { label: 'SideUp: Picked Up', color: 'bg-purple-500/10 text-purple-700 dark:text-purple-400 border-purple-500/30' };
+  }
+  if (ds === 'awaiting_pickup') {
+    return { label: 'SideUp: Awaiting Pickup', color: 'bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/30' };
+  }
+  if (ds === 'returned') {
+    return { label: 'SideUp: Returned', color: 'bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/30' };
+  }
+  if (ds === 'cancelled') {
+    return { label: 'SideUp: Cancelled', color: 'bg-red-500/10 text-red-700 dark:text-red-400 border-red-500/30' };
+  }
+  if (ds === 'missing_delivery_data') {
+    return { label: 'SideUp: Missing Delivery Data', color: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/40' };
+  }
+  if (ds === 'sync_failed') {
+    return { label: 'SideUp: Sync Failed', color: 'bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/40' };
+  }
+  return {
+    label: rawStatus ? `SideUp: ${rawStatus}` : `SideUp: ${deliveryStatus || 'Pending'}`,
+    color: 'bg-muted text-muted-foreground border-border',
+  };
+}
+
+function isOrderEligibleForSideUpSend(order: AdminOrderRecord): boolean {
+  const sa = order.shipping_address || {};
+  const pm = String(sa.paymentMethod || '').toLowerCase();
+  if (pm === 'cod') return false;
+  if (order.status === 'cancelled' || order.status === 'payment_failed' || order.status === 'payment_expired') {
+    return false;
+  }
+  return (
+    order.status === 'paid' ||
+    order.status === 'confirmed' ||
+    order.status === 'processing' ||
+    getOrderPaymentStatus(order) === 'paid'
+  );
+}
+
 export const OrdersManagement = ({ adminToken }: Props) => {
   const [orders, setOrders] = useState<AdminOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,6 +181,8 @@ export const OrdersManagement = ({ adminToken }: Props) => {
   const [loadingItems, setLoadingItems] = useState(false);
   const [updatingStatus, setUpdatingStatus] = useState<string | null>(null);
   const [updatingPaymentId, setUpdatingPaymentId] = useState<string | null>(null);
+  const [syncingSideUpId, setSyncingSideUpId] = useState<string | null>(null);
+  const [sideUpHistory, setSideUpHistory] = useState<any[]>([]);
   const [resendingEmailId, setResendingEmailId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [orderToDelete, setOrderToDelete] = useState<AdminOrderRecord | null>(null);
@@ -165,6 +222,82 @@ export const OrdersManagement = ({ adminToken }: Props) => {
       throw new Error(data?.error || error?.message || 'Failed to fetch order items');
     }
     return (data.data || []) as AdminOrderItemRecord[];
+  };
+
+  const fetchSideUpOrderHistory = async (orderId: string) => {
+    try {
+      const { data } = await supabase.functions.invoke('admin-write', {
+        headers: { Authorization: 'Bearer ' + adminToken },
+        body: { action: 'list-sideup-logs', orderId, limit: 20 },
+      });
+      if (data?.success) {
+        setSideUpHistory(data.history || []);
+      } else {
+        setSideUpHistory([]);
+      }
+    } catch {
+      setSideUpHistory([]);
+    }
+  };
+
+  const handleSyncSideUp = async (order: AdminOrderRecord, isRetry = false) => {
+    setSyncingSideUpId(order.id);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-write', {
+        headers: { Authorization: 'Bearer ' + adminToken },
+        body: {
+          action: 'sync-order-sideup',
+          orderId: order.id,
+          trigger: isRetry ? 'retry' : 'admin_manual',
+        },
+      });
+
+      if (data?.order) {
+        const refreshed = data.order as AdminOrderRecord;
+        setOrders((prev) => prev.map((o) => (o.id === order.id ? refreshed : o)));
+        if (selectedOrder?.id === order.id) {
+          setSelectedOrder(refreshed);
+          fetchSideUpOrderHistory(order.id);
+        }
+      }
+
+      if (error) {
+        throw new Error(error.message || 'SideUp request failed');
+      }
+
+      const res = data?.result;
+      if (res?.skipped && res?.reason === 'sideup_disabled') {
+        toast({
+          variant: 'destructive',
+          title: 'SideUp integration is OFF',
+          description: 'Enable "SideUp integration" in the Site Settings tab first.',
+        });
+      } else if (res?.alreadySynced) {
+        toast({
+          title: 'Already sent to SideUp',
+          description: `Shipment ${res.shipmentId} already exists (duplicate prevented).`,
+        });
+      } else if (res?.success) {
+        toast({
+          title: res.mode === 'test' ? 'Test Shipment Created' : 'Sent to SideUp',
+          description: `Shipment ID: ${res.shipmentId} (COD = 0 EGP)`,
+        });
+      } else {
+        toast({
+          variant: 'destructive',
+          title: res?.code === 'missing_delivery_data' ? 'Missing delivery data' : 'SideUp sync failed',
+          description: res?.error || data?.error || 'Could not create SideUp shipment.',
+        });
+      }
+    } catch (err: any) {
+      toast({
+        variant: 'destructive',
+        title: 'SideUp sync error',
+        description: err?.message || 'Could not reach SideUp sync function.',
+      });
+    } finally {
+      setSyncingSideUpId(null);
+    }
   };
 
   const fetchOrderItems = async (orderId: string) => {
@@ -231,6 +364,11 @@ export const OrdersManagement = ({ adminToken }: Props) => {
             : null,
         );
       }
+      if (newStatus === 'paid' || newStatus === 'confirmed') {
+        setTimeout(() => {
+          fetchOrders();
+        }, 1600);
+      }
     }
     setUpdatingStatus(null);
   };
@@ -252,6 +390,11 @@ export const OrdersManagement = ({ adminToken }: Props) => {
           MANUAL_PAYMENT_STATUSES.find((s) => s.value === newPaymentStatus)?.label || newPaymentStatus
         }`,
       });
+      if (newPaymentStatus === 'paid') {
+        setTimeout(() => {
+          fetchOrders();
+        }, 1600);
+      }
     } catch (err: any) {
       toast({
         variant: 'destructive',
@@ -317,7 +460,9 @@ export const OrdersManagement = ({ adminToken }: Props) => {
 
   const openOrderDetails = (order: AdminOrderRecord) => {
     setSelectedOrder(order);
+    setSideUpHistory([]);
     fetchOrderItems(order.id);
+    fetchSideUpOrderHistory(order.id);
   };
 
   const openCreateManualOrder = () => {
@@ -473,6 +618,16 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                         <PaymentIcon className="w-3 h-3 inline mr-1" />
                         {payment.label}
                       </span>
+
+                      {(order.delivery_status || order.sideup_shipment_id) && (() => {
+                        const dBadge = formatDeliveryStatusBadge(order.delivery_status, order.delivery_status_raw);
+                        return (
+                          <span className={`px-2 py-0.5 rounded-full text-xs font-medium border ${dBadge.color}`}>
+                            <Truck className="w-3 h-3 inline mr-1" />
+                            {dBadge.label}
+                          </span>
+                        );
+                      })()}
                     </div>
 
                     <div className="space-y-0.5">
@@ -496,7 +651,39 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                         <span>{formatDate(order.created_at)}</span>
                         {customerPhone && <span dir="ltr">{customerPhone}</span>}
                         {order.email && <span>{order.email}</span>}
+                        {order.sideup_shipment_id && (
+                          <span className="inline-flex items-center gap-1 font-mono text-primary font-semibold" dir="ltr">
+                            <Truck className="w-3 h-3" />
+                            {order.sideup_tracking_url ? (
+                              <a
+                                href={order.sideup_tracking_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="hover:underline inline-flex items-center gap-1"
+                              >
+                                {order.sideup_shipment_id}
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            ) : (
+                              order.sideup_shipment_id
+                            )}
+                          </span>
+                        )}
+                        {order.delivery_status_updated_at && (
+                          <span className="text-[11px] text-muted-foreground">
+                            Updated {formatDate(order.delivery_status_updated_at)}
+                          </span>
+                        )}
                       </div>
+
+                      {order.sideup_sync_error && !order.sideup_shipment_id && (
+                        <p className="text-xs text-destructive flex items-center gap-1 pt-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate" title={order.sideup_sync_error}>
+                            {order.sideup_sync_error}
+                          </span>
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -506,6 +693,31 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                         {formatEGP(order.total)}
                       </p>
                     </div>
+
+                    {/* Send to SideUp / Retry Button for Confirmed/Paid Orders */}
+                    {!order.sideup_shipment_id && isOrderEligibleForSideUpSend(order) && (
+                      <Button
+                        variant={order.sideup_sync_error ? 'destructive' : 'outline'}
+                        size="sm"
+                        className="h-9 gap-1.5 text-xs"
+                        disabled={syncingSideUpId === order.id}
+                        onClick={() => handleSyncSideUp(order, Boolean(order.sideup_sync_error))}
+                        title={
+                          order.sideup_sync_error
+                            ? 'Retry sending shipment to SideUp'
+                            : 'Create prepaid SideUp shipment (COD = 0)'
+                        }
+                      >
+                        {syncingSideUpId === order.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : order.sideup_sync_error ? (
+                          <RefreshCcw className="w-3.5 h-3.5" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5 text-primary" />
+                        )}
+                        {order.sideup_sync_error ? 'Retry SideUp' : 'Send to SideUp'}
+                      </Button>
+                    )}
 
                     {/* Order Status Selector */}
                     <Select
@@ -853,6 +1065,126 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                       </div>
                     )}
                   </div>
+                </div>
+
+                {/* SideUp Logistics Shipment & Delivery Tracking Section */}
+                <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="font-semibold text-sm flex items-center gap-2">
+                      <Truck className="w-4 h-4 text-primary" />
+                      SideUp Logistics (Prepaid · COD = 0 EGP)
+                    </h4>
+                    {!selectedOrder.sideup_shipment_id && isOrderEligibleForSideUpSend(selectedOrder) && (
+                      <Button
+                        variant={selectedOrder.sideup_sync_error ? 'destructive' : 'default'}
+                        size="sm"
+                        className="h-8 gap-1.5 text-xs"
+                        disabled={syncingSideUpId === selectedOrder.id}
+                        onClick={() =>
+                          handleSyncSideUp(selectedOrder, Boolean(selectedOrder.sideup_sync_error))
+                        }
+                      >
+                        {syncingSideUpId === selectedOrder.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : selectedOrder.sideup_sync_error ? (
+                          <RefreshCcw className="w-3.5 h-3.5" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        {selectedOrder.sideup_sync_error ? 'Retry SideUp' : 'Send to SideUp'}
+                      </Button>
+                    )}
+                  </div>
+
+                  {selectedOrder.sideup_shipment_id ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      <div>
+                        <p className="text-muted-foreground">Shipment / Tracking ID</p>
+                        <div className="mt-0.5 flex items-center gap-2">
+                          <code className="font-mono font-bold text-foreground" dir="ltr">
+                            {selectedOrder.sideup_shipment_id}
+                          </code>
+                          {selectedOrder.sideup_tracking_url && (
+                            <a
+                              href={selectedOrder.sideup_tracking_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-primary font-medium hover:underline"
+                            >
+                              Track <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">Delivery Status</p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                              formatDeliveryStatusBadge(
+                                selectedOrder.delivery_status,
+                                selectedOrder.delivery_status_raw,
+                              ).color
+                            }`}
+                          >
+                            {
+                              formatDeliveryStatusBadge(
+                                selectedOrder.delivery_status,
+                                selectedOrder.delivery_status_raw,
+                              ).label
+                            }
+                          </span>
+                          {selectedOrder.delivery_status_raw && (
+                            <code className="text-[11px] text-muted-foreground">
+                              ({selectedOrder.delivery_status_raw})
+                            </code>
+                          )}
+                        </div>
+                      </div>
+                      {selectedOrder.delivery_status_updated_at && (
+                        <div className="sm:col-span-2 text-muted-foreground">
+                          Last status update: <strong className="text-foreground">{formatDate(selectedOrder.delivery_status_updated_at)}</strong>
+                        </div>
+                      )}
+                    </div>
+                  ) : selectedOrder.sideup_sync_error ? (
+                    <div className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <div>
+                        <p className="font-semibold">
+                          {selectedOrder.delivery_status === 'missing_delivery_data'
+                            ? 'Missing Delivery Data — SideUp was not called'
+                            : 'SideUp Shipment Creation Failed'}
+                        </p>
+                        <p className="mt-0.5">{selectedOrder.sideup_sync_error}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {isOrderEligibleForSideUpSend(selectedOrder)
+                        ? 'Confirmed order not yet sent to SideUp. Click "Send to SideUp" above when ready.'
+                        : 'Order must be confirmed/paid (prepaid) before sending to SideUp.'}
+                    </p>
+                  )}
+
+                  {sideUpHistory.length > 0 && (
+                    <div className="pt-2 border-t border-border/60 space-y-1.5">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        Status History
+                      </p>
+                      <div className="space-y-1 max-h-36 overflow-y-auto text-xs">
+                        {sideUpHistory.map((h) => (
+                          <div key={h.id} className="flex items-center justify-between gap-2 text-muted-foreground">
+                            <span>
+                              <strong className="text-foreground">{h.mapped_status}</strong>{' '}
+                              <code className="text-[11px]">({h.raw_status})</code> · via {h.source}
+                            </span>
+                            <span className="text-[11px] shrink-0">{formatDate(h.created_at)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div>

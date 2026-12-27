@@ -14,6 +14,70 @@ import {
   resolveXPaySecretKey,
   resolveXPayWebhookSecrets,
 } from "../_shared/xpay-secrets.ts";
+import {
+  deleteMediaWithFallback,
+  listMediaWithFallback,
+  uploadMediaWithFallback,
+} from "../_shared/r2-storage.ts";
+import {
+  readSideUpConfig,
+  readSideUpRuntimeEnv,
+  syncOrderToSideUp,
+  triggerSideUpSyncAsync,
+} from "../_shared/sideup.ts";
+
+const ADMIN_ORDER_SELECT =
+  "id, email, total, status, created_at, shipping_address, stripe_session_id, sideup_shipment_id, sideup_tracking_url, delivery_status, delivery_status_raw, delivery_status_updated_at, sideup_sync_error, sideup_synced_at";
+const ADMIN_ORDER_SELECT_FALLBACK =
+  "id, email, total, status, created_at, shipping_address, stripe_session_id";
+
+function brandStemToSlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+async function syncBrandLogoRecord(
+  supabase: any,
+  filename: string,
+  logoUrl: string | null,
+): Promise<void> {
+  try {
+    const baseName = filename.split("/").pop() || filename;
+    const stem = baseName.replace(/\.[^.]+$/, "").trim();
+    const slug = brandStemToSlug(stem);
+    if (!slug) return;
+
+    const { data: existing } = await supabase
+      .from("brands")
+      .select("id, name, slug")
+      .eq("slug", slug)
+      .maybeSingle();
+
+    if (existing) {
+      await supabase
+        .from("brands")
+        .update({ logo_url: logoUrl, updated_at: new Date().toISOString() })
+        .eq("id", existing.id);
+    } else if (logoUrl) {
+      const displayName = stem
+        .split(/[-_\s]+/)
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ");
+      await supabase.from("brands").insert({
+        name: displayName || slug,
+        slug,
+        logo_url: logoUrl,
+      });
+    }
+  } catch (err) {
+    console.warn("Non-fatal brand logo table sync warning:", err);
+  }
+}
 
 async function verifyAdminToken(supabase: any, token: string): Promise<boolean> {
   if (!token) return false;
@@ -454,14 +518,23 @@ Deno.serve(async (req) => {
         });
       }
       const decoded = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-      const { data: upData, error: e1 } = await supabase.storage.from(bucket).upload(cleanFilename, decoded, {
+      const uploadRes = await uploadMediaWithFallback(supabase, {
+        bucket,
+        filename: cleanFilename,
+        bytes: decoded,
         contentType: mimeType || "application/octet-stream",
         cacheControl: typeof cacheControl === "string" && cacheControl ? cacheControl : "31536000",
         upsert: Boolean(upsert),
       });
-      if (e1) throw e1;
-      const { data: urlData } = supabase.storage.from(bucket).getPublicUrl(cleanFilename);
-      return new Response(JSON.stringify({ success: true, publicUrl: urlData.publicUrl, path: upData?.path || cleanFilename }), {
+      if (bucket === "brand-logos") {
+        await syncBrandLogoRecord(supabase, cleanFilename, uploadRes.publicUrl);
+      }
+      return new Response(JSON.stringify({
+        success: true,
+        publicUrl: uploadRes.publicUrl,
+        path: uploadRes.path,
+        provider: uploadRes.provider,
+      }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -479,21 +552,26 @@ Deno.serve(async (req) => {
       }
       const cleanPrefix = typeof prefix === "string" ? prefix.replace(/^\/+/, "") : "";
       const safeLimit = Math.min(Math.max(Number(limit) || 500, 1), 1000);
-      const { data, error: listErr } = await supabase.storage.from(bucket).list(cleanPrefix, {
+      const listRes = await listMediaWithFallback(supabase, {
+        bucket,
+        prefix: cleanPrefix,
         limit: safeLimit,
-        sortBy: { column: "name", order: "asc" },
       });
-      if (listErr) throw listErr;
-      return new Response(JSON.stringify({ success: true, files: data ?? [] }), {
+      return new Response(JSON.stringify({
+        success: true,
+        files: listRes.files,
+        provider: listRes.provider,
+      }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
 
     if (action === "delete-file") {
-      const { bucket, paths, filename } = body as {
+      const { bucket, paths, filename, deleteSupabaseBackup } = body as {
         bucket?: string;
         paths?: string[];
         filename?: string;
+        deleteSupabaseBackup?: boolean;
       };
       const rawPaths = Array.isArray(paths) ? paths : filename ? [filename] : [];
       const cleanPaths = rawPaths
@@ -504,9 +582,21 @@ Deno.serve(async (req) => {
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const { error: delErr } = await supabase.storage.from(bucket).remove(cleanPaths);
-      if (delErr) throw delErr;
-      return new Response(JSON.stringify({ success: true, deleted: cleanPaths }), {
+      const delRes = await deleteMediaWithFallback(supabase, {
+        bucket,
+        paths: cleanPaths,
+        deleteSupabaseBackup: Boolean(deleteSupabaseBackup),
+      });
+      if (bucket === "brand-logos") {
+        for (const p of cleanPaths) {
+          await syncBrandLogoRecord(supabase, p, null);
+        }
+      }
+      return new Response(JSON.stringify({
+        success: true,
+        deleted: delRes.deleted,
+        provider: delRes.provider,
+      }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -803,11 +893,20 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
     // ─── Orders CRUD ────────────────────────────────────────────────
 
     if (action === "list-orders") {
-      const { data, error } = await supabase
+      let { data, error } = await supabase
         .from("orders")
-        .select("id, email, total, status, created_at, shipping_address, stripe_session_id")
+        .select(ADMIN_ORDER_SELECT)
         .order("created_at", { ascending: false })
         .limit(200);
+      if (error && String(error.message || "").includes("sideup_")) {
+        const fb = await supabase
+          .from("orders")
+          .select(ADMIN_ORDER_SELECT_FALLBACK)
+          .order("created_at", { ascending: false })
+          .limit(200);
+        data = fb.data as any;
+        error = fb.error;
+      }
       if (error) throw error;
       return new Response(JSON.stringify({ success: true, data: data || [] }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -834,11 +933,20 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
           status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
-      const { data: order, error: orderErr } = await supabase
+      let { data: order, error: orderErr } = await supabase
         .from("orders")
-        .select("id, email, total, status, created_at, shipping_address, stripe_session_id")
+        .select(ADMIN_ORDER_SELECT)
         .eq("id", orderId)
         .maybeSingle();
+      if (orderErr && String(orderErr.message || "").includes("sideup_")) {
+        const fb = await supabase
+          .from("orders")
+          .select(ADMIN_ORDER_SELECT_FALLBACK)
+          .eq("id", orderId)
+          .maybeSingle();
+        order = fb.data as any;
+        orderErr = fb.error;
+      }
       if (orderErr) throw orderErr;
       if (!order) {
         return new Response(JSON.stringify({ success: false, error: "Order not found" }), {
@@ -1059,12 +1167,35 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
         .select("id, product_id, product_name, quantity, price");
       if (itemsInsErr) throw itemsInsErr;
 
-      const { data: savedOrder, error: fetchSavedErr } = await supabase
+      let { data: savedOrder, error: fetchSavedErr } = await supabase
         .from("orders")
-        .select("id, email, total, status, created_at, shipping_address, stripe_session_id")
+        .select(ADMIN_ORDER_SELECT)
         .eq("id", targetOrderId)
         .single();
+      if (fetchSavedErr && String(fetchSavedErr.message || "").includes("sideup_")) {
+        const fb = await supabase
+          .from("orders")
+          .select(ADMIN_ORDER_SELECT_FALLBACK)
+          .eq("id", targetOrderId)
+          .single();
+        savedOrder = fb.data as any;
+        fetchSavedErr = fb.error;
+      }
       if (fetchSavedErr) throw fetchSavedErr;
+
+      // Auto-sync manual order if created/updated in Confirmed + Paid state (non-blocking)
+      if ((orderStatus === "confirmed" || paymentStatus === "paid") && paymentMethod !== "cash") {
+        try {
+          triggerSideUpSyncAsync({
+            supabaseUrl,
+            serviceRoleKey: supabaseServiceKey,
+            orderId: targetOrderId,
+            trigger: "auto_confirmed",
+          });
+        } catch (sideupErr) {
+          console.warn("Non-fatal manual order SideUp trigger error:", sideupErr);
+        }
+      }
 
       return new Response(
         JSON.stringify({ success: true, order: savedOrder, items: insertedItems || [] }),
@@ -1104,16 +1235,39 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
         isPaid: paymentStatus === "paid",
       };
 
-      const { data: updatedOrder, error: updErr } = await supabase
+      let { data: updatedOrder, error: updErr } = await supabase
         .from("orders")
         .update({
           shipping_address: nextSa,
           updated_at: new Date().toISOString(),
         })
         .eq("id", id)
-        .select("id, email, total, status, created_at, shipping_address, stripe_session_id")
+        .select(ADMIN_ORDER_SELECT)
         .single();
+      if (updErr && String(updErr.message || "").includes("sideup_")) {
+        const fb = await supabase
+          .from("orders")
+          .select(ADMIN_ORDER_SELECT_FALLBACK)
+          .eq("id", id)
+          .single();
+        updatedOrder = fb.data as any;
+        updErr = fb.error;
+      }
       if (updErr) throw updErr;
+
+      // When InstaPay or manual order payment is confirmed as Paid by Admin, trigger SideUp sync asynchronously
+      if (paymentStatus === "paid") {
+        try {
+          triggerSideUpSyncAsync({
+            supabaseUrl,
+            serviceRoleKey: supabaseServiceKey,
+            orderId: id,
+            trigger: "auto_confirmed",
+          });
+        } catch (sideupErr) {
+          console.warn("Non-fatal payment confirmation SideUp trigger error:", sideupErr);
+        }
+      }
 
       return new Response(JSON.stringify({ success: true, order: updatedOrder }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -1152,6 +1306,20 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
         .update(orderUpdatePayload)
         .eq("id", id);
       if (updateErr) throw updateErr;
+
+      // When an InstaPay / storefront / manual order becomes confirmed or paid, trigger SideUp sync asynchronously
+      if ((status === "paid" || status === "confirmed") && oldStatus !== status) {
+        try {
+          triggerSideUpSyncAsync({
+            supabaseUrl,
+            serviceRoleKey: supabaseServiceKey,
+            orderId: String(id),
+            trigger: "auto_confirmed",
+          });
+        } catch (sideupErr) {
+          console.warn("Non-fatal status confirmation SideUp trigger error:", sideupErr);
+        }
+      }
 
       let notification: any = null;
       if (sendNotification && currentOrder.email && (oldStatus !== status || forceResend)) {
@@ -1687,6 +1855,139 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
           matchedSlugs,
           unmatchedSlugs,
         }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // ─── SideUp Logistics Integration (Server-Only Secrets) ──────────────
+
+    if (action === "get-sideup-settings") {
+      const cfg = await readSideUpConfig(supabase);
+      const env = readSideUpRuntimeEnv();
+      return new Response(
+        JSON.stringify({
+          success: true,
+          settings: {
+            enabled: cfg.enabled,
+            testMode: cfg.testMode,
+            defaultCourier: cfg.defaultCourier,
+            shippingFlatEgp: cfg.shippingFlatEgp,
+            shippingFreeThresholdEgp: cfg.shippingFreeThresholdEgp,
+            hasApiKey: Boolean(env.apiKey),
+            hasWebhookSecret: Boolean(env.webhookSecret),
+            hasSandboxBaseUrl: Boolean(env.sandboxBaseUrl),
+            baseUrl: env.baseUrl,
+          },
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (action === "save-sideup-settings") {
+      const enabled = Boolean(body.enabled);
+      const testMode = body.testMode !== undefined ? Boolean(body.testMode) : true;
+      const defaultCourier =
+        typeof body.defaultCourier === "string"
+          ? body.defaultCourier.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "")
+          : "";
+      const nowIso = new Date().toISOString();
+
+      const entries = [
+        { section: "sideup", key: "enabled", value: String(enabled), updated_at: nowIso },
+        { section: "sideup", key: "test_mode", value: String(testMode), updated_at: nowIso },
+        { section: "sideup", key: "default_courier", value: defaultCourier, updated_at: nowIso },
+      ];
+      for (const entry of entries) {
+        const { error } = await supabase.from("site_info").upsert(entry, { onConflict: "section,key" });
+        if (error) throw error;
+      }
+
+      const cfg = await readSideUpConfig(supabase);
+      const env = readSideUpRuntimeEnv();
+      return new Response(
+        JSON.stringify({
+          success: true,
+          settings: {
+            enabled: cfg.enabled,
+            testMode: cfg.testMode,
+            defaultCourier: cfg.defaultCourier,
+            shippingFlatEgp: cfg.shippingFlatEgp,
+            shippingFreeThresholdEgp: cfg.shippingFreeThresholdEgp,
+            hasApiKey: Boolean(env.apiKey),
+            hasWebhookSecret: Boolean(env.webhookSecret),
+            hasSandboxBaseUrl: Boolean(env.sandboxBaseUrl),
+            baseUrl: env.baseUrl,
+          },
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (action === "sync-order-sideup") {
+      const orderId = typeof body.orderId === "string" ? body.orderId.trim() : "";
+      if (!orderId) {
+        return new Response(JSON.stringify({ success: false, error: "orderId is required" }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const trigger = body.trigger === "retry" ? "retry" : "admin_manual";
+      const syncResult = await syncOrderToSideUp(supabase, orderId, { trigger });
+
+      let { data: refreshedOrder } = await supabase
+        .from("orders")
+        .select(ADMIN_ORDER_SELECT)
+        .eq("id", orderId)
+        .maybeSingle();
+
+      return new Response(
+        JSON.stringify({
+          success: syncResult.success,
+          result: syncResult,
+          order: refreshedOrder || null,
+          error: syncResult.error || null,
+        }),
+        { headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    if (action === "list-sideup-logs") {
+      const orderId = typeof body.orderId === "string" && body.orderId.trim() ? body.orderId.trim() : null;
+      const limit = Math.min(Math.max(Number(body.limit) || 50, 1), 200);
+
+      let query = supabase
+        .from("sideup_logs")
+        .select("id, order_id, order_reference, action, mode, attempt, endpoint, request_payload, response_status, response_body, error_message, created_at")
+        .order("created_at", { ascending: false })
+        .limit(limit);
+
+      if (orderId) {
+        query = query.eq("order_id", orderId);
+      }
+
+      const { data: logs, error: logsErr } = await query;
+      if (logsErr) {
+        if (String(logsErr.message || "").includes("sideup_logs")) {
+          return new Response(JSON.stringify({ success: true, logs: [], history: [] }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+          });
+        }
+        throw logsErr;
+      }
+
+      let history: any[] = [];
+      if (orderId) {
+        const { data: histRows } = await supabase
+          .from("sideup_status_history")
+          .select("id, order_id, sideup_shipment_id, raw_status, mapped_status, order_status_applied, source, created_at")
+          .eq("order_id", orderId)
+          .order("created_at", { ascending: false })
+          .limit(50);
+        history = histRows || [];
+      }
+
+      return new Response(
+        JSON.stringify({ success: true, logs: logs || [], history }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
