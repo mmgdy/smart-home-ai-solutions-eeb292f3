@@ -219,6 +219,11 @@ export type Database = {
           id: string
           shipping_address: Json | null
           sideup_shipment_id: string | null
+          sideup_shipment_code: string | null
+          sideup_tracking_code: string | null
+          sideup_last_poll_at: string | null
+          sideup_api_host: string | null
+          sideup_poll_claimed_at: string | null
           sideup_sync_error: string | null
           sideup_sync_lock_at: string | null
           sideup_synced_at: string | null
@@ -238,6 +243,11 @@ export type Database = {
           id?: string
           shipping_address?: Json | null
           sideup_shipment_id?: string | null
+          sideup_shipment_code?: string | null
+          sideup_tracking_code?: string | null
+          sideup_last_poll_at?: string | null
+          sideup_api_host?: string | null
+          sideup_poll_claimed_at?: string | null
           sideup_sync_error?: string | null
           sideup_sync_lock_at?: string | null
           sideup_synced_at?: string | null
@@ -257,6 +267,11 @@ export type Database = {
           id?: string
           shipping_address?: Json | null
           sideup_shipment_id?: string | null
+          sideup_shipment_code?: string | null
+          sideup_tracking_code?: string | null
+          sideup_last_poll_at?: string | null
+          sideup_api_host?: string | null
+          sideup_poll_claimed_at?: string | null
           sideup_sync_error?: string | null
           sideup_sync_lock_at?: string | null
           sideup_synced_at?: string | null

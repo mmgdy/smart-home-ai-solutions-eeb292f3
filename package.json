@@ -11,6 +11,7 @@
                     "typecheck":  "tsc --noEmit",
                     "preview":  "vite preview",
                     "test:ai":  "node scripts/test-ai-services.cjs",
+                    "test:sideup": "node --disable-warning=ExperimentalWarning --test tests/sideup.test.mjs",
                     "feed:google":  "node scripts/generate-google-merchant-feed.cjs",
                     "sitemap:generate":  "node scripts/generate-sitemap.cjs"
                 },

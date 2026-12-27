@@ -87,5 +87,8 @@ verify_jwt = false
 [functions.sideup-sync]
 verify_jwt = false
 
+[functions.sideup-poll]
+verify_jwt = false
+
 [functions.sideup-webhook]
 verify_jwt = false

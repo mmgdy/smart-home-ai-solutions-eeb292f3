@@ -14,16 +14,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { SUPABASE_URL } from '@/integrations/supabase/config';
+import { SideUpOperations } from './SideUpOperations';
 
 interface SideUpSettingsCardProps {
   adminToken: string;
@@ -32,13 +26,12 @@ interface SideUpSettingsCardProps {
 interface SideUpSettingsData {
   enabled: boolean;
   testMode: boolean;
-  defaultCourier: string;
   shippingFlatEgp: number;
   shippingFreeThresholdEgp: number;
-  hasApiKey: boolean;
-  hasWebhookSecret: boolean;
-  hasSandboxBaseUrl: boolean;
-  baseUrl: string;
+  hasEmail: boolean;
+  hasPassword: boolean;
+  baseHost: string;
+  isBeta: boolean;
 }
 
 interface SideUpLogRow {
@@ -56,16 +49,6 @@ interface SideUpLogRow {
 
 const SIDEUP_WEBHOOK_URL = `${SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/sideup-webhook`;
 
-const COURIER_OPTIONS = [
-  { value: 'auto', label: 'Auto (lowest prepaid SideUp rate)' },
-  { value: 'mylerz', label: 'Mylerz' },
-  { value: 'aramex', label: 'Aramex' },
-  { value: 'jt', label: 'J&T Express' },
-  { value: 'fedex', label: 'FedEx' },
-  { value: 'smsa', label: 'SMSA' },
-  { value: 'pdc', label: 'PDC' },
-];
-
 export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
   const { toast } = useToast();
   const [loading, setLoading] = useState(true);
@@ -78,13 +61,12 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
   const [settings, setSettings] = useState<SideUpSettingsData>({
     enabled: false,
     testMode: true,
-    defaultCourier: '',
     shippingFlatEgp: 200,
     shippingFreeThresholdEgp: 2000,
-    hasApiKey: false,
-    hasWebhookSecret: false,
-    hasSandboxBaseUrl: false,
-    baseUrl: 'https://portal.eg.sideup.co/api',
+    hasEmail: false,
+    hasPassword: false,
+    baseHost: 'portal.beta.eg.sideup.co',
+    isBeta: true,
   });
 
   const loadSettings = async () => {
@@ -136,7 +118,6 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
           action: 'save-sideup-settings',
           enabled: merged.enabled,
           testMode: merged.testMode,
-          defaultCourier: merged.defaultCourier,
         },
       });
       if (error || !data?.success) {
@@ -229,8 +210,8 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
               <Switch
                 id="sideup-testmode-switch"
                 checked={settings.testMode}
-                onCheckedChange={(checked) => persistSettings({ testMode: checked })}
-                disabled={saving}
+                onCheckedChange={(checked) => persistSettings({ testMode: settings.isBeta ? true : checked })}
+                disabled={saving || settings.isBeta}
               />
             </div>
           </div>
@@ -245,27 +226,36 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
             <span>Server-Side Secrets (Supabase Edge Secrets)</span>
           </div>
           <div className="flex items-center justify-between text-xs">
-            <code className="font-mono text-muted-foreground">SIDEUP_API_KEY</code>
-            {settings.hasApiKey ? (
+            <code className="font-mono text-muted-foreground">SIDEUP_EMAIL</code>
+            {settings.hasEmail ? (
               <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
                 <CheckCircle className="w-3.5 h-3.5" /> Configured
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium">
-                <AlertCircle className="w-3.5 h-3.5" /> Not set (Live mode requires it)
+                <AlertCircle className="w-3.5 h-3.5" /> Not set
               </span>
             )}
           </div>
           <div className="flex items-center justify-between text-xs">
-            <code className="font-mono text-muted-foreground">SIDEUP_WEBHOOK_SECRET</code>
-            {settings.hasWebhookSecret ? (
+            <code className="font-mono text-muted-foreground">Merchant password</code>
+            {settings.hasPassword ? (
               <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold">
                 <CheckCircle className="w-3.5 h-3.5" /> Configured
               </span>
             ) : (
-              <span className="text-muted-foreground">Optional (recommended for live)</span>
+              <span className="text-amber-600 dark:text-amber-400">Not set</span>
             )}
           </div>
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <code className="font-mono text-muted-foreground">SIDEUP_API_BASE_URL</code>
+            <span className="font-mono text-right">{settings.baseHost} ({settings.isBeta ? 'beta' : 'production'})</span>
+          </div>
+          {settings.isBeta && (
+            <p className="rounded border border-amber-500/40 bg-amber-500/10 p-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
+              BETA host — not live shipments. Test mode is locked ON.
+            </p>
+          )}
           <p className="text-[11px] text-muted-foreground leading-relaxed">
             Secrets live exclusively in Supabase Edge Function secrets and are never exposed to the browser.
           </p>
@@ -285,11 +275,11 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
               • Mode behavior:{' '}
               {settings.testMode ? (
                 <span className="text-amber-600 dark:text-amber-400 font-medium">
-                  Prefix TEST- &amp; logged safely without live courier dispatch
+                  {settings.isBeta ? 'Shipments use the beta Merchant API' : 'Production shipment creation is paused'}
                 </span>
               ) : (
                 <span className="text-blue-600 dark:text-blue-400 font-medium">
-                  Live shipments sent to {settings.baseUrl}
+                  Live shipments sent to {settings.baseHost}
                 </span>
               )}
             </li>
@@ -297,32 +287,9 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
         </div>
       </div>
 
-      {/* Preferred Courier & Webhook URL */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-muted-foreground">Preferred SideUp Carrier</Label>
-          <Select
-            value={settings.defaultCourier || 'auto'}
-            onValueChange={(val) =>
-              persistSettings({ defaultCourier: val === 'auto' ? '' : val })
-            }
-            disabled={saving}
-          >
-            <SelectTrigger className="h-9 text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {COURIER_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <Label className="text-xs font-medium text-muted-foreground">SideUp Webhook Endpoint URL</Label>
+          <Label className="text-xs font-medium text-muted-foreground">SideUp webhook endpoint (inactive)</Label>
           <div className="flex items-center gap-2">
             <code className="flex-1 truncate rounded-md border border-border bg-muted/50 px-3 py-2 text-xs font-mono">
               {SIDEUP_WEBHOOK_URL}
@@ -334,6 +301,8 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
           </div>
         </div>
       </div>
+
+      <SideUpOperations adminToken={adminToken} />
 
       {/* Collapsible SideUp API & Webhook Logs */}
       <div className="pt-2 border-t border-border/60">

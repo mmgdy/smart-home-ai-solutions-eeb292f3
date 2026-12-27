@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
-import { User, Mail, Gift, ShoppingBag, LogOut, Truck, ExternalLink } from 'lucide-react';
+import { User, Mail, Gift, ShoppingBag, LogOut } from 'lucide-react';
+import { ShippingTracking } from '@/components/ShippingTracking';
 import { motion } from 'framer-motion';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
@@ -242,23 +243,7 @@ const Profile = () => {
                           </span>
                         </div>
                       </div>
-                      {order.sideup_shipment_id && order.sideup_tracking_url && (
-                        <div className="pt-1 border-t border-border/60 flex items-center justify-between gap-2">
-                          <span className="text-xs font-mono text-muted-foreground" dir="ltr">
-                            {order.sideup_shipment_id}
-                          </span>
-                          <a
-                            href={order.sideup_tracking_url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline"
-                          >
-                            <Truck className="h-3.5 w-3.5" />
-                            <span>تتبع الشحنة / Track shipment</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </a>
-                        </div>
-                      )}
+                      <ShippingTracking code={order.sideup_tracking_code} status={order.delivery_status} language={language} />
                     </div>
                   ))}
                 </div>

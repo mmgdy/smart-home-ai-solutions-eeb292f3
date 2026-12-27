@@ -36,6 +36,9 @@ export interface AdminOrderRecord {
   sideup_shipment_id?: string | null;
   sideup_tracking_url?: string | null;
   delivery_status?: string | null;
+  sideup_shipment_code?: string | null;
+  sideup_tracking_code?: string | null;
+  sideup_last_poll_at?: string | null;
   delivery_status_raw?: string | null;
   delivery_status_updated_at?: string | null;
   sideup_sync_error?: string | null;

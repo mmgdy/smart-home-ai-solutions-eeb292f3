@@ -676,6 +676,9 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                         )}
                       </div>
 
+                      {order.delivery_status === 'missing_sideup_area_mapping' && (
+                        <a className="text-xs font-medium text-primary underline" href="/admin?tab=settings#sideup-mapping">Map delivery area</a>
+                      )}
                       {order.sideup_sync_error && !order.sideup_shipment_id && (
                         <p className="text-xs text-destructive flex items-center gap-1 pt-1">
                           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
@@ -1099,7 +1102,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                   {selectedOrder.sideup_shipment_id ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <p className="text-muted-foreground">Shipment / Tracking ID</p>
+                        <p className="text-muted-foreground">SideUp shipment ID</p>
                         <div className="mt-0.5 flex items-center gap-2">
                           <code className="font-mono font-bold text-foreground" dir="ltr">
                             {selectedOrder.sideup_shipment_id}
@@ -1141,6 +1144,9 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                           )}
                         </div>
                       </div>
+                      <div>Shipment code <code>{selectedOrder.sideup_shipment_code || '—'}</code></div>
+                      <div>Tracking code <code>{selectedOrder.sideup_tracking_code || '—'}</code></div>
+                      <div>Last poll {selectedOrder.sideup_last_poll_at ? formatDate(selectedOrder.sideup_last_poll_at) : '—'}</div>
                       {selectedOrder.delivery_status_updated_at && (
                         <div className="sm:col-span-2 text-muted-foreground">
                           Last status update: <strong className="text-foreground">{formatDate(selectedOrder.delivery_status_updated_at)}</strong>

@@ -25,9 +25,10 @@ import {
   syncOrderToSideUp,
   triggerSideUpSyncAsync,
 } from "../_shared/sideup.ts";
+import { pollSideUp, refreshSideUpLocations } from "../_shared/sideup-operations.ts";
 
 const ADMIN_ORDER_SELECT =
-  "id, email, total, status, created_at, shipping_address, stripe_session_id, sideup_shipment_id, sideup_tracking_url, delivery_status, delivery_status_raw, delivery_status_updated_at, sideup_sync_error, sideup_synced_at";
+  "id, email, total, status, created_at, shipping_address, stripe_session_id, sideup_shipment_id, sideup_shipment_code, sideup_tracking_code, sideup_last_poll_at, delivery_status, delivery_status_raw, delivery_status_updated_at, sideup_sync_error, sideup_synced_at";
 const ADMIN_ORDER_SELECT_FALLBACK =
   "id, email, total, status, created_at, shipping_address, stripe_session_id";
 
@@ -1861,6 +1862,59 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
 
     // ─── SideUp Logistics Integration (Server-Only Secrets) ──────────────
 
+    if (["sideup-operations", "refresh-sideup-locations", "save-sideup-mapping", "poll-sideup-now"].includes(action)) {
+      const reply = (data: Record<string, unknown>) => Response.json(data, { headers: corsHeaders });
+      try {
+        const host = new URL(readSideUpRuntimeEnv().baseUrl).host;
+        if (action === "refresh-sideup-locations") return reply({ success: true, refresh: await refreshSideUpLocations(supabase) });
+        if (action === "poll-sideup-now") return reply({ success: true, poll: await pollSideUp(supabase) });
+        if (action === "save-sideup-mapping") {
+          const governorate = typeof body.governorate === "string" ? body.governorate.trim() : "";
+          const city = typeof body.city === "string" ? body.city.trim() : "";
+          if (!city || !governorate || city.length > 100 || governorate.length > 100) {
+            return reply({ success: false, error: "A checkout governorate and city are required" });
+          }
+          const { data: area } = await supabase.from("sideup_areas").select("id,city_id,name_en")
+            .eq("id", Number(body.areaId)).eq("city_id", Number(body.cityId)).eq("raw->>api_host", host).maybeSingle();
+          const { data: sideupCity } = await supabase.from("sideup_cities").select("name_en")
+            .eq("id", Number(body.cityId)).eq("raw->>api_host", host).maybeSingle();
+          if (!area || !sideupCity) return reply({ success: false, error: "Select an area from the current SideUp catalog" });
+          const { error } = await supabase.from("sideup_area_mappings").upsert({
+            local_governorate: governorate, local_governorate_normalized: governorate.toLowerCase(),
+            local_city: city, local_city_normalized: city.toLowerCase(), sideup_city_id: area.city_id,
+            sideup_area_id: area.id, sideup_city_name: sideupCity.name_en, sideup_area_name: area.name_en,
+            api_host: host, updated_at: new Date().toISOString(),
+          }, { onConflict: "local_governorate_normalized,local_city_normalized" });
+          if (error) throw new Error("Could not save SideUp mapping");
+          return reply({ success: true });
+        }
+        const catalog = async (table: string, columns: string) => {
+          const rows: any[] = [];
+          for (let offset = 0; ; offset += 500) {
+            let query = table === "sideup_checkout_locations" ? supabase.rpc(table) : supabase.from(table).select(columns);
+            if (table !== "sideup_checkout_locations") query = query.eq(table === "sideup_area_mappings" ? "api_host" : "raw->>api_host", host).order("id");
+            else query = query.order("governorate").order("city");
+            const result = await query.range(offset, offset + 499);
+            if (result.error) throw new Error("Could not load SideUp mapping data");
+            rows.push(...result.data);
+            if (result.data.length < 500) return rows;
+          }
+        };
+        const [locations, cities, areas, mappings, summary] = await Promise.all([
+          catalog("sideup_checkout_locations", ""),
+          catalog("sideup_cities", "id,name_en,name_ar,refreshed_at"),
+          catalog("sideup_areas", "id,city_id,name_en,name_ar"),
+          catalog("sideup_area_mappings", "local_governorate_normalized,local_city_normalized,sideup_city_id,sideup_area_id"),
+          supabase.from("sideup_logs").select("response_body").eq("action", "poll_summary")
+            .order("created_at", { ascending: false }).limit(1).maybeSingle(),
+        ]);
+        if (summary.error) throw new Error("Could not load the SideUp poll summary");
+        return reply({ success: true, locations, cities, areas, mappings, poll: summary.data?.response_body });
+      } catch (error) {
+        return reply({ success: false, error: error instanceof Error ? error.message : "SideUp operation failed" });
+      }
+    }
+
     if (action === "get-sideup-settings") {
       const cfg = await readSideUpConfig(supabase);
       const env = readSideUpRuntimeEnv();
@@ -1869,14 +1923,14 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
           success: true,
           settings: {
             enabled: cfg.enabled,
-            testMode: cfg.testMode,
+            testMode: cfg.testMode || /(^|\.)beta\./i.test(new URL(env.baseUrl).hostname),
             defaultCourier: cfg.defaultCourier,
             shippingFlatEgp: cfg.shippingFlatEgp,
             shippingFreeThresholdEgp: cfg.shippingFreeThresholdEgp,
-            hasApiKey: Boolean(env.apiKey),
-            hasWebhookSecret: Boolean(env.webhookSecret),
-            hasSandboxBaseUrl: Boolean(env.sandboxBaseUrl),
-            baseUrl: env.baseUrl,
+            hasEmail: Boolean(env.email),
+            hasPassword: Boolean(env.password),
+            baseHost: new URL(env.baseUrl).host,
+            isBeta: /(^|\.)beta\./i.test(new URL(env.baseUrl).hostname),
           },
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -1885,7 +1939,8 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
 
     if (action === "save-sideup-settings") {
       const enabled = Boolean(body.enabled);
-      const testMode = body.testMode !== undefined ? Boolean(body.testMode) : true;
+      const env = readSideUpRuntimeEnv();
+      const testMode = /(^|\.)beta\./i.test(new URL(env.baseUrl).hostname) || body.testMode !== false;
       const defaultCourier =
         typeof body.defaultCourier === "string"
           ? body.defaultCourier.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "")
@@ -1903,7 +1958,6 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
       }
 
       const cfg = await readSideUpConfig(supabase);
-      const env = readSideUpRuntimeEnv();
       return new Response(
         JSON.stringify({
           success: true,
@@ -1913,10 +1967,10 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
             defaultCourier: cfg.defaultCourier,
             shippingFlatEgp: cfg.shippingFlatEgp,
             shippingFreeThresholdEgp: cfg.shippingFreeThresholdEgp,
-            hasApiKey: Boolean(env.apiKey),
-            hasWebhookSecret: Boolean(env.webhookSecret),
-            hasSandboxBaseUrl: Boolean(env.sandboxBaseUrl),
-            baseUrl: env.baseUrl,
+            hasEmail: Boolean(env.email),
+            hasPassword: Boolean(env.password),
+            baseHost: new URL(env.baseUrl).host,
+            isBeta: /(^|\.)beta\./i.test(new URL(env.baseUrl).hostname),
           },
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }

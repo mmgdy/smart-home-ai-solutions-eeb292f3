@@ -66,7 +66,7 @@ Deno.serve(async (req: Request) => {
 
       const { data: order, error: orderErr } = await supabase
         .from("orders")
-        .select("id, total, status, created_at, stripe_session_id, shipping_address, sideup_shipment_id, sideup_tracking_url, delivery_status, delivery_status_updated_at")
+        .select("id, total, status, created_at, stripe_session_id, shipping_address, sideup_tracking_code, delivery_status, delivery_status_updated_at")
         .eq("id", orderId)
         .maybeSingle();
 
@@ -101,8 +101,7 @@ Deno.serve(async (req: Request) => {
             created_at: order.created_at,
             paymentMethod: sa.paymentMethod || "xpay",
             isPaid,
-            sideup_shipment_id: (order as any).sideup_shipment_id || null,
-            sideup_tracking_url: (order as any).sideup_tracking_url || null,
+            sideup_tracking_code: (order as any).sideup_tracking_code || null,
             delivery_status: (order as any).delivery_status || null,
             delivery_status_updated_at: (order as any).delivery_status_updated_at || null,
             xpay: {
