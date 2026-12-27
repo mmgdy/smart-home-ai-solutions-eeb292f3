@@ -18,6 +18,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { SUPABASE_URL } from '@/integrations/supabase/config';
 import { SideUpOperations } from './SideUpOperations';
+import { SideUpCopyButton, SideUpDiagnostic } from './SideUpDiagnostic';
 
 interface SideUpSettingsCardProps {
   adminToken: string;
@@ -43,6 +44,10 @@ interface SideUpLogRow {
   attempt: number;
   endpoint: string | null;
   response_status: number | null;
+  response_body: unknown;
+  request_payload: unknown;
+  duration_ms: number | null;
+  content_type: string | null;
   error_message: string | null;
   created_at: string;
 }
@@ -303,6 +308,7 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
       </div>
 
       <SideUpOperations adminToken={adminToken} />
+      <SideUpDiagnostic adminToken={adminToken} />
 
       {/* Collapsible SideUp API & Webhook Logs */}
       <div className="pt-2 border-t border-border/60">
@@ -340,11 +346,12 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
             ) : (
               <div className="max-h-72 overflow-y-auto divide-y divide-border text-xs">
                 {logs.map((log) => (
-                  <div key={log.id} className="p-3 bg-card/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <details key={log.id} className="p-3 bg-card/60">
+                    <summary className="cursor-pointer list-none flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono font-semibold text-foreground">
-                          {log.order_reference || 'Webhook'}
+                          {log.order_reference || 'SideUp'}
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
@@ -380,7 +387,17 @@ export function SideUpSettingsCard({ adminToken }: SideUpSettingsCardProps) {
                     <span className="text-[11px] text-muted-foreground shrink-0">
                       {new Date(log.created_at).toLocaleString('en-EG')}
                     </span>
-                  </div>
+                    </summary>
+                    <div className="space-y-2 pt-2">
+                      <p>{log.endpoint || '—'} · {log.response_status == null ? 'No HTTP response' : `HTTP ${log.response_status}`}
+                        {log.duration_ms != null ? ` · ${log.duration_ms} ms` : ''}
+                        {log.content_type ? ` · ${log.content_type}` : ''}</p>
+                      <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded bg-muted p-2">
+                        {JSON.stringify({ request: log.request_payload, response: log.response_body }, null, 2)}
+                      </pre>
+                      <SideUpCopyButton value={JSON.stringify(log, null, 2)} />
+                    </div>
+                  </details>
                 ))}
               </div>
             )}

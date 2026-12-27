@@ -14,6 +14,7 @@ import type {
 
 export const DEFAULT_SIDEUP_EG_BASE_URL = "https://portal.beta.eg.sideup.co/api/merchants";
 export const MAX_SIDEUP_RETRY_ATTEMPTS = 5;
+import { auditSideUpRequest, auditSideUpResponse, maskSideUpText, sideUpFieldErrors, sideUpResponseMessage } from "./sideup-audit.ts";
 
 export interface SideUpRuntimeEnv {
   email: string;
@@ -35,10 +36,16 @@ function getEnvVar(name: string): string {
 
 export function readSideUpRuntimeEnv(overrides?: Partial<SideUpRuntimeEnv>): SideUpRuntimeEnv {
   const rawBase = overrides?.baseUrl ?? (getEnvVar("SIDEUP_API_BASE_URL") || DEFAULT_SIDEUP_EG_BASE_URL);
+  const base = rawBase.trim();
+  const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(base) ? base : `https://${base}`);
+  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
+      !["", "/api", "/api/merchants"].includes(url.pathname.replace(/\/+$/, ""))) {
+    throw new Error("SideUp requires an HTTPS Merchant API base URL");
+  }
   return {
     email: (overrides?.email ?? getEnvVar("SIDEUP_EMAIL")).trim(),
     password: (overrides?.password ?? getEnvVar("SIDEUP_PASSWORD")).trim(),
-    baseUrl: rawBase.replace(/\/+$/, "").replace(/(?:\/api\/merchants)?$/, "/api/merchants"),
+    baseUrl: `${url.origin}/api/merchants`,
   };
 }
 
@@ -198,7 +205,8 @@ export function validateOrderDeliveryData(
     missingFields.push("customerName");
   }
 
-  const normalizedPhone = normalizeEgyptMobileForSideUp(sa.phone);
+  const storedPhone = typeof sa.phone === "string" ? sa.phone.trim() : "";
+  const normalizedPhone = /\p{Nd}/u.test(storedPhone) ? storedPhone : null;
   if (!normalizedPhone) {
     missingFields.push("phone");
   }
@@ -264,11 +272,7 @@ export function validateOrderDeliveryData(
   const orderReference = buildOrderReference(order);
   const shipmentCode = orderReference;
 
-  const itemSummaryParts =
-    cleanItems.length > 0
-      ? cleanItems.map((it) => `${it.name} (${it.quantity})`)
-      : [`Order ${orderReference} (1)`];
-  const itemDescription = `Products: ${itemSummaryParts.join(", ")}`.slice(0, 480);
+  const itemDescription = cleanItems.map(it => `${it.name} (${it.quantity})`).join(", ").slice(0, 480);
 
   const addressParts = [rawStreet, rawCity, rawGov || areaResolution.area.cityName]
     .map((p) => p.trim())
@@ -388,6 +392,10 @@ async function writeSideUpLog(
     responseStatus?: number | null;
     responseBody?: unknown;
     errorMessage?: string | null;
+    contentType?: string | null;
+    durationMs?: number;
+    apiHost?: string;
+    fieldErrors?: boolean;
   },
   secretsToRedact: string[] = [],
 ) {
@@ -402,7 +410,11 @@ async function writeSideUpLog(
       request_payload: sanitizeForLog(entry.requestPayload, secretsToRedact),
       response_status: entry.responseStatus ?? null,
       response_body: sanitizeForLog(entry.responseBody, secretsToRedact),
-      error_message: entry.errorMessage ? redact(entry.errorMessage, secretsToRedact).slice(0, 1000) : null,
+      error_message: entry.errorMessage ? maskSideUpText(entry.errorMessage, secretsToRedact).slice(0, 1000) : null,
+      content_type: entry.contentType ?? null,
+      duration_ms: entry.durationMs ?? null,
+      api_host: entry.apiHost ?? null,
+      field_errors: entry.fieldErrors ?? null,
     });
   } catch (logErr) {
     console.warn("Non-fatal sideup_logs insert error:", (logErr as any)?.message || "error");
@@ -410,9 +422,13 @@ async function writeSideUpLog(
 }
 
 type CachedMerchantToken = { token: string; expiresAt: number };
-function redact(value: string, secrets: string[]): string {
-  for (const secret of secrets.filter(Boolean)) value = value.split(secret).join("[REDACTED]");
-  return value;
+type SideUpStep = { status: number | null; ok: boolean; response: unknown; contentType: string | null };
+
+async function inspectResponse(response: Response) {
+  const raw = await response.text().catch(() => "");
+  let body: any;
+  try { body = JSON.parse(raw); } catch { body = undefined; }
+  return { raw, body, contentType: response.headers.get("content-type")?.split(";")[0] ?? null };
 }
 type MerchantTokenState = { cached?: CachedMerchantToken; flight?: Promise<CachedMerchantToken> };
 const merchantTokens = new Map<string, MerchantTokenState>();
@@ -423,10 +439,16 @@ async function issueMerchantToken(params: {
   fetchImpl: typeof fetch;
   mode: "test" | "live";
   refreshToken?: string;
+  orderId?: string;
+  reference?: string;
+  onResult?: (step: SideUpStep) => void;
 }): Promise<CachedMerchantToken> {
   const { env, supabase, fetchImpl, mode } = params;
   const refresh = Boolean(params.refreshToken);
-  const endpoint = `${env.baseUrl}/${refresh ? "refresh" : "login"}`;
+  const path = refresh ? "/refresh" : "/login";
+  const endpoint = env.baseUrl + path;
+  const host = new URL(env.baseUrl).host;
+  const started = Date.now();
   const response = await fetchImpl(endpoint, {
     method: "POST",
     headers: {
@@ -439,24 +461,30 @@ async function issueMerchantToken(params: {
     redirect: "error",
   }).catch(async () => {
     await writeSideUpLog(supabase, {
-      orderReference: "", action: refresh ? "token_refresh" : "login", mode,
+      orderId: params.orderId, orderReference: params.reference || "", action: refresh ? "token_refresh" : "login", mode,
+      endpoint: path, apiHost: host, durationMs: Date.now() - started,
       errorMessage: "SideUp authentication network error",
     });
     throw new Error("SideUp authentication network error");
   });
-  const body = await response.json().catch(() => null);
+  const { raw, body, contentType } = await inspectResponse(response);
+  const token = typeof body?.data?.access_token === "string" ? body.data.access_token.trim() : "";
+  const secrets = [env.email, env.password, params.refreshToken || "", token];
+  const responseBody = auditSideUpResponse(raw, body, secrets);
+  const ok = response.ok && Boolean(token);
+  params.onResult?.({ status: response.status, ok, response: responseBody, contentType });
   await writeSideUpLog(supabase, {
-    orderReference: "",
+    orderId: params.orderId, orderReference: params.reference || "",
     action: refresh ? "token_refresh" : "login",
     mode,
-    endpoint: refresh ? "/refresh" : "/login",
-    requestPayload: refresh ? null : { password: "[REDACTED]" },
+    endpoint: path,
+    requestPayload: refresh ? null : { email: "[set]", password: "[set]" },
     responseStatus: response.status,
-    responseBody: response.ok ? { access_token: "[REDACTED]" } : null,
-    errorMessage: response.ok ? null : `Authentication HTTP ${response.status}`,
+    responseBody,
+    contentType, apiHost: host, durationMs: Date.now() - started,
+    errorMessage: ok ? null : sideUpResponseMessage(response.status, body, secrets),
   });
-  const token = String(body?.data?.access_token || "").trim();
-  if (!response.ok || !token) throw new Error(`SideUp authentication failed (HTTP ${response.status})`);
+  if (!ok) throw new Error(response.ok ? "SideUp login response did not include a token" : sideUpResponseMessage(response.status, body, secrets));
   const expiresIn = Math.max(1, Number(body?.data?.expires_in) || 3600);
   return { token, expiresAt: Date.now() + expiresIn * 1000 };
 }
@@ -467,17 +495,21 @@ async function getMerchantToken(params: {
   fetchImpl: typeof fetch;
   mode: "test" | "live";
   rejectedToken?: string;
+  orderId?: string;
+  reference?: string;
+  forceLogin?: boolean;
+  onResult?: (step: SideUpStep) => void;
 }): Promise<string> {
   const key = JSON.stringify([params.env.baseUrl, params.env.email]);
   const state = merchantTokens.get(key) ?? {};
   merchantTokens.set(key, state);
   const cached = state.cached;
-  if (cached && cached.token !== params.rejectedToken && cached.expiresAt - 60_000 > Date.now()) {
+  if (!params.forceLogin && cached && cached.token !== params.rejectedToken && cached.expiresAt - 60_000 > Date.now()) {
     return cached.token;
   }
   if (!state.flight) {
     state.flight = (async () => {
-      if (!params.rejectedToken && cached && cached.expiresAt > Date.now()) {
+      if (!params.forceLogin && !params.rejectedToken && cached && cached.expiresAt > Date.now()) {
         try { return await issueMerchantToken({ ...params, refreshToken: cached.token }); } catch { state.cached = undefined; }
       }
       state.cached = undefined;
@@ -492,6 +524,7 @@ export function createMerchantClient(
   env = readSideUpRuntimeEnv(),
   fetchImpl = fetch,
   mode: "test" | "live" = "test",
+  initialToken?: string,
 ) {
   return async function request(path: string, action: string, options: {
     payload?: unknown; orderId?: string; reference?: string; attempt?: number;
@@ -501,15 +534,22 @@ export function createMerchantClient(
     if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
       throw new Error("SideUp Merchant API URL must be an HTTPS base URL");
     }
-    const auth = { env, supabase, fetchImpl, mode };
-    let token = await getMerchantToken(auth);
+    const auth = { env, supabase, fetchImpl, mode, orderId: options.orderId, reference: options.reference };
+    let token = initialToken ?? await getMerchantToken(auth);
     const endpoint = env.baseUrl + path;
+    const requestPayload = auditSideUpRequest(options.payload);
+    const personalValues = options.payload && typeof options.payload === "object"
+      ? Object.entries(options.payload).filter(([key, value]) => typeof value === "string" && key !== "shipment_code")
+        .map(([, value]) => String(value)) : [];
     for (let authAttempt = 0; ; authAttempt++) {
+      const started = Date.now();
+      const metadata = { apiHost: url.host, requestPayload, endpoint: path.split("?")[0] };
       let response: Response;
       try {
         response = await fetchImpl(endpoint, {
           method: options.payload === undefined ? "GET" : "POST",
-          headers: { Accept: "application/json", Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+          headers: { Accept: "application/json", Authorization: `Bearer ${token}`,
+            ...(options.payload === undefined ? {} : { "Content-Type": "application/json" }) },
           body: options.payload === undefined ? undefined : JSON.stringify(options.payload),
           signal: AbortSignal.timeout(8000),
           redirect: "error",
@@ -517,23 +557,88 @@ export function createMerchantClient(
       } catch {
         await writeSideUpLog(supabase, {
           orderId: options.orderId, orderReference: options.reference || "", action, mode,
-          attempt: options.attempt, endpoint: path.split("?")[0], errorMessage: "SideUp network request failed",
+          ...metadata, attempt: options.attempt, durationMs: Date.now() - started, errorMessage: "SideUp network request failed",
         });
-        return { status: 503, body: null, retryAfter: null };
+        return { status: 503, body: null, retryAfter: null, response: null, contentType: null,
+          errorMessage: "SideUp network request failed" };
       }
-      const body = await response.json().catch(() => null);
+      const { raw, body, contentType } = await inspectResponse(response);
+      const secrets = [env.email, env.password, token, ...personalValues];
+      const responseBody = auditSideUpResponse(raw, body, secrets);
       const logicalStatus = Number(body?.status?.code ?? body?.status);
       const status = response.ok && logicalStatus >= 400 ? logicalStatus
         : response.ok && (body?.success === false || body?.status === "error") ? 422 : response.status;
+      const errorMessage = status >= 400 ? sideUpResponseMessage(status, body, secrets) : null;
       await writeSideUpLog(supabase, {
         orderId: options.orderId, orderReference: options.reference || "", action, mode,
-        attempt: options.attempt, endpoint: path.split("?")[0], responseStatus: status,
-        errorMessage: status >= 400 ? `SideUp HTTP ${status}` : null,
+        ...metadata, attempt: options.attempt, responseStatus: response.status,
+        responseBody, contentType, durationMs: Date.now() - started, fieldErrors: sideUpFieldErrors(body),
+        errorMessage,
       });
-      if (status !== 401 || authAttempt > 0) return { status, body, retryAfter: response.headers.get("retry-after") };
+      if (status !== 401 || authAttempt > 0 || initialToken) {
+        return { status, body, retryAfter: response.headers.get("retry-after"), response: responseBody, contentType, errorMessage };
+      }
       token = await getMerchantToken({ ...auth, rejectedToken: token });
     }
   };
+}
+
+export function explainSideUpConnection(
+  login: SideUpStep | null, read: SideUpStep | null,
+  shipment: { response_status?: number; field_errors?: boolean; response_body?: any } | null,
+) {
+  if (!login?.ok) {
+    return login?.status === 401 || login?.status === 403
+      ? "SideUp denied login. Confirm the merchant credentials and account access for this host with SideUp. Beta access can differ from production."
+      : "SideUp login could not be verified. Check the login result below.";
+  }
+  if (!read?.ok) return "Login succeeded, but SideUp did not accept the authenticated read. Check the read response before retrying a shipment.";
+  if ([403, 422].includes(shipment?.response_status ?? 0) && shipment?.field_errors) {
+    return "SideUp returned shipment field validation errors. Review the fields in the response below.";
+  }
+  if (shipment?.response_status === 403 && shipment.response_body?.non_json) {
+    return "Login and reads succeeded. The shipment request returned a non-JSON 403, which may be a gateway or CDN block. Send the excerpt to SideUp to confirm the source.";
+  }
+  if (shipment?.response_status === 403) {
+    return "SideUp rejected shipment creation (403). Account may not be activated for API order creation on beta — contact SideUp account manager with the error below.";
+  }
+  return "SideUp accepted login and an authenticated read. Shipment creation is reported separately from the last attempt.";
+}
+
+export async function testSideUpConnection(supabase: any, fetchImpl = fetch, env = readSideUpRuntimeEnv()) {
+  const host = new URL(env.baseUrl).host;
+  const beta = host.split(".").includes("beta");
+  const config = await readSideUpConfig(supabase);
+  const mode = config.testMode || beta ? "test" : "live";
+  const credentialsSet = Boolean(env.email && env.password);
+  const { data: shipment, error } = await supabase.from("sideup_logs")
+    .select("order_reference,response_status,response_body,field_errors,content_type,error_message,created_at")
+    .eq("api_host", host).eq("action", "create_shipment").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (error) throw new Error("Could not load the latest SideUp shipment result");
+  let login: SideUpStep | null = null;
+  let read: SideUpStep | null = null;
+  let profile: SideUpStep | null = null;
+  let expiresAt: string | null = null;
+  if (credentialsSet) {
+    try {
+      const token = await issueMerchantToken({ env, supabase, fetchImpl, mode, onResult: step => { login = step; } });
+      expiresAt = new Date(token.expiresAt).toISOString();
+      const request = createMerchantClient(supabase, env, fetchImpl, mode, token.token);
+      const check = async (path: string, action: string) => {
+        const result = await request(path, action);
+        return { status: result.status, ok: result.status < 300 && result.body?.data != null,
+          response: result.response, contentType: result.contentType };
+      };
+      read = await check("/city", "diagnostic_read");
+      profile = await check("/profile", "diagnostic_profile");
+    } catch {
+      login ??= { status: null, ok: false, response: "SideUp login request could not complete", contentType: null };
+    }
+  }
+  const interpretation = credentialsSet
+    ? explainSideUpConnection(login, read, shipment)
+    : "Set the SideUp merchant email and password in Supabase Edge Function secrets before testing.";
+  return { host, beta, testMode: config.testMode || beta, credentialsSet, login, expiresAt, read, profile, shipment, interpretation };
 }
 
 export async function findMerchantShipment(
@@ -609,7 +714,8 @@ export async function syncOrderToSideUp(
   const isBetaHost = /(^|\.)beta\./i.test(new URL(runtimeEnv.baseUrl).hostname);
   const mode: "test" | "live" = config.testMode || isBetaHost ? "test" : "live";
   const fetchImpl = options.fetchImpl ?? fetch;
-  const maxAttempts = Math.max(1, Math.min(MAX_SIDEUP_RETRY_ATTEMPTS, options.maxAttempts ?? MAX_SIDEUP_RETRY_ATTEMPTS));
+  const maxAttempts = options.trigger === "admin_manual" || options.trigger === "retry" ? 1
+    : Math.max(1, Math.min(MAX_SIDEUP_RETRY_ATTEMPTS, options.maxAttempts ?? MAX_SIDEUP_RETRY_ATTEMPTS));
   const baseBackoffMs = Math.max(10, options.baseBackoffMs ?? 600);
   const sleepFn = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
   const secretsToRedact = [runtimeEnv.email, runtimeEnv.password].filter(Boolean);
@@ -812,7 +918,7 @@ export async function syncOrderToSideUp(
       let shipment = result.status < 300 ? result.body?.data : null;
       let recovered = false;
       const duplicate = result.status === 409 || (
-        result.status >= 400 && result.status < 500 &&
+        (result.status === 400 || result.status === 422) &&
         /duplicate|already|unique|taken/i.test(JSON.stringify(result.body))
       );
       if (duplicate) {
@@ -850,8 +956,8 @@ export async function syncOrderToSideUp(
         return { success: true, alreadySynced: recovered, mode, shipmentId,
           deliveryStatus: mapped.deliveryStatus, attempts: attempt };
       }
-      lastError = result.status < 300 ? "SideUp returned an invalid shipment response" : `SideUp shipment HTTP ${result.status}`;
-      if (![408, 429].includes(result.status) && result.status < 500) break;
+      lastError = result.status < 300 ? "SideUp returned an invalid shipment response" : result.errorMessage || `SideUp HTTP ${result.status}`;
+      if (result.status !== 429 && result.status < 500) break;
       if (attempt < maxAttempts) {
         const retryAfter = Number(result.retryAfter) * 1000;
         if (retryAfter > 10_000) break;

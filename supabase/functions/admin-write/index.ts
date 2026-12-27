@@ -23,6 +23,7 @@ import {
   readSideUpConfig,
   readSideUpRuntimeEnv,
   syncOrderToSideUp,
+  testSideUpConnection,
   triggerSideUpSyncAsync,
 } from "../_shared/sideup.ts";
 import { pollSideUp, refreshSideUpLocations } from "../_shared/sideup-operations.ts";
@@ -288,7 +289,9 @@ Deno.serve(async (req) => {
     const bodyToken = typeof body.token === "string" ? body.token : undefined;
     const token = bodyToken || headerToken;
 
-    if (!(await verifyAdminToken(supabase, token))) {
+    const sideUpServiceAction = Boolean(supabaseServiceKey && headerToken === supabaseServiceKey &&
+      (body.action === "test-sideup-connection" || body.action === "refresh-sideup-locations"));
+    if (!sideUpServiceAction && !(await verifyAdminToken(supabase, token))) {
       return new Response(JSON.stringify({ success: false, error: "Unauthorized" }), {
         status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -1862,6 +1865,14 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
 
     // ─── SideUp Logistics Integration (Server-Only Secrets) ──────────────
 
+    if (action === "test-sideup-connection") {
+      try {
+        return Response.json({ success: true, diagnostic: await testSideUpConnection(supabase) }, { headers: corsHeaders });
+      } catch {
+        return Response.json({ success: false, error: "Could not run the SideUp connection diagnostic" }, { headers: corsHeaders });
+      }
+    }
+
     if (["sideup-operations", "refresh-sideup-locations", "save-sideup-mapping", "poll-sideup-now"].includes(action)) {
       const reply = (data: Record<string, unknown>) => Response.json(data, { headers: corsHeaders });
       try {
@@ -2011,7 +2022,7 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
 
       let query = supabase
         .from("sideup_logs")
-        .select("id, order_id, order_reference, action, mode, attempt, endpoint, request_payload, response_status, response_body, error_message, created_at")
+        .select("id, order_id, order_reference, action, mode, attempt, endpoint, request_payload, response_status, response_body, error_message, created_at, duration_ms, content_type")
         .order("created_at", { ascending: false })
         .limit(limit);
 
@@ -2041,7 +2052,9 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
       }
 
       return new Response(
-        JSON.stringify({ success: true, logs: logs || [], history }),
+        JSON.stringify({ success: true, logs: (logs || []).map(log => log.duration_ms == null
+          ? { ...log, request_payload: null, response_body: null, error_message: log.error_message ? "Legacy log detail unavailable" : null }
+          : log), history }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }

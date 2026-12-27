@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMerchantClient, syncOrderToSideUp, triggerSideUpSyncAsync } from '../supabase/functions/_shared/sideup.ts';
+import { createMerchantClient, readSideUpRuntimeEnv, syncOrderToSideUp, testSideUpConnection, triggerSideUpSyncAsync } from '../supabase/functions/_shared/sideup.ts';
 import { pollSideUp, refreshSideUpLocations } from '../supabase/functions/_shared/sideup-operations.ts';
 
 let counter = 0;
@@ -38,6 +38,8 @@ function mockDb({ mapped = true } = {}) {
         in() { return this; },
         is() { return this; },
         or() { return this; },
+        order() { return this; },
+        limit() { return this; },
         update(fields) { changes = fields; return this; },
         insert(row) {
           (table === 'sideup_logs' ? logs : history).push(structuredClone(row));
@@ -49,6 +51,7 @@ function mockDb({ mapped = true } = {}) {
             sideup_city_id: 1, sideup_area_id: 14, sideup_city_name: 'Cairo', sideup_area_name: 'Nasr City',
           } : null };
           if (table === 'sideup_areas') return { data: { id: 14 } };
+          if (table === 'sideup_logs') return { data: logs.findLast(row => row.action === 'create_shipment') ?? null };
           throw new Error(`Unexpected table ${table}`);
         },
         then(resolve) {
@@ -56,7 +59,8 @@ function mockDb({ mapped = true } = {}) {
             Object.assign(order, changes);
             return resolve({ data: [{ id: order.id }], error: null });
           }
-          return resolve({ data: table === 'site_info' ? config : [], error: null });
+          return resolve({ data: table === 'site_info' ? config : table === 'order_items'
+            ? [{ product_name: 'Mock product', quantity: 1, price: 650 }] : [], error: null });
         },
       };
       return query;
@@ -239,4 +243,128 @@ test('checkout trigger returns immediately and handles a rejected background req
   } finally {
     delete globalThis.EdgeRuntime;
   }
+});
+
+test('create 403 captures a safe vendor error, flags the order and stops after one request', async () => {
+  const db = mockDb();
+  const credentials = env();
+  const loginToken = 'mock-403-bearer';
+  let sends = 0;
+  const result = await syncOrderToSideUp(db, db.order.id, {
+    trigger: 'auto_confirmed', envOverrides: credentials,
+    fetchImpl: async (url, init) => {
+      if (route(url) === '/login') return token(loginToken);
+      assert.equal(route(url), '/order/store');
+      sends++;
+      const payload = JSON.parse(init.body);
+      return response({ message: `Order creation disabled for ${payload.name} ${credentials.password} Bearer ${loginToken}`,
+        password: credentials.password, access_token: loginToken, phone: payload.phone, address: payload.address }, 403);
+    },
+  });
+  assert.equal(sends, 1);
+  assert.equal(db.order.delivery_status, 'sync_failed');
+  assert.match(result.error, /SideUp 403: Order creation disabled/);
+  const row = db.logs.find(log => log.action === 'create_shipment');
+  assert.equal(row.response_status, 403);
+  assert.equal(row.content_type, 'application/json');
+  assert.ok(row.duration_ms >= 0);
+  assert.equal(row.request_payload.phone, '***000');
+  assert.equal(row.request_payload.zero_cash_collection, true);
+  assert.equal(row.response_body.access_token, '[REDACTED]');
+  const exposed = JSON.stringify([db.logs, result]);
+  for (const privateValue of [credentials.password, loginToken, 'Test Customer', '01000000000', '123 Test Street']) {
+    assert.ok(!exposed.includes(privateValue), 'Private data leaked');
+  }
+});
+
+test('manual create re-logs in once on 401 and sends the stored phone format', async () => {
+  const db = mockDb();
+  db.order.shipping_address.phone = '+20 100 000 0000';
+  let logins = 0;
+  let sends = 0;
+  const result = await syncOrderToSideUp(db, db.order.id, {
+    trigger: 'retry', envOverrides: env(),
+    fetchImpl: async (url, init) => {
+      if (route(url) === '/login') return token(`mock-renewed-${++logins}`);
+      sends++;
+      assert.equal(JSON.parse(init.body).phone, '+20 100 000 0000');
+      if (sends === 1) return response({ message: 'Expired' }, 401);
+      assert.equal(init.headers.Authorization, 'Bearer mock-renewed-2');
+      return response({ data: { id: 88, shipment_code: 'AZK-MOCK', tracking_code: '0042', shipment_status: 'to_be_assigned' } });
+    },
+  });
+  assert.equal(result.success, true);
+  assert.equal(logins, 2);
+  assert.equal(sends, 2);
+  assert.equal(db.order.sideup_shipment_id, '88');
+  assert.equal(db.order.sideup_tracking_code, '0042');
+});
+
+test('HTML 403 is marked and truncated with encoded credentials removed', async () => {
+  const db = mockDb();
+  const credentials = { ...env(), password: 'mock&html-password' };
+  let sends = 0;
+  await syncOrderToSideUp(db, db.order.id, {
+    trigger: 'retry', envOverrides: credentials,
+    fetchImpl: async (url) => {
+      if (route(url) === '/login') return token();
+      sends++;
+      return new Response(`<html><title>Access denied</title>mock&amp;html-password${'x'.repeat(3000)}`, {
+        status: 403, headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    },
+  });
+  const row = db.logs.find(log => log.action === 'create_shipment');
+  assert.equal(sends, 1);
+  assert.equal(row.content_type, 'text/html');
+  assert.equal(row.response_body.non_json, true);
+  assert.equal(row.response_body.excerpt.length, 1024);
+  assert.match(row.response_body.excerpt, /Access denied/);
+  assert.ok(!row.response_body.excerpt.includes('html-password'));
+});
+
+test('a manual retry does not back off and resend on 503', async () => {
+  const db = mockDb();
+  let sends = 0;
+  await syncOrderToSideUp(db, db.order.id, {
+    trigger: 'retry', envOverrides: env(),
+    fetchImpl: async (url) => {
+      if (route(url) === '/login') return token();
+      sends++;
+      return response({ message: 'Unavailable' }, 503);
+    },
+  });
+  assert.equal(sends, 1);
+});
+
+test('diagnostic distinguishes denied login, likely permissions, field validation and non-JSON blocking', async () => {
+  for (const [shipment, expected] of [
+    [null, /denied login/],
+    [{ response_status: 403 }, /Account may not be activated/],
+    [{ response_status: 403, response_body: { non_json: true } }, /gateway or CDN block/],
+    [{ response_status: 422, field_errors: true }, /field validation errors/],
+  ]) {
+    const db = mockDb();
+    const credentials = env();
+    if (shipment) db.logs.push({ action: 'create_shipment', ...shipment });
+    const calls = [];
+    const diagnostic = await testSideUpConnection(db, async url => {
+      const path = route(url);
+      calls.push(path);
+      if (path === '/login') return shipment ? token() : response({ message: `Denied ${credentials.password}` }, 401);
+      return response({ data: { id: 1 } });
+    }, credentials);
+    assert.deepEqual(calls, shipment ? ['/login', '/city', '/profile'] : ['/login']);
+    assert.match(diagnostic.interpretation, expected);
+    assert.ok(!JSON.stringify(diagnostic).includes(credentials.password));
+    assert.ok(!JSON.stringify(diagnostic).includes('mock-only-token'));
+  }
+});
+
+test('base URL accepts a bare host and removes optional trailing slashes', () => {
+  const base = 'https://portal.beta.eg.sideup.co/api/merchants';
+  for (const form of ['portal.beta.eg.sideup.co', `${base}///`, 'https://portal.beta.eg.sideup.co/api/']) {
+    assert.equal(readSideUpRuntimeEnv({ baseUrl: form }).baseUrl, base);
+  }
+  assert.throws(() => readSideUpRuntimeEnv({ baseUrl: 'http://portal.beta.eg.sideup.co' }), /requires an HTTPS/);
 });
