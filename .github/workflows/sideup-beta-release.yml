@@ -1,0 +1,78 @@
+name: SideUp beta release
+
+on:
+  push:
+    branches: [release/sideup-beta-rollout]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: azkasmart-sideup-beta-release
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      PROJECT_REF: djsibxhkfvwtjzvnjmhp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm run test:sideup
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: Dry-run SideUp SQL and roll it back, then apply the same SQL
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_ACCESS_TOKEN"
+          migrations=(
+            supabase/migrations/20261227_sideup_integration.sql
+            supabase/migrations/20261228_sideup_merchant_api_alignment.sql
+            supabase/migrations/20261229_sideup_operations.sql
+          )
+          printf 'Scoped migrations: %s\n' "${migrations[@]}"
+          run_migrations() {
+            {
+              printf 'BEGIN;\nSET LOCAL lock_timeout = %s;\n' "'5s'"
+              cat "${migrations[@]}"
+              printf "\nINSERT INTO public.site_info(section,key,value,updated_at) VALUES ('sideup','test_mode','true',now()) ON CONFLICT (section,key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;\n"
+              printf '%s;\n' "$1"
+            } | jq -Rs '{query: .}' | curl --silent --show-error --fail-with-body --max-time 60 \
+              --request POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+              --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              --header "Content-Type: application/json" --data-binary @-
+          }
+          run_migrations ROLLBACK
+          echo 'SideUp migration dry-run passed and rolled back'
+          run_migrations COMMIT
+          echo 'SideUp migrations applied with Test Mode ON'
+          jq -n --arg query "
+            SELECT
+              (SELECT value FROM public.site_info WHERE section='sideup' AND key='test_mode') AS test_mode,
+              (SELECT value FROM public.site_info WHERE section='sideup' AND key='enabled') AS integration_enabled,
+              EXISTS (SELECT 1 FROM cron.job WHERE jobname='sideup-poll' AND active) AS poll_scheduled,
+              to_regclass('public.sideup_area_mappings') IS NOT NULL AS mapping_schema_present,
+              EXISTS (SELECT 1 FROM vault.secrets WHERE name='sideup_project_url') AS vault_url_configured,
+              EXISTS (SELECT 1 FROM vault.secrets WHERE name='sideup_service_role_key') AS vault_role_configured;
+          " '{query: $query}' | curl --silent --show-error --fail-with-body --max-time 30 \
+            --request POST "https://api.supabase.com/v1/projects/$PROJECT_REF/database/query" \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            --header "Content-Type: application/json" --data-binary @- | \
+            jq -e '.[0] | select(.test_mode == "true" and .poll_scheduled and .mapping_schema_present)'
+      - name: Deploy SideUp and its checkout callers
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in sideup-webhook sideup-poll sideup-sync xpay-webhook xpay-checkout admin-write; do
+            supabase functions deploy "$name" --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
+          done
+          supabase functions list --project-ref "$PROJECT_REF"
