@@ -1,4 +1,11 @@
-import { supabase } from "@/integrations/supabase/client";
+const logoRoot='https://azka-media.azka-worker-cli.workers.dev/brand-logos/';
+export async function listBrandLogos():Promise<{data:BrandLogoObject[]}>{
+  try{
+    const result=await fetch(logoRoot+'index.json',{signal:AbortSignal.timeout(8000)});
+    if(result.ok)return {data:await result.json()};
+  }catch{/* Keep the brand name visible while offline. */}
+  return {data:[]};
+}
 import { brandToSlug } from "@/lib/brands";
 
 export const BRAND_LOGOS_BUCKET = "brand-logos";
@@ -37,8 +44,7 @@ export function isBrandLogoFile(obj: BrandLogoObject): boolean {
 
 export function buildBrandLogoPublicUrl(fileName: string, versionToken?: string | null): string {
   const cleanName = fileName.replace(/^\/+/, "");
-  const { data } = supabase.storage.from(BRAND_LOGOS_BUCKET).getPublicUrl(cleanName);
-  const baseUrl = data.publicUrl;
+  const baseUrl=logoRoot+encodeURIComponent(cleanName);
   if (!versionToken) return baseUrl;
   const sep = baseUrl.includes("?") ? "&" : "?";
   return `${baseUrl}${sep}v=${encodeURIComponent(versionToken)}`;

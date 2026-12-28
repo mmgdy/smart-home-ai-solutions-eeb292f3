@@ -7,7 +7,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useLanguage } from "@/lib/i18n";
 import { normalizeBrand, brandToSlug } from "@/lib/brands";
 import {
-  BRAND_LOGOS_BUCKET,
+  listBrandLogos,
   buildBrandLogoIndex,
   resolveBrandLogoUrl,
   type BrandLogoObject,
@@ -61,10 +61,7 @@ export default function BrandsPage() {
           }
           return rows;
         })(),
-        supabase.storage
-          .from(BRAND_LOGOS_BUCKET)
-          .list("", { limit: 1000, sortBy: { column: "name", order: "asc" } })
-          .catch(() => ({ data: null, error: null })),
+        listBrandLogos(),
       ]);
 
       const logoIndex = buildBrandLogoIndex(

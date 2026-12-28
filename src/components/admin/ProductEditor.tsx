@@ -1,3 +1,4 @@
+import { storeProductPreviews } from '@/lib/storeProductPreviews';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Pencil, Trash2, Upload, Search, X, Save, Image as ImageIcon, Video, Eye, EyeOff, Sparkles, Percent, CheckSquare, Square, RefreshCw, Radio, FolderTree, ListPlus } from "lucide-react";
@@ -617,10 +618,11 @@ export function ProductEditor({ adminToken }: Props) {
         },
       });
       if (error || !data?.success) throw new Error(data?.error || error?.message || "Upload failed");
+      const publicUrl=await storeProductPreviews(file,data.publicUrl,adminToken);
       setEditing((prev) => ({
         ...prev,
-        image_url: data.publicUrl,
-        images: replacePrimaryImageInGallery(prev.images ?? [], data.publicUrl),
+        image_url: publicUrl,
+        images: replacePrimaryImageInGallery(prev.images ?? [], publicUrl),
       }));
       toast({ title: "Image uploaded" });
     } catch (e: any) {

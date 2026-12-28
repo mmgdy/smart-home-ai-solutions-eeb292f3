@@ -1,3 +1,4 @@
+import { responsiveMedia } from '@/lib/responsiveMedia';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { normalizeProductImageUrl, productPlaceholder } from '@/lib/productImage';
@@ -95,7 +96,10 @@ export function SmartProductImage({
     }
   };
 
+  const [failedSource,setFailedSource]=useState('');
+  const media=failedSource===currentSrc ? undefined : responsiveMedia(currentSrc);
   const handleError = () => {
+    if(media){setFailedSource(currentSrc);return;}
     onImageError?.();
     if (currentSrc !== productPlaceholder) {
       setCurrentSrc(productPlaceholder);
@@ -165,7 +169,8 @@ export function SmartProductImage({
 
       <img
         ref={imgRef}
-        src={currentSrc}
+        src={media ? (variant==='gallery'?media.large:media.small) : currentSrc}
+        srcSet={media ? media.small+' 400w, '+media.large+' 800w' : undefined}
         alt={alt}
         loading={priority ? 'eager' : 'lazy'}
         fetchPriority={priority ? 'high' : 'auto'}

@@ -1,3 +1,4 @@
+import { storeProductPreviews } from '@/lib/storeProductPreviews';
 import { useRef, useState } from 'react';
 import {
   ChevronLeft,
@@ -145,7 +146,7 @@ export function ProductGalleryEditor({
           failedCount++;
           console.error('Gallery image upload failed:', error || data?.error);
         } else {
-          uploadedUrls.push(String(data.publicUrl));
+          uploadedUrls.push(await storeProductPreviews(file,String(data.publicUrl),adminToken));
         }
       }
 

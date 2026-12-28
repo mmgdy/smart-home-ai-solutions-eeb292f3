@@ -1,3 +1,4 @@
+import { storeProductPreviews } from '@/lib/storeProductPreviews';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { FileImage, FileVideo, FileText, Trash2, Upload, ExternalLink, Search, Loader2, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -124,7 +125,7 @@ export default function MediaManager({ adminToken }: { adminToken: string }) {
             id: f.id || name,
             size: f.metadata?.size ?? 0,
             createdAt: f.updated_at ?? f.metadata?.created_at ?? f.created_at ?? new Date().toISOString(),
-            publicUrl: getPublicUrl(bucket.id, name, versionToken),
+            publicUrl: f.publicUrl || getPublicUrl(bucket.id, name, versionToken),
             mime,
             type: classifyFile(name, { mimetype: mime }),
           };
@@ -195,11 +196,11 @@ export default function MediaManager({ adminToken }: { adminToken: string }) {
           body: {
             action: 'upload-file',
             bucket: bucket.id,
-            filename: cleanName,
+            filename: bucket.id==='product-images' ? crypto.randomUUID()+'-'+cleanName : cleanName,
             base64,
             mimeType,
             upsert: true,
-            cacheControl: isBrandLogos ? '60' : '3600',
+            cacheControl: bucket.id==='product-images' ? '2592000' : isBrandLogos ? '60' : '3600',
             token: adminToken,
           },
         });
@@ -208,6 +209,7 @@ export default function MediaManager({ adminToken }: { adminToken: string }) {
           failedCount++;
           console.error('Media upload failed:', error || data?.error);
         } else {
+          if(bucket.id==='product-images' && data.publicUrl) await storeProductPreviews(file,data.publicUrl,adminToken);
           if (existingNames.has(cleanName.toLowerCase())) {
             replacedCount++;
           } else {
