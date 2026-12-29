@@ -15,7 +15,7 @@ const route = (url) => new URL(url).pathname.replace('/api/merchants', '');
 
 function mockDb({ mapped = true } = {}) {
   const order = {
-    id: 'test-id', status: 'paid', total: 650, sideup_shipment_id: null,
+    id: 'test-id', status: 'paid', updated_at: new Date().toISOString(), total: 650, sideup_shipment_id: null,
     shipping_address: { orderNumber: 'AZK-MOCK', customerName: 'Test Customer', phone: '01000000000',
       address: '123 Test Street', governorate: 'Cairo', city: 'Nasr City', paymentMethod: 'xpay' },
   };
@@ -66,8 +66,41 @@ function mockDb({ mapped = true } = {}) {
       return query;
     },
   };
+  db.config = config;
   return db;
 }
+
+test('production automation sends only verified prepaid orders with zero COD', async () => {
+  for (const [status, method, fields, expected] of [
+    ['confirmed','instapay',{},0],
+    ['paid','instapay',{isPaid:false},0],
+    ['paid','instapay',{paymentStatus:'unpaid'},0],
+    ['paid','instapay',{},1],
+    ['processing','xpay',{},0],
+    ['paid','xpay',{xpay:{paymentStatus:'paid',livemode:false}},0],
+    ['cancelled','instapay',{isPaid:true,paymentStatus:'paid'},0],
+    ['paid','cash',{isPaid:true,paymentStatus:'paid'},0],
+    ['pending','instapay',{isPaid:true,paymentStatus:'paid'},1],
+    ['paid','xpay',{isPaid:true,xpay:{paymentStatus:'paid',livemode:true}},1],
+  ]) {
+    const db = mockDb();
+    db.config.find(x=>x.key==='test_mode').value='false';
+    db.order.status = status;
+    Object.assign(db.order.shipping_address, {paymentMethod:method}, fields);
+    const sent = [];
+    const result = await syncOrderToSideUp(db, db.order.id, {
+      trigger:'auto_confirmed', envOverrides:{...env(),baseUrl:'https://merchant.example.invalid/api/merchants'},
+      fetchImpl:async (url, init)=>{
+        if (route(url)==='/login') return token();
+        sent.push(JSON.parse(init.body));
+        return response({message:'mock stop'},403);
+      },
+    });
+    assert.equal(sent.length, expected, method + ' ' + status);
+    if (expected) assert.equal(sent[0].zero_cash_collection,true);
+    else assert.equal(result.code,'payment_not_verified');
+  }
+});
 
 test('parallel requests single-flight login and reuse the cached bearer', async () => {
   const db = mockDb();
@@ -109,6 +142,20 @@ test('refreshes a token before expiry using the current bearer', async () => {
   assert.deepEqual(calls, ['/login', '/city', '/refresh', '/city']);
 });
 
+test('refresh denial stops without a blind login', async () => {
+  const calls = [];
+  const request = createMerchantClient(mockDb(), env(), async url => {
+    const path = route(url);
+    calls.push(path);
+    if (path === '/login') return token('mock-expiring', 30);
+    if (path === '/refresh') return response({ message: 'Refresh denied' }, 403);
+    return response({ data: [] });
+  });
+  await request('/city', 'locations');
+  await assert.rejects(request('/city', 'locations'), /403: Refresh denied/);
+  assert.deepEqual(calls, ['/login', '/city', '/refresh']);
+});
+
 test('401 re-authenticates once and returns a second 401 without another login', async () => {
   const calls = [];
   const request = createMerchantClient(mockDb(), env(), async (url) => {
@@ -146,7 +193,7 @@ test('duplicate creation recovers the exact code and subsequent sends issue no r
         assert.equal(payload.zero_cash_collection, true);
         assert.equal(payload.area_id, 14);
         assert.deepEqual(Object.keys(payload).sort(),
-          ['address', 'area_id', 'item_description', 'name', 'order_notes', 'phone', 'shipment_code', 'zero_cash_collection']);
+          ['address', 'area_id', 'name', 'phone', 'shipment_code', 'zero_cash_collection']);
         return response({ message: 'Shipment code already exists' }, 422);
       }
       assert.equal(path, '/order');
@@ -226,6 +273,32 @@ test('catalog refresh sends documented city and area routes and persists counts'
       if (old === undefined) delete process.env[key];
       else process.env[key] = old;
     }
+  }
+});
+
+test('automatic trigger uses scoped server credential and reports HTTP rejection', async t => {
+  const old = process.env.SIDEUP_SYNC_SECRET;
+  process.env.SIDEUP_SYNC_SECRET = 'a'.repeat(64);
+  let background, request;
+  const warn = t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis,'fetch',async (_url, init) => {
+    request = init;
+    return response({success:false},401);
+  });
+  globalThis.EdgeRuntime = { waitUntil(task) { background = task; } };
+  try {
+    triggerSideUpSyncAsync({supabaseUrl:'https://example.invalid',serviceRoleKey:'privileged',
+      orderId:'test-id',trigger:'auto_confirmed',betaOnly:true});
+    await background;
+    assert.equal(request.headers['X-SideUp-Sync'], 'a'.repeat(64));
+    assert.equal(request.headers.Authorization, undefined);
+    assert.equal(request.redirect,'error');
+    assert.equal(JSON.parse(request.body).betaOnly,true);
+    assert.deepEqual(warn.mock.calls[0].arguments,['SideUp trigger HTTP failure',401]);
+  } finally {
+    delete globalThis.EdgeRuntime;
+    if (old === undefined) delete process.env.SIDEUP_SYNC_SECRET;
+    else process.env.SIDEUP_SYNC_SECRET = old;
   }
 });
 
@@ -340,6 +413,8 @@ test('a manual retry does not back off and resend on 503', async () => {
 test('diagnostic distinguishes denied login, likely permissions, field validation and non-JSON blocking', async () => {
   for (const [shipment, expected] of [
     [null, /denied login/],
+    [{ response_status: 403, response_body: { code: 'agreements_required', missing: ['insurance_plan'] } }, /requires an insurance selection/],
+    [{ response_status: 403, response_body: { code: 'agreements_required' } }, /requires account agreements/],
     [{ response_status: 403 }, /Account may not be activated/],
     [{ response_status: 403, response_body: { non_json: true } }, /gateway or CDN block/],
     [{ response_status: 422, field_errors: true }, /field validation errors/],

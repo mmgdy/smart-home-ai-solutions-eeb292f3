@@ -324,11 +324,7 @@ export interface SideUpCreateOrderPayload {
   phone: string;
   area_id: number;
   address: string;
-  item_description: string;
   zero_cash_collection: true;
-  item_description?: string;
-  order_notes?: string;
-  landmark?: string;
 }
 
 export function buildSideUpCreateOrderPayload(
@@ -336,15 +332,6 @@ export function buildSideUpCreateOrderPayload(
   _courier = "",
   _isTestMode = false,
 ): SideUpCreateOrderPayload {
-  const noteParts = [
-    `Ref: ${ctx.orderReference}`,
-    ctx.paymentMethodNote,
-    "Prepaid — zero cash collection",
-  ];
-  if (ctx.customerNotes) {
-    noteParts.push(`Note: ${ctx.customerNotes}`);
-  }
-
   const payload: SideUpCreateOrderPayload = {
     shipment_code: ctx.shipmentCode,
     name: ctx.customerName,
@@ -352,8 +339,6 @@ export function buildSideUpCreateOrderPayload(
     area_id: ctx.area.areaId,
     address: ctx.fullAddress,
     zero_cash_collection: true,
-    item_description: ctx.itemDescription || undefined,
-    order_notes: noteParts.join(" | ").slice(0, 480),
   };
 
   // Hard invariant: AzkaSmart never collects COD through SideUp
@@ -400,7 +385,7 @@ async function writeSideUpLog(
   secretsToRedact: string[] = [],
 ) {
   try {
-    await supabase.from("sideup_logs").insert({
+    const { error } = await supabase.from("sideup_logs").insert({
       order_id: entry.orderId ?? null,
       order_reference: entry.orderReference || "",
       action: entry.action,
@@ -416,8 +401,9 @@ async function writeSideUpLog(
       api_host: entry.apiHost ?? null,
       field_errors: entry.fieldErrors ?? null,
     });
-  } catch (logErr) {
-    console.warn("Non-fatal sideup_logs insert error:", (logErr as any)?.message || "error");
+    if (error) console.warn("SideUp audit insert failed");
+  } catch {
+    console.warn("SideUp audit insert failed");
   }
 }
 
@@ -484,7 +470,7 @@ async function issueMerchantToken(params: {
     contentType, apiHost: host, durationMs: Date.now() - started,
     errorMessage: ok ? null : sideUpResponseMessage(response.status, body, secrets),
   });
-  if (!ok) throw new Error(response.ok ? "SideUp login response did not include a token" : sideUpResponseMessage(response.status, body, secrets));
+  if (!ok) throw Object.assign(new Error(response.ok ? "SideUp login response did not include a token" : sideUpResponseMessage(response.status, body, secrets)), { status: response.status });
   const expiresIn = Math.max(1, Number(body?.data?.expires_in) || 3600);
   return { token, expiresAt: Date.now() + expiresIn * 1000 };
 }
@@ -510,7 +496,12 @@ async function getMerchantToken(params: {
   if (!state.flight) {
     state.flight = (async () => {
       if (!params.forceLogin && !params.rejectedToken && cached && cached.expiresAt > Date.now()) {
-        try { return await issueMerchantToken({ ...params, refreshToken: cached.token }); } catch { state.cached = undefined; }
+        try {
+          return await issueMerchantToken({ ...params, refreshToken: cached.token });
+        } catch (error) {
+          state.cached = undefined;
+          if (!(error instanceof Error && "status" in error && error.status === 401)) throw error;
+        }
       }
       state.cached = undefined;
       return await issueMerchantToken(params);
@@ -554,12 +545,13 @@ export function createMerchantClient(
           signal: AbortSignal.timeout(8000),
           redirect: "error",
         });
-      } catch {
+      } catch (error) {
+        const timedOut = error instanceof Error && error.name === "TimeoutError";
         await writeSideUpLog(supabase, {
           orderId: options.orderId, orderReference: options.reference || "", action, mode,
           ...metadata, attempt: options.attempt, durationMs: Date.now() - started, errorMessage: "SideUp network request failed",
         });
-        return { status: 503, body: null, retryAfter: null, response: null, contentType: null,
+        return { status: timedOut ? 503 : 0, body: null, retryAfter: null, response: null, contentType: null,
           errorMessage: "SideUp network request failed" };
       }
       const { raw, body, contentType } = await inspectResponse(response);
@@ -575,10 +567,11 @@ export function createMerchantClient(
         responseBody, contentType, durationMs: Date.now() - started, fieldErrors: sideUpFieldErrors(body),
         errorMessage,
       });
-      if (status !== 401 || authAttempt > 0 || initialToken) {
+      if (status !== 401 || authAttempt > 0) {
         return { status, body, retryAfter: response.headers.get("retry-after"), response: responseBody, contentType, errorMessage };
       }
-      token = await getMerchantToken({ ...auth, rejectedToken: token });
+      token = await getMerchantToken({ ...auth, rejectedToken: token, forceLogin: Boolean(initialToken) });
+      if (initialToken) initialToken = token;
     }
   };
 }
@@ -593,6 +586,13 @@ export function explainSideUpConnection(
       : "SideUp login could not be verified. Check the login result below.";
   }
   if (!read?.ok) return "Login succeeded, but SideUp did not accept the authenticated read. Check the read response before retrying a shipment.";
+  const body = shipment?.response_body;
+  if (shipment?.response_status === 403 && body?.code === "agreements_required") {
+    if (Array.isArray(body.missing) && body.missing.includes("insurance_plan")) {
+      return "SideUp requires an insurance selection. Choose a plan or No Insurance in the SideUp dashboard for this account, then retry the shipment once.";
+    }
+    return "SideUp requires account agreements. Review the missing requirements below before retrying.";
+  }
   if ([403, 422].includes(shipment?.response_status ?? 0) && shipment?.field_errors) {
     return "SideUp returned shipment field validation errors. Review the fields in the response below.";
   }
@@ -724,7 +724,7 @@ export async function syncOrderToSideUp(
   const { data: order, error: orderErr } = await supabase
     .from("orders")
     .select(
-      "id, email, total, status, shipping_address, sideup_shipment_id, sideup_tracking_url, delivery_status, sideup_sync_lock_at",
+      "id, email, total, status, updated_at, shipping_address, sideup_shipment_id, sideup_tracking_url, delivery_status, sideup_sync_lock_at",
     )
     .eq("id", cleanId)
     .maybeSingle();
@@ -744,24 +744,28 @@ export async function syncOrderToSideUp(
     };
   }
 
-  // Verify order is confirmed / paid before creating shipment
+  // Confirmation by itself does not prove receipt of a prepaid payment.
   const sa = (order.shipping_address && typeof order.shipping_address === "object"
     ? order.shipping_address
     : {}) as Record<string, any>;
   const isManual = Boolean(sa.isManual || sa.source === "manual");
-  const isConfirmedOrPaid =
-    order.status === "paid" ||
-    order.status === "confirmed" ||
-    order.status === "processing" ||
-    sa.isPaid === true ||
-    sa.paymentStatus === "paid";
-
-  if (!isConfirmedOrPaid) {
+  const method = String(sa.paymentMethod ?? "").trim().toLowerCase();
+  const payment = String(sa.paymentStatus ?? "").trim().toLowerCase();
+  const legacyInstaPay = !isManual && method === "instapay" &&
+    order.status === "paid" && sa.isPaid == null && !payment;
+  const paid = !isManual && method === "xpay"
+    ? order.status === "paid" && sa.isPaid !== false &&
+      (!sa.xpay?.paymentStatus || sa.xpay.paymentStatus === "paid") &&
+      (mode !== "live" || (sa.xpay?.livemode === true && sa.xpay.paymentStatus === "paid"))
+    : legacyInstaPay || (sa.isPaid === true && payment === "paid");
+  if (!["xpay", "instapay"].includes(method) || !paid ||
+      !["paid", "confirmed", "processing", "pending", "pending_payment"].includes(order.status) ||
+      (payment && payment !== "paid")) {
     return {
       success: false,
       skipped: true,
-      code: "order_not_confirmed",
-      error: "Order must be confirmed or paid before creating a SideUp shipment.",
+      code: "payment_not_verified",
+      error: "SideUp requires a paid XPay or InstaPay order eligible for delivery.",
     };
   }
 
@@ -772,6 +776,8 @@ export async function syncOrderToSideUp(
     .from("orders")
     .update({ sideup_sync_lock_at: lockNowIso })
     .eq("id", order.id)
+    .eq("status", order.status)
+    .eq("updated_at", order.updated_at)
     .is("sideup_shipment_id", null)
     .or(`sideup_sync_lock_at.is.null,sideup_sync_lock_at.lt.${staleThresholdIso}`)
     .select("id");
@@ -851,7 +857,7 @@ export async function syncOrderToSideUp(
     const validation = validateOrderDeliveryData(order, items ?? [], config, mappedAreas);
     const orderRef = buildOrderReference(order);
 
-    if (!validation.ok) {
+    if (validation.ok === false) {
       await writeSideUpLog(
         supabase,
         {
@@ -956,12 +962,12 @@ export async function syncOrderToSideUp(
         return { success: true, alreadySynced: recovered, mode, shipmentId,
           deliveryStatus: mapped.deliveryStatus, attempts: attempt };
       }
-      lastError = result.status < 300 ? "SideUp returned an invalid shipment response" : result.errorMessage || `SideUp HTTP ${result.status}`;
+      lastError = result.status > 0 && result.status < 300 ? "SideUp returned an invalid shipment response" : result.errorMessage || `SideUp HTTP ${result.status}`;
       if (result.status !== 429 && result.status < 500) break;
       if (attempt < maxAttempts) {
         const retryAfter = Number(result.retryAfter) * 1000;
         if (retryAfter > 10_000) break;
-        await sleepFn(retryAfter > 0 ? retryAfter : baseBackoffMs * 2 ** (attempt - 1));
+        await sleepFn(retryAfter > 0 ? retryAfter : Math.min(10000, baseBackoffMs * 2 ** (attempt - 1)));
       }
     }
 
@@ -1093,19 +1099,33 @@ export function triggerSideUpSyncAsync(params: {
   serviceRoleKey: string;
   orderId: string;
   trigger: "auto_confirmed" | "admin_manual" | "retry";
+  betaOnly?: boolean;
 }) {
-  if (!params.supabaseUrl || !params.serviceRoleKey || !params.orderId) return;
+  if (!params.supabaseUrl || !params.orderId) return;
+  const key = getEnvVar("SIDEUP_SYNC_SECRET");
+  if (!key && !params.serviceRoleKey) return;
 
   const task = fetch(`${params.supabaseUrl.replace(/\/+$/, "")}/functions/v1/sideup-sync`, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${params.serviceRoleKey}`,
+      ...(key && params.trigger === "auto_confirmed"
+        ? { "X-SideUp-Sync": key }
+        : { Authorization: `Bearer ${params.serviceRoleKey}` }),
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
       orderId: params.orderId,
       trigger: params.trigger,
+      ...(params.betaOnly ? { betaOnly: true } : {}),
     }),
+    redirect: "error",
+  }).then(async response => {
+    if (!response.ok) {
+      console.warn("SideUp trigger HTTP failure", response.status);
+      return;
+    }
+    const result = await response.json();
+    if (!result.success) console.warn("SideUp sync failed", result.code || "unknown");
   }).catch((err) => {
     console.warn("Non-fatal async sideup-sync trigger error:", err?.message || "error");
   });

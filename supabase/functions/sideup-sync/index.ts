@@ -1,7 +1,8 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.89.0";
 import { corsHeadersFor } from "../_shared/cors.ts";
 import { checkRate, getIp } from "../_shared/rate-limit.ts";
-import { syncOrderToSideUp } from "../_shared/sideup.ts";
+import { DEFAULT_SIDEUP_EG_BASE_URL, readSideUpRuntimeEnv, syncOrderToSideUp } from "../_shared/sideup.ts";
+import { timingSafeEqual } from "node:crypto";
 
 async function verifyAdminToken(supabase: any, token: string | undefined): Promise<boolean> {
   if (!token) return false;
@@ -58,7 +59,12 @@ Deno.serve(async (req: Request) => {
     const bodyToken = typeof body.token === "string" ? body.token.trim() : "";
 
     const isServiceRole = Boolean(bearer && supabaseServiceKey && bearer === supabaseServiceKey);
-    const isAdmin = isServiceRole ? true : await verifyAdminToken(supabase, bodyToken || bearer);
+    const expected = Deno.env.get("SIDEUP_SYNC_SECRET")?.trim() ?? "";
+    const supplied = req.headers.get("X-SideUp-Sync") ?? "";
+    const utf8 = new TextEncoder();
+    const internal = body.trigger === "auto_confirmed" && /^[a-f0-9]{64}$/.test(expected) &&
+      /^[a-f0-9]{64}$/.test(supplied) && timingSafeEqual(utf8.encode(expected), utf8.encode(supplied));
+    const isAdmin = internal || isServiceRole || await verifyAdminToken(supabase, bodyToken || bearer);
 
     if (!isAdmin) {
       return new Response(JSON.stringify({ success: false, error: "Unauthorized" }), {
@@ -80,7 +86,12 @@ Deno.serve(async (req: Request) => {
         ? body.trigger
         : "admin_manual";
 
-    const result = await syncOrderToSideUp(supabase, orderId, { trigger });
+    if (body.betaOnly === true && readSideUpRuntimeEnv().baseUrl !== DEFAULT_SIDEUP_EG_BASE_URL) {
+      return Response.json({ success: false, code: "beta_required" }, { status: 409, headers: corsHeaders });
+    }
+    const result = await syncOrderToSideUp(supabase, orderId, {
+      trigger, ...(body.betaOnly === true ? { maxAttempts: 1 } : {}),
+    });
 
     return new Response(JSON.stringify(result), {
       status: 200,
