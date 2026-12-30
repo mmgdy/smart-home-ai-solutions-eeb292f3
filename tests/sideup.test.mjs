@@ -92,6 +92,7 @@ test('production automation sends only verified prepaid orders with zero COD', a
       trigger:'auto_confirmed', envOverrides:{...env(),baseUrl:'https://merchant.example.invalid/api/merchants'},
       fetchImpl:async (url, init)=>{
         if (route(url)==='/login') return token();
+        if (route(url)==='/order') return response({data:{items:[],last_page:1}});
         sent.push(JSON.parse(init.body));
         return response({message:'mock stop'},403);
       },
@@ -413,7 +414,7 @@ test('a manual retry does not back off and resend on 503', async () => {
 test('diagnostic distinguishes denied login, likely permissions, field validation and non-JSON blocking', async () => {
   for (const [shipment, expected] of [
     [null, /denied login/],
-    [{ response_status: 403, response_body: { code: 'agreements_required', missing: ['insurance_plan'] } }, /requires an insurance selection/],
+    [{ response_status: 403, response_body: { code: 'agreements_required', missing: ['insurance_plan'] } }, /sends no insurance fields/],
     [{ response_status: 403, response_body: { code: 'agreements_required' } }, /requires account agreements/],
     [{ response_status: 403 }, /Account may not be activated/],
     [{ response_status: 403, response_body: { non_json: true } }, /gateway or CDN block/],
@@ -442,4 +443,35 @@ test('base URL accepts a bare host and removes optional trailing slashes', () =>
     assert.equal(readSideUpRuntimeEnv({ baseUrl: form }).baseUrl, base);
   }
   assert.throws(() => readSideUpRuntimeEnv({ baseUrl: 'http://portal.beta.eg.sideup.co' }), /requires an HTTPS/);
+});
+
+test('live retry checks the merchant first and never replays a create', async () => {
+  const empty = { items: [], last_page: 1, total: 0 };
+  for (const [data, status, expectedPosts] of [
+    [{ items: [{ shipment_code: 'AZK-MOCK', id: 12, tracking_code: '123' }] }, 200, 0],
+    [{ items: [] }, 200, 0],
+    [{ ...empty, last_page: 2 }, 200, 0],
+    [{ ...empty, total: 1 }, 200, 0],
+    [empty, 401, 1], [empty, 503, 1], [empty, 200, 1],
+  ]) {
+    const db = mockDb();
+    db.config.find(x => x.key === 'test_mode').value = 'false';
+    db.order.shipping_address.paymentMethod = 'instapay';
+    const calls = [];
+    const result = await syncOrderToSideUp(db, db.order.id, {
+      trigger: 'retry', envOverrides: {...env(), baseUrl: 'https://merchant.example.invalid'},
+      fetchImpl: async (url, init) => {
+        const path = route(url);
+        calls.push(path);
+        if (path === '/login') return token();
+        if (path === '/order') return response({data});
+        assert.deepEqual(Object.keys(JSON.parse(init.body)).sort(),
+          ['address','area_id','name','phone','shipment_code','zero_cash_collection']);
+        return response({data:{shipment_code:'AZK-MOCK',id:54}}, status);
+      },
+    });
+    assert.deepEqual(calls, ['/login','/order', ...(expectedPosts ? ['/order/store'] : [])]);
+    assert.equal(db.order.sideup_shipment_id, data.items.length ? '12' : expectedPosts && status === 200 ? '54' : null);
+    if (data.items.length) assert.equal(result.alreadySynced, true);
+  }
 });
