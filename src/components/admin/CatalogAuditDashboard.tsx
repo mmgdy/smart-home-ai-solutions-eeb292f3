@@ -1,3 +1,4 @@
+import { needsImage, useMainImageStatus } from "./useMainImageStatus";
 import React, { useState, useMemo, useEffect } from 'react';
 import { cairoSupplierService, ProductAuditInfo, CairoSource, SupplierInfo } from '@/data/cairoSupplierService';
 import { 
@@ -54,7 +55,7 @@ interface CatalogAuditDashboardProps {
 export const CatalogAuditDashboard: React.FC<CatalogAuditDashboardProps> = ({ token }) => {
   const { toast } = useToast();
   const [stats, setStats] = useState(() => cairoSupplierService.getStats());
-  const [allAudits, setAllAudits] = useState(() => cairoSupplierService.getAllAudits());
+  const [baseAudits, setAllAudits] = useState(() => cairoSupplierService.getAllAudits());
   const [suppliers, setSuppliers] = useState<SupplierInfo[]>(() => cairoSupplierService.getSuppliers());
   const [liveDbCount, setLiveDbCount] = useState<number | null>(null);
   const [isRefreshingDb, setIsRefreshingDb] = useState(false);
@@ -92,17 +93,29 @@ export const CatalogAuditDashboard: React.FC<CatalogAuditDashboardProps> = ({ to
 
   const adminToken = token || (typeof window !== 'undefined' ? localStorage.getItem('admin_token') : null);
 
+  const [liveRows, setLiveRows] = useState<Array<{ id: string; image_url: string | null }>>([]);
+  const byId = useMemo(() => new Map(liveRows.map(row => [row.id, row])), [liveRows]);
+  const allAudits = useMemo(() => baseAudits.map(a => ({
+    ...a, image_url: byId.get(a.product_id)?.image_url ?? null,
+  })), [baseAudits, byId]);
+  const check = useMainImageStatus(liveRows);
+  const status = useMemo(() => (a: ProductAuditInfo) => check(byId.get(a.product_id)), [check, byId]);
   const fetchLiveCount = async () => {
     setIsRefreshingDb(true);
     try {
-      const { count, error } = await supabase
-        .from('products')
-        .select('*', { count: 'exact', head: true });
-      if (!error && typeof count === 'number') {
-        setLiveDbCount(count);
+      const rows: typeof liveRows = [];
+      for (let start = 0; ; start += 500) {
+        const { data, error } = await supabase.from("products")
+          .select("id,image_url").order("id").range(start, start + 499);
+        if (error) throw error;
+        rows.push(...data);
+        if (data.length < 500) break;
       }
+      setLiveRows(rows);
+      setLiveDbCount(rows.length);
     } catch (e) {
-      console.error('Failed to fetch product count:', e);
+      setLiveRows([]);
+      console.error('Failed to refresh main images:', e);
     } finally {
       setIsRefreshingDb(false);
     }
@@ -133,13 +146,13 @@ export const CatalogAuditDashboard: React.FC<CatalogAuditDashboardProps> = ({ to
   const filtered = useMemo(() => {
     return allAudits.filter(a => {
       const isFlagged = cairoSupplierService.isWrongImageFlagged(a.product_id);
-      const isVerified = cairoSupplierService.isImageVerified(a.product_id);
+      const isVerified = (status(a) === 'VALID' && cairoSupplierService.isImageVerified(a.product_id));
 
       if (statusFilter === 'flagged_wrong' && !isFlagged) return false;
       if (statusFilter === 'verified' && !isVerified) return false;
       if (statusFilter === 'unverified' && (isFlagged || isVerified)) return false;
-      if (statusFilter === 'valid' && a.action_taken !== 'NO_CHANGE' && a.image_status !== 'VALID') return false;
-      if (statusFilter === 'invalid_image' && a.image_status !== 'INVALID') return false;
+      if (statusFilter === 'valid' && status(a) !== 'VALID') return false;
+      if (statusFilter === 'invalid_image' && !needsImage(status(a))) return false;
       if (statusFilter === 'missing_desc' && a.description_status !== 'MISSING') return false;
       if (statusFilter === 'delete_candidates' && a.action_taken !== 'DELETE_CANDIDATE') return false;
       if (statusFilter === 'healed' && a.action_taken !== 'IMAGE_HEALED') return false;
@@ -161,7 +174,7 @@ export const CatalogAuditDashboard: React.FC<CatalogAuditDashboardProps> = ({ to
       }
       return true;
     });
-  }, [allAudits, statusFilter, brandFilter, supplierFilter, search]);
+  }, [allAudits, statusFilter, brandFilter, supplierFilter, search, status]);
 
   const deleteCandidates = useMemo(() => {
     return allAudits.filter(a => a.action_taken === 'DELETE_CANDIDATE');
@@ -240,7 +253,8 @@ export const CatalogAuditDashboard: React.FC<CatalogAuditDashboardProps> = ({ to
             }
           }
         });
-        if (error) console.warn('Live DB update warning:', error.message);
+        if (error) throw error;
+        await fetchLiveCount();
       }
 
       // Update in service and local storage
@@ -606,8 +620,8 @@ WHERE id IN (
       `"${a.sku || ''}"`,
       `"${a.category || ''}"`,
       a.price,
-      a.image_status,
-      cairoSupplierService.isWrongImageFlagged(a.product_id) ? 'FLAGGED_WRONG' : cairoSupplierService.isImageVerified(a.product_id) ? 'VERIFIED' : 'UNVERIFIED',
+      status(a),
+      cairoSupplierService.isWrongImageFlagged(a.product_id) ? 'FLAGGED_WRONG' : (status(a) === 'VALID' && cairoSupplierService.isImageVerified(a.product_id)) ? 'VERIFIED' : 'UNVERIFIED',
       a.sources_count,
       a.lowest_cairo_price || '',
       a.action_taken,
@@ -907,9 +921,9 @@ COMMIT;`;
                   <SelectItem value="verified">✅ Verified Images</SelectItem>
                   <SelectItem value="unverified">🔍 Unverified Images</SelectItem>
                   <SelectItem value="delete_candidates">Delete Candidates ({deleteCandidates.length})</SelectItem>
-                  <SelectItem value="valid">Valid ({stats.valid_products})</SelectItem>
+                  <SelectItem value="valid">Valid ({allAudits.filter(a => status(a) === "VALID").length})</SelectItem>
                   <SelectItem value="healed">Healed Images ({stats.healed_images})</SelectItem>
-                  <SelectItem value="invalid_image">Invalid Image ({stats.invalid_images})</SelectItem>
+                  <SelectItem value="invalid_image">Invalid / Missing ({allAudits.filter(a => needsImage(status(a))).length})</SelectItem>
                   <SelectItem value="purged">Purged ({allAudits.filter(a => a.action_taken === 'DELETED').length})</SelectItem>
                 </SelectContent>
               </Select>
@@ -1105,7 +1119,7 @@ COMMIT;`;
                 <tbody className="divide-y">
                   {filtered.slice(0, 100).map((a) => {
                     const isFlagged = cairoSupplierService.isWrongImageFlagged(a.product_id);
-                    const isVerified = cairoSupplierService.isImageVerified(a.product_id);
+                    const isVerified = (status(a) === 'VALID' && cairoSupplierService.isImageVerified(a.product_id));
                     const isSelected = selectedIds.has(a.product_id);
                     const isSyncing = syncingId === a.product_id;
 
@@ -1224,17 +1238,19 @@ COMMIT;`;
                               <Badge variant="destructive" className="gap-1 text-[11px] font-bold">
                                 <AlertTriangle className="w-3 h-3" /> Flagged Wrong
                               </Badge>
+                            ) : !needsImage(status(a)) && status(a) !== "VALID" ? (
+                              <Badge variant="outline">{status(a)}</Badge>
                             ) : isVerified ? (
                               <Badge variant="outline" className="text-emerald-600 border-emerald-500/30 gap-1 text-[11px] bg-emerald-500/5">
                                 <CheckCircle2 className="w-3 h-3" /> Verified Photo
                               </Badge>
-                            ) : a.image_status === 'VALID' ? (
+                            ) : status(a) === 'VALID' ? (
                               <Badge variant="outline" className="text-amber-600 border-amber-500/30 gap-1 text-[11px]">
-                                <AlertTriangle className="w-3 h-3" /> HTTP 200 (Check)
+                                <AlertTriangle className="w-3 h-3" /> Image loads (Check)
                               </Badge>
                             ) : (
                               <Badge variant="destructive" className="gap-1 text-[11px]">
-                                <XCircle className="w-3 h-3" /> {a.image_status}
+                                <XCircle className="w-3 h-3" /> {status(a)}
                               </Badge>
                             )}
 

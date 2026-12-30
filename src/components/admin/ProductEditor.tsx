@@ -1,3 +1,4 @@
+import { needsImage, useMainImageStatus } from "./useMainImageStatus";
 import { storeProductPreviews } from '@/lib/storeProductPreviews';
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -294,6 +295,7 @@ export function ProductEditor({ adminToken }: Props) {
     });
   };
 
+  const imageStatus = useMainImageStatus(products);
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return products.filter((p) => {
@@ -302,13 +304,13 @@ export function ProductEditor({ adminToken }: Props) {
       if (categoryFilter !== "all" && categoryFilter !== "uncategorized" && p.category_id !== categoryFilter) return false;
       const audit = cairoSupplierService.getProductAudit(p.id);
       const isFlagged = cairoSupplierService.isWrongImageFlagged(p.id);
-      const isVerified = cairoSupplierService.isImageVerified(p.id);
+      const isVerified = imageStatus(p) === "VALID" && cairoSupplierService.isImageVerified(p.id);
 
       if (statusFilter === "flagged_wrong" && !isFlagged) return false;
       if (statusFilter === "verified" && !isVerified) return false;
       if (statusFilter === "unverified" && (isFlagged || isVerified)) return false;
-      if (statusFilter === "valid" && audit?.image_status !== "VALID") return false;
-      if (statusFilter === "invalid_image" && audit?.image_status !== "INVALID") return false;
+      if (statusFilter === "valid" && imageStatus(p) !== "VALID") return false;
+      if (statusFilter === "invalid_image" && !needsImage(imageStatus(p))) return false;
       if (statusFilter === "delete_candidate" && audit?.action_taken !== "DELETE_CANDIDATE") return false;
       if (statusFilter === "no_cairo" && (audit?.sources_count ?? 0) > 0) return false;
 
@@ -329,7 +331,7 @@ export function ProductEditor({ adminToken }: Props) {
         (p.slug ?? "").toLowerCase().includes(q) ||
         (audit?.sku && audit.sku.toLowerCase().includes(q));
     });
-  }, [products, search, brandFilter, categoryFilter, statusFilter, protocolFilter, flagVersion]);
+  }, [products, search, brandFilter, categoryFilter, statusFilter, protocolFilter, flagVersion, imageStatus]);
 
   const allBrands = useMemo(
     () => Array.from(new Set(products.map((p) => p.brand).filter(Boolean))).sort() as string[],
@@ -1186,7 +1188,7 @@ export function ProductEditor({ adminToken }: Props) {
               const audit = cairoSupplierService.getProductAudit(p.id);
               const sources = cairoSupplierService.getCairoSources(p.id);
               const isFlagged = cairoSupplierService.isWrongImageFlagged(p.id);
-              const isVerified = cairoSupplierService.isImageVerified(p.id);
+              const isVerified = imageStatus(p) === "VALID" && cairoSupplierService.isImageVerified(p.id);
 
               return (
                 <div key={p.id} className={`flex items-center gap-3 p-3 hover:bg-muted/40 ${isSelected ? "bg-primary/5" : ""}`}>
@@ -1238,17 +1240,19 @@ export function ProductEditor({ adminToken }: Props) {
                         <span className="text-[11px] bg-red-500/10 text-red-600 border border-red-500/30 px-2 py-0.5 rounded-full flex items-center gap-1 font-bold">
                           <AlertTriangle className="w-3 h-3 text-red-500" /> Flagged Wrong Image
                         </span>
+                      ) : !needsImage(imageStatus(p)) && imageStatus(p) !== "VALID" ? (
+                        <span className="text-xs text-muted-foreground">{imageStatus(p)}</span>
                       ) : isVerified ? (
                         <span className="text-[11px] bg-emerald-500/10 text-emerald-600 border border-emerald-500/30 px-2 py-0.5 rounded-full flex items-center gap-1 font-medium">
                           <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Verified Photo
                         </span>
-                      ) : audit?.image_status === 'VALID' ? (
+                      ) : imageStatus(p) === 'VALID' ? (
                         <span className="text-[11px] bg-amber-500/10 text-amber-600 border border-amber-500/30 px-2 py-0.5 rounded-full flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3 text-amber-500" /> Unverified (HTTP 200)
+                          <AlertTriangle className="w-3 h-3 text-amber-500" /> Image loads · Unverified
                         </span>
                       ) : (
                         <span className="text-[11px] bg-red-500/10 text-red-600 px-2 py-0.5 rounded-full flex items-center gap-1 font-semibold">
-                          <XCircle className="w-3 h-3" /> Invalid Image
+                          <XCircle className="w-3 h-3" /> {imageStatus(p) === "MISSING" ? "Missing Image" : "Invalid Image"}
                         </span>
                       )}
 
