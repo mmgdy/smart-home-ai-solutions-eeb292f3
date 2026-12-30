@@ -567,7 +567,7 @@ export function createMerchantClient(
         responseBody, contentType, durationMs: Date.now() - started, fieldErrors: sideUpFieldErrors(body),
         errorMessage,
       });
-      if (status !== 401 || authAttempt > 0) {
+      if (status !== 401 || authAttempt > 0 || (mode === "live" && path === "/order/store")) {
         return { status, body, retryAfter: response.headers.get("retry-after"), response: responseBody, contentType, errorMessage };
       }
       token = await getMerchantToken({ ...auth, rejectedToken: token, forceLogin: Boolean(initialToken) });
@@ -589,7 +589,7 @@ export function explainSideUpConnection(
   const body = shipment?.response_body;
   if (shipment?.response_status === 403 && body?.code === "agreements_required") {
     if (Array.isArray(body.missing) && body.missing.includes("insurance_plan")) {
-      return "SideUp requires an insurance selection. Choose a plan or No Insurance in the SideUp dashboard for this account, then retry the shipment once.";
+      return "The last shipment was blocked by SideUp’s insurance agreement check. AzkaSmart sends no insurance fields. Confirm cancellation with SideUp for this merchant and host.";
     }
     return "SideUp requires account agreements. Review the missing requirements below before retrying.";
   }
@@ -600,7 +600,7 @@ export function explainSideUpConnection(
     return "Login and reads succeeded. The shipment request returned a non-JSON 403, which may be a gateway or CDN block. Send the excerpt to SideUp to confirm the source.";
   }
   if (shipment?.response_status === 403) {
-    return "SideUp rejected shipment creation (403). Account may not be activated for API order creation on beta — contact SideUp account manager with the error below.";
+    return "SideUp rejected shipment creation (403). Account may not be activated for API order creation on this host — contact SideUp account manager with the error below.";
   }
   return "SideUp accepted login and an authenticated read. Shipment creation is reported separately from the last attempt.";
 }
@@ -642,7 +642,7 @@ export async function testSideUpConnection(supabase: any, fetchImpl = fetch, env
 }
 
 export async function findMerchantShipment(
-  request: ReturnType<typeof createMerchantClient>, code: string, id?: string, orderId?: string,
+  request: ReturnType<typeof createMerchantClient>, code: string, id?: string, orderId?: string, beforeCreate = false,
 ) {
   for (let page = 1; page <= 3; page++) {
     let result = await request(`/order?${new URLSearchParams({ keyword: code, page: String(page), per_page: "25" })}`,
@@ -657,6 +657,17 @@ export async function findMerchantShipment(
     }
     if (result.status >= 300 || !Array.isArray(result.body?.data?.items)) {
       throw new Error(`SideUp order lookup failed (HTTP ${result.status})`);
+    }
+    if (beforeCreate) {
+      const { items, last_page, total, current_page } = result.body.data;
+      const matches = items.filter((row: any) => row?.shipment_code === code);
+      if (matches.length === 1 && String(matches[0].id ?? "").trim()) return matches[0];
+      // Only a complete, unambiguous empty search permits a live POST.
+      if (result.status !== 200 || items.length || Number(last_page) !== 1 ||
+          (total != null && Number(total) !== 0) || (current_page != null && Number(current_page) !== 1)) {
+        throw new Error("SideUp lookup inconclusive. Check the merchant portal before creating a shipment.");
+      }
+      return null;
     }
     const match = result.body.data.items.find((row: any) =>
       row.shipment_code === code && row.id != null && (!id || id === code || String(row.id) === id));
@@ -714,7 +725,7 @@ export async function syncOrderToSideUp(
   const isBetaHost = /(^|\.)beta\./i.test(new URL(runtimeEnv.baseUrl).hostname);
   const mode: "test" | "live" = config.testMode || isBetaHost ? "test" : "live";
   const fetchImpl = options.fetchImpl ?? fetch;
-  const maxAttempts = options.trigger === "admin_manual" || options.trigger === "retry" ? 1
+  const maxAttempts = mode === "live" || options.trigger === "admin_manual" || options.trigger === "retry" ? 1
     : Math.max(1, Math.min(MAX_SIDEUP_RETRY_ATTEMPTS, options.maxAttempts ?? MAX_SIDEUP_RETRY_ATTEMPTS));
   const baseBackoffMs = Math.max(10, options.baseBackoffMs ?? 600);
   const sleepFn = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -916,26 +927,7 @@ export async function syncOrderToSideUp(
     const request = createMerchantClient(supabase, runtimeEnv, fetchImpl, mode);
     const payload = buildSideUpCreateOrderPayload(ctx);
     const requestContext = { orderId: order.id, reference: ctx.shipmentCode };
-    let lastError = "SideUp shipment creation failed";
-    let attemptsUsed = 0;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      attemptsUsed = attempt;
-      const result = await request("/order/store", "create_shipment", { ...requestContext, payload, attempt });
-      let shipment = result.status < 300 ? result.body?.data : null;
-      let recovered = false;
-      const duplicate = result.status === 409 || (
-        (result.status === 400 || result.status === 422) &&
-        /duplicate|already|unique|taken/i.test(JSON.stringify(result.body))
-      );
-      if (duplicate) {
-        shipment = await findMerchantShipment(request, payload.shipment_code, undefined, order.id);
-        recovered = Boolean(shipment);
-        if (!shipment) {
-          lastError = "SideUp reported an existing shipment but it was not found by shipment code";
-          break;
-        }
-      }
-      if (shipment?.id != null && shipment.shipment_code === payload.shipment_code) {
+    const saveShipment = async (shipment: any, recovered: boolean, attempt: number) => {
         const shipmentId = String(shipment.id);
         const mapped = mapSideUpStatus(shipment.shipment_status, isManual);
         const now = new Date().toISOString();
@@ -961,6 +953,33 @@ export async function syncOrderToSideUp(
         });
         return { success: true, alreadySynced: recovered, mode, shipmentId,
           deliveryStatus: mapped.deliveryStatus, attempts: attempt };
+    };
+    if (mode === "live") {
+      if (!payload.shipment_code) throw new Error("Missing SideUp shipment code");
+      const existing = await findMerchantShipment(request, payload.shipment_code, undefined, order.id, true);
+      if (existing) return await saveShipment(existing, true, 0);
+    }
+    let lastError = "SideUp shipment creation failed";
+    let attemptsUsed = 0;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      attemptsUsed = attempt;
+      const result = await request("/order/store", "create_shipment", { ...requestContext, payload, attempt });
+      let shipment = result.status < 300 ? result.body?.data : null;
+      let recovered = false;
+      const duplicate = result.status === 409 || (
+        (result.status === 400 || result.status === 422) &&
+        /duplicate|already|unique|taken/i.test(JSON.stringify(result.body))
+      );
+      if (duplicate) {
+        shipment = await findMerchantShipment(request, payload.shipment_code, undefined, order.id);
+        recovered = Boolean(shipment);
+        if (!shipment) {
+          lastError = "SideUp reported an existing shipment but it was not found by shipment code";
+          break;
+        }
+      }
+      if (shipment?.id != null && shipment.shipment_code === payload.shipment_code) {
+        return await saveShipment(shipment, recovered, attempt);
       }
       lastError = result.status > 0 && result.status < 300 ? "SideUp returned an invalid shipment response" : result.errorMessage || `SideUp HTTP ${result.status}`;
       if (result.status !== 429 && result.status < 500) break;

@@ -105,8 +105,7 @@ export interface MaintenanceBannerState {
  *    or build-time `VITE_MAINTENANCE_BANNER` environment variable.
  * 2. Live Admin Settings flag in `site_info` (`section: 'maintenance'`, `key: 'banner_enabled'`),
  *    cached locally so reloading when OFF never flashes the banner.
- * 3. Default `true` (ON) when neither env nor `site_info` is explicitly configured (including during
- *    Supabase quota/outage restrictions).
+ * 3. Default OFF until an authoritative flag explicitly enables maintenance.
  */
 export function useMaintenanceBanner(): MaintenanceBannerState {
   const { get } = useSiteInfo();
@@ -114,15 +113,15 @@ export function useMaintenanceBanner(): MaintenanceBannerState {
   const liveSiteInfoFlag = parseMaintenanceFlag(rawSiteInfoValue);
 
   const [cachedSiteFlag, setCachedSiteFlag] = useState<boolean | null>(() =>
-    readCachedFlag(MAINTENANCE_SITE_INFO_CACHE_KEY),
+    null,
   );
 
   const [envFlag, setEnvFlag] = useState<boolean | null>(() => {
     if (runtimeEnvFlag !== undefined) return runtimeEnvFlag;
-    const cachedEnv = readCachedFlag(MAINTENANCE_ENV_CACHE_KEY);
-    if (cachedEnv !== null) return cachedEnv;
-    return BUILD_ENV_FLAG;
+    return null;
   });
+
+  const [statusReady, setStatusReady] = useState(runtimeEnvFlag !== undefined);
 
   useEffect(() => {
     if (liveSiteInfoFlag !== null) {
@@ -136,7 +135,13 @@ export function useMaintenanceBanner(): MaintenanceBannerState {
       setEnvFlag(next ?? BUILD_ENV_FLAG);
     };
     envListeners.add(onEnvUpdate);
-    fetchRuntimeEnvFlag();
+    let active = true;
+    fetchRuntimeEnvFlag().then((next) => {
+      if (active) {
+        setEnvFlag(next ?? BUILD_ENV_FLAG);
+        setStatusReady(true);
+      }
+    });
 
     const onCustomUpdate = (event: Event) => {
       const detail = (event as CustomEvent<{ enabled?: boolean }>)?.detail;
@@ -149,6 +154,7 @@ export function useMaintenanceBanner(): MaintenanceBannerState {
     window.addEventListener(MAINTENANCE_UPDATED_EVENT, onCustomUpdate);
 
     return () => {
+      active = false;
       envListeners.delete(onEnvUpdate);
       window.removeEventListener(MAINTENANCE_UPDATED_EVENT, onCustomUpdate);
     };
@@ -164,7 +170,7 @@ export function useMaintenanceBanner(): MaintenanceBannerState {
   const effectiveEnvOverride = envFlag ?? BUILD_ENV_FLAG;
   const effectiveSiteInfoFlag = liveSiteInfoFlag ?? cachedSiteFlag;
 
-  let enabled = true;
+  let enabled = false;
   if (effectiveEnvOverride !== null) {
     enabled = effectiveEnvOverride;
   } else if (effectiveSiteInfoFlag !== null) {
@@ -172,7 +178,7 @@ export function useMaintenanceBanner(): MaintenanceBannerState {
   }
 
   return {
-    enabled,
+    enabled: statusReady && enabled,
     envOverride: effectiveEnvOverride,
     siteInfoFlag: effectiveSiteInfoFlag,
     refreshEnvFlag,

@@ -594,19 +594,19 @@ export function getBundlesPageAeo(isRTL: boolean): PageAeoBlock {
     return {
       heading: 'إجابة سريعة: باقات المنزل الذكي في أزكاسمارت',
       summary:
-        'باقات أزكاسمارت هي حزم متكاملة للاستوديو والشقق والفيلات في مصر تُجمع من أجهزة الكتالوج المباشر وتُحدّث أسعارها تلقائياً حسب المخزون الفعلي، مع تضمين التركيب الاحترافي مجاناً داخل الباقة.',
+        'باقات أزكاسمارت هي حزم متكاملة للاستوديو والشقق والفيلات في مصر تُجمع من أجهزة الكتالوج المباشر وتُحدّث أسعارها تلقائياً حسب المخزون الفعلي، مع تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام.',
       egyptNote:
         'تتيح لك صفحة الباقات تخصيص الأجهزة حسب غرف منزلك أو إضافتها للسلة دفعة واحدة مع الدفع بالبطاقة (XPay) أو إنستاباي في مصر.',
       faqs: [
         {
           question: 'ماذا تشمل باقة الاستوديو الذكية (Studio Kit)؟',
           answer:
-            'تشمل باقة الاستوديو ٤ مفاتيح ذكية SONOFF MINIR4M (داعمة لـ Matter)، ١ ريموت تكييف ذكي WiFi IR، ١ هاب SONOFF Zigbee Bridge Pro، ١ حساس حركة Zigbee، و١ حساس باب وشباك Zigbee—محسوبة السعر من الكتالوج المباشر وشاملة التركيب مجاناً.',
+            'تشمل باقة الاستوديو ٤ مفاتيح ذكية SONOFF MINIR4M (داعمة لـ Matter)، ١ ريموت تكييف ذكي WiFi IR، ١ هاب SONOFF Zigbee Bridge Pro، ١ حساس حركة Zigbee، و١ حساس باب وشباك Zigbee—محسوبة السعر من الكتالوج المباشر مع تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام.',
         },
         {
           question: 'ماذا تشمل باقة أمان الفيلا (Villa Security Kit)؟',
           answer:
-            'تجمع باقة أمان الفيلا قفل ذكي LEZN K80 ببصمة الإصبع، ٢ كاميرا داخلية CAM-PT2، ٢ كاميرا خارجية CAM-B1P، هاب Zigbee Bridge Pro، ٦ حساسات أبواب وشبابيك، ٢ حساس حركة، حساس دخان، وحساس تسريب مياه—مع تركيب احترافي مجاني.',
+            'تجمع باقة أمان الفيلا قفل ذكي LEZN K80 ببصمة الإصبع، ٢ كاميرا داخلية CAM-PT2، ٢ كاميرا خارجية CAM-B1P، هاب Zigbee Bridge Pro، ٦ حساسات أبواب وشبابيك، ٢ حساس حركة، حساس دخان، وحساس تسريب مياه—مع تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام.',
         },
         {
           question: 'هل تتغير أسعار الباقات إذا تغير سعر منتج في المتجر؟',
@@ -616,7 +616,7 @@ export function getBundlesPageAeo(isRTL: boolean): PageAeoBlock {
         {
           question: 'هل يمكنني تعديل مكونات أي باقة لتناسب شقتي؟',
           answer:
-            'نعم، اضغط زر "تخصيص الباقة" على أي بطاقة لتعديل عدد المفاتيح أو إضافة أجهزة أخرى قبل نقل الباقة إلى السلة، مع استمرار ميزة التركيب المجاني للباقة.',
+            'نعم، اضغط زر "تخصيص الباقة" على أي بطاقة لتعديل عدد المفاتيح أو إضافة أجهزة أخرى قبل نقل الباقة إلى السلة، مع تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام.',
         },
       ],
     };
@@ -625,24 +625,24 @@ export function getBundlesPageAeo(isRTL: boolean): PageAeoBlock {
   return {
     heading: 'Quick Answer: AzkaSmart Ready-Made Smart Home Bundles',
     summary:
-      'AzkaSmart Smart Home Bundles package tested switches, AC controllers, Zigbee hubs, locks, and security sensors for Egyptian studios, apartments, and villas. Bundle totals settle dynamically from live catalog prices and include FREE certified installation.',
+      'AzkaSmart Smart Home Bundles package tested switches, AC controllers, Zigbee hubs, locks, and security sensors for Egyptian studios, apartments, and villas. Bundle totals settle dynamically from live catalog prices and include free installation in Cairo only — terms and conditions apply.',
     egyptNote:
       'Customizing any bundle lets you adjust device quantities before adding everything to your cart in EGP via XPay card or InstaPay.',
     faqs: [
       {
         question: 'What is included in the Studio Kit?',
         answer:
-          'The Studio Apartment Smart Kit includes 4 SONOFF MINI Extreme (MINIR4M) Matter-enabled smart switches, 1 WiFi IR AC remote controller, 1 SONOFF Zigbee Bridge Pro, 1 SONOFF Zigbee motion sensor (SNZB-03P), and 1 Zigbee door/window sensor, plus free certified installation.',
+          'The Studio Apartment Smart Kit includes 4 SONOFF MINI Extreme (MINIR4M) Matter-enabled smart switches, 1 WiFi IR AC remote controller, 1 SONOFF Zigbee Bridge Pro, 1 SONOFF Zigbee motion sensor (SNZB-03P), and 1 Zigbee door/window sensor, plus free installation in Cairo only — terms and conditions apply.',
       },
       {
         question: 'What is included in the Villa Security Kit?',
         answer:
-          'The Villa Security Kit includes 1 LEZN K80 smart fingerprint lock, 2 indoor CAM-PT2 cameras, 2 outdoor CAM-B1P cameras, 1 SONOFF Zigbee Bridge Pro, 6 door/window sensors, 2 motion sensors, 1 Zigbee smoke sensor, and 1 water leak sensor with free certified installation.',
+          'The Villa Security Kit includes 1 LEZN K80 smart fingerprint lock, 2 indoor CAM-PT2 cameras, 2 outdoor CAM-B1P cameras, 1 SONOFF Zigbee Bridge Pro, 6 door/window sensors, 2 motion sensors, 1 Zigbee smoke sensor, and 1 water leak sensor with free installation in Cairo only — terms and conditions apply.',
       },
       {
         question: 'How are AzkaSmart bundle prices calculated?',
         answer:
-          'Every bundle total settles automatically from live catalog prices and current stock once product data loads, matching the sum of included devices while waiving standard installation fees.',
+          'Every bundle total settles automatically from live catalog prices and current stock once product data loads, matching the sum of included devices with free installation in Cairo only — terms and conditions apply.',
       },
       {
         question: 'Can I customize a bundle before ordering?',
@@ -675,7 +675,7 @@ export function getServicesPageAeo(isRTL: boolean): PageAeoBlock {
         {
           question: 'هل تتوفر خدمة تأسيس المنزل الذكي بدون شراء باقة كاملة؟',
           answer:
-            'نعم، يمكنك طلب خدمة التركيب أو الاستشارة أو التهيئة بشكل مستقل للمشروعات القائمة أو التأسيس الجديد عبر صفحة الخدمات أو الحجز مباشرة.',
+            'نعم، الاستشارة مجانية عبر واتساب. ويمكنك طلب التركيب أو التهيئة بشكل مستقل.',
         },
       ],
     };
@@ -686,7 +686,7 @@ export function getServicesPageAeo(isRTL: boolean): PageAeoBlock {
     summary:
       'AzkaSmart provides certified smart-home installation, ecosystem configuration (Apple Home, Google Home, Alexa, Home Assistant, eWeLink), and engineering consultation for apartments and villas in Cairo, New Cairo, and Egypt.',
     egyptNote:
-      'Book installation directly during checkout, bundled free with ready-made kits, or via WhatsApp 01501896456 / info@azkasmart.com.',
+      'Book installation directly during checkout, free in Cairo only with ready-made kits — terms and conditions apply, or via WhatsApp 01501896456 / info@azkasmart.com.',
     faqs: [
       {
         question: 'Can AzkaSmart install in Cairo and New Cairo?',
@@ -701,7 +701,7 @@ export function getServicesPageAeo(isRTL: boolean): PageAeoBlock {
       {
         question: 'Can I book system configuration or consultation without a full bundle?',
         answer:
-          'Yes. You can start with our free AI Consultant online or book standalone installation, configuration, and on-site consultation services via WhatsApp or phone.',
+          'Yes. Consultation is free on WhatsApp. You can also book standalone installation and configuration via WhatsApp or phone.',
       },
     ],
   };

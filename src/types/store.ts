@@ -13,6 +13,7 @@ export interface Product {
   id: string;
   name: string;
   slug: string;
+  sku?: string | null;
   description: string | null;
   description_ar?: string | null;
   price: number;

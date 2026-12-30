@@ -7,6 +7,7 @@ import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { ShimmerButton } from '@/components/magicui/ShimmerButton';
 import { useHomeCatalog } from '@/hooks/useHomeCatalog';
+import { SearchBar } from '@/components/products/SearchBar';
 import { InteractiveSceneStage } from '@/components/home/InteractiveSceneStage';
 import {
   MINI_DIM_SLUG,
@@ -391,7 +392,7 @@ export function HeroSection() {
     <section
       data-testid="living-home-hero"
       data-active-scene={activeScene.id}
-      className="relative overflow-hidden bg-[#070D16] text-slate-50 pt-20 pb-8 sm:pt-24 sm:pb-12"
+      className="relative z-20 overflow-visible bg-[#070D16] text-slate-50 pt-20 pb-8 sm:pt-24 sm:pb-12"
     >
       {/* Dynamic Scene Ambient Aura */}
       <div
@@ -423,6 +424,8 @@ export function HeroSection() {
               {isRTL ? activeScene.headlineAr : activeScene.headlineEn}
             </span>
           </h1>
+
+          <SearchBar hero className="mx-auto mb-3.5 mt-3 max-w-2xl text-start" />
 
           <p
             data-testid="hero-supporting-line"

@@ -15,11 +15,12 @@ import {
   Sparkles,
   Info
 } from 'lucide-react';
+import { calculatorSolutionId, resolveCalculatorSolution, getUnavailableCalculatorSelections, COORDINATOR_ID } from '@/lib/calculatorCatalog';
+import type { CatalogSolution } from '@/types/calculator';
 import { useCalculator } from '@/hooks/useCalculator';
 import { 
   ROOM_TYPES, 
   MASTER_SOLUTIONS, 
-  ZIGBEE_COORDINATOR, 
   SolutionCategory 
 } from '@/types/calculator';
 import { useLanguage } from '@/lib/i18n';
@@ -37,6 +38,7 @@ const CATEGORIES: { id: SolutionCategory; nameEn: string; nameAr: string; icon: 
 export function RoomCustomizer() {
   const { 
     rooms, 
+    catalogProducts,
     updateRoomSolutionQuantity, 
     setStep, 
     generateDevices, 
@@ -48,17 +50,19 @@ export function RoomCustomizer() {
   const [currentRoomIndex, setCurrentRoomIndex] = useState(0);
   const [activeCategory, setActiveCategory] = useState<SolutionCategory>('lighting');
 
+  const [catalogSearch, setCatalogSearch] = useState('');
+
   if (rooms.length === 0) {
     return null;
   }
 
-  const currentRoom = rooms[currentRoomIndex];
+  const currentRoom = rooms[Math.min(currentRoomIndex, rooms.length - 1)];
   const roomInfo = ROOM_TYPES.find(rt => rt.type === currentRoom.type);
 
   // Compute room total
   const roomSolutions = currentRoom.solutions || {};
   const roomTotal = Object.entries(roomSolutions).reduce((sum, [solId, qty]) => {
-    const sol = MASTER_SOLUTIONS.find(s => s.id === solId);
+    const sol = resolveCalculatorSolution(catalogProducts, solId);
     return sum + (sol ? sol.price * qty : 0);
   }, 0);
 
@@ -82,7 +86,13 @@ export function RoomCustomizer() {
 
   // Filter solutions for current active category
   // If wiring is no_neutral, filter out switch_minir4 or show note
-  const categorySolutions = MASTER_SOLUTIONS.filter(sol => {
+  const curated = MASTER_SOLUTIONS.map(sol => resolveCalculatorSolution(catalogProducts, sol.id)).filter((sol): sol is CatalogSolution => Boolean(sol));
+  const query = catalogSearch.trim().toLowerCase();
+  const matches = query ? catalogProducts.filter(p => [p.name, p.brand, p.slug, p.description_ar].filter(Boolean).join(' ').toLowerCase().includes(query)) : [];
+  const extraSelections = Object.keys(roomSolutions).filter(id => id.startsWith('catalog:')).map(id => resolveCalculatorSolution(catalogProducts, id)).filter((sol): sol is CatalogSolution => Boolean(sol));
+  const missing = getUnavailableCalculatorSelections(catalogProducts, rooms);
+  const coordinator = resolveCalculatorSolution(catalogProducts, COORDINATOR_ID);
+  const categorySolutions = curated.filter(sol => {
     if (sol.category !== activeCategory) return false;
     if (wiringType === 'no_neutral' && sol.id === 'switch_minir4') {
       return false; // hide neutral switch if user explicitly chose no-neutral
@@ -93,6 +103,8 @@ export function RoomCustomizer() {
     return true;
   });
 
+  const searchSolutions = matches.slice(0, 30).map(p => resolveCalculatorSolution(catalogProducts, calculatorSolutionId(catalogProducts, p))).filter((sol): sol is CatalogSolution => Boolean(sol));
+  const shownSolutions = query ? searchSolutions : [...categorySolutions, ...extraSelections];
   const projectSubtotal = getSubtotal();
   const includesZigbee = hasZigbeeDevices();
 
@@ -169,7 +181,7 @@ export function RoomCustomizer() {
           const Icon = cat.icon;
           const isActive = activeCategory === cat.id;
           // Count active items in this category for this room
-          const activeCount = MASTER_SOLUTIONS
+          const activeCount = curated
             .filter(s => s.category === cat.id)
             .reduce((sum, s) => sum + (roomSolutions[s.id] || 0), 0);
 
@@ -205,6 +217,18 @@ export function RoomCustomizer() {
         })}
       </div>
 
+      <div className="space-y-2">
+        <label htmlFor="calculator-catalog-search" className="block font-semibold text-sm">{isRTL ? 'ابحث في كتالوج المنتجات المباشر' : 'Search live product catalogue'}</label>
+        <input id="calculator-catalog-search" type="search" value={catalogSearch} onChange={event => setCatalogSearch(event.target.value)} className="w-full border border-border rounded-xl bg-background p-3 text-sm" placeholder={isRTL ? 'اسم المنتج أو الموديل أو العلامة' : 'Product name, model or brand'} />
+        <p className="text-xs text-muted-foreground">{query ? (isRTL ? `${matches.length} نتيجة (عرض أول ٣٠)` : `${matches.length} matches (showing first 30)`) : (isRTL ? `${catalogProducts.length} منتج متاح من الكتالوج المباشر` : `${catalogProducts.length} available products from the live catalogue`)}</p>
+      </div>
+      {Object.entries(roomSolutions).filter(([id, qty]) => qty > 0 && !resolveCalculatorSolution(catalogProducts, id)).map(([id]) => (
+        <div key={id} role="alert" className="rounded-xl border border-amber-500/40 p-3 flex items-center justify-between gap-2">
+          <span className="text-sm">{isRTL ? 'جهاز غير متاح: ' : 'Unavailable device: '}{MASTER_SOLUTIONS.find(s => s.id === id)?.nameEn ?? id}</span>
+          <Button variant="outline" size="sm" onClick={() => updateRoomSolutionQuantity(currentRoom.id, id, 0)}>{isRTL ? 'إزالة' : 'Remove'}</Button>
+        </div>
+      ))}
+      {missing.length > 0 && <p className="text-sm text-amber-600" role="alert">{isRTL ? 'يجب إزالة أو استبدال الأجهزة غير المتاحة في كل الغرف قبل إنشاء العرض.' : 'Remove or replace unavailable devices in all rooms before generating a quote.'}</p>}
       {/* Solutions Cards Grid */}
       <AnimatePresence mode="wait">
         <motion.div
@@ -215,7 +239,7 @@ export function RoomCustomizer() {
           transition={{ duration: 0.2 }}
           className="grid grid-cols-1 md:grid-cols-2 gap-4"
         >
-          {categorySolutions.map((sol) => {
+          {shownSolutions.map((sol) => {
             const qty = roomSolutions[sol.id] || 0;
             const isSelected = qty > 0;
 
@@ -319,7 +343,7 @@ export function RoomCustomizer() {
       </AnimatePresence>
 
       {/* Auto-Coordinator Alert (SONOFF Zigbee Bridge Pro rule) */}
-      {includesZigbee && (
+      {includesZigbee && coordinator && (
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -334,7 +358,7 @@ export function RoomCustomizer() {
                 {isRTL ? 'منسق شبكة زيجبي المركزي مضاف تلقائياً (SONOFF Zigbee Bridge Pro)' : 'Auto-Coordinated Zigbee Bridge Pro'}
               </h5>
               <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-800 dark:text-amber-300">
-                {formatPrice(ZIGBEE_COORDINATOR.price)}
+                {formatPrice(coordinator.price)}
               </span>
             </div>
             <p className="text-muted-foreground mt-1 leading-relaxed">
@@ -384,6 +408,7 @@ export function RoomCustomizer() {
 
           <Button
             onClick={handleNext}
+            disabled={currentRoomIndex >= rooms.length - 1 && missing.length > 0}
             className="gap-2 px-6 font-bold shadow-md shadow-primary/20"
           >
             {currentRoomIndex < rooms.length - 1 ? (

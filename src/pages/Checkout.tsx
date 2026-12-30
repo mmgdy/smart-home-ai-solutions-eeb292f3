@@ -16,6 +16,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { useCart } from '@/hooks/useCart';
+import { calculateShippingCost } from '@/lib/shippingCost';
 import { useLanguage } from '@/lib/i18n';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
@@ -249,14 +250,13 @@ const Checkout = () => {
 
   const subtotal = getTotal();
   const isBundleOrder = Boolean(activeBundleId);
-  const shippingFlat = Number(getInfo('service_prices', 'shipping_flat', '200')) || 0;
-  const shippingThreshold = Number(getInfo('service_prices', 'shipping_free_threshold', '2000')) || 0;
-  const shippingCost = shippingThreshold > 0 && subtotal > shippingThreshold ? 0 : shippingFlat;
+  const bundleFreeInstallation = isBundleOrder && formData.governorate === 'Cairo';
+  const shippingCost = calculateShippingCost(subtotal, getInfo('service_prices', 'shipping_flat', '200'), getInfo('service_prices', 'shipping_free_threshold', '50000'));
   // Regular installation fee: 20% of subtotal, minimum 1500 EGP per visit.
-  // For official bundles, certified installation is 100% FREE (0 EGP).
+  // For official bundles, installation is free only in Cairo.
   const regularInstallationFee = subtotal > 0 ? Math.max(1500, Math.round(subtotal * 0.20)) : 0;
   const installationFee = includeInstallation && subtotal > 0
-    ? (isBundleOrder ? 0 : regularInstallationFee)
+    ? (bundleFreeInstallation ? 0 : regularInstallationFee)
     : 0;
   const couponDiscount = appliedCoupon
     ? appliedCoupon.discountType === 'percentage'
@@ -387,7 +387,7 @@ const Checkout = () => {
         installation: includeInstallation ? {
           requested: true,
           fee: installationFee,
-          freeWithBundle: isBundleOrder,
+          freeWithBundle: bundleFreeInstallation,
           bundleId: activeBundleId || undefined,
           deviceCount,
         } : { requested: false },
@@ -1299,19 +1299,19 @@ const Checkout = () => {
                 {/* Professional Installation */}
                 <div className={cn(
                   "rounded-2xl azka-glass border p-4 sm:p-6 min-w-0",
-                  isBundleOrder
+                  bundleFreeInstallation
                     ? "border-emerald-500/40 bg-gradient-to-br from-emerald-500/10 to-transparent"
                     : "border-primary/30 bg-gradient-to-br from-primary/10 to-transparent"
                 )}>
                   <div className="flex items-start justify-between gap-3 mb-3">
                     <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap min-w-0 flex-1">
-                      <GearIcon size={20} strokeWidth={2} className={isBundleOrder ? "text-emerald-500" : "text-primary"} />
+                      <GearIcon size={20} strokeWidth={2} className={bundleFreeInstallation ? "text-emerald-500" : "text-primary"} />
                       <h2 className="font-display text-lg sm:text-xl font-semibold text-foreground break-words">
                         {language === 'ar' ? 'التركيب الاحترافي المعتمد' : 'Certified Professional Installation'}
                       </h2>
-                      {isBundleOrder && (
+                      {bundleFreeInstallation && (
                         <span className="inline-flex items-center rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-bold text-emerald-600 dark:text-emerald-400">
-                          {language === 'ar' ? 'مجاناً مع الباقة' : 'FREE with Bundle'}
+                          {language === 'ar' ? 'مجاناً في القاهرة فقط' : 'FREE in Cairo only'}
                         </span>
                       )}
                     </div>
@@ -1324,10 +1324,10 @@ const Checkout = () => {
                     </label>
                   </div>
                   <p className="text-sm text-muted-foreground mb-3 break-words">
-                    {isBundleOrder
+                    {bundleFreeInstallation
                       ? (language === 'ar'
-                          ? `التركيب الاحترافي والبرمجة الكاملة للأجهزة والسيناريوهات مشمولان مجاناً بالكامل ضمن باقتك المختارة (توفر ${formatPrice(regularInstallationFee)} رسوم تركيب).`
-                          : `Certified installation and full smart scene programming are included 100% FREE with your selected bundle (saving you ${formatPrice(regularInstallationFee)} in installation fees).`)
+                          ? `تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام (توفر ${formatPrice(regularInstallationFee)} رسوم تركيب).`
+                          : `Free installation in Cairo only — terms and conditions apply (saving you ${formatPrice(regularInstallationFee)} in installation fees).`)
                       : (language === 'ar'
                           ? `فريقنا المعتمد يركّب أجهزتك ويهيئها لك بالكامل. رسوم التركيب: ٢٠٪ من إجمالي الأجهزة (الحد الأدنى للزيارة ١,٥٠٠ ج.م).`
                           : `Our certified team installs and configures your devices. Fee: 20% of total (minimum 1,500 EGP per visit).`)}
@@ -1335,18 +1335,18 @@ const Checkout = () => {
                   {includeInstallation && subtotal > 0 && (
                     <div className={cn(
                       "flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 sm:px-4 py-3",
-                      isBundleOrder ? "bg-emerald-500/15 border border-emerald-500/30" : "bg-primary/10"
+                      bundleFreeInstallation ? "bg-emerald-500/15 border border-emerald-500/30" : "bg-primary/10"
                     )}>
                       <span className="text-sm font-medium text-foreground min-w-0 flex-1 break-words">
-                        {isBundleOrder
+                        {bundleFreeInstallation
                           ? (language === 'ar'
-                              ? 'شامل التركيب والبرمجة الميدانية المعتمدة ضمن الباقة'
-                              : 'Certified on-site installation & setup included in bundle')
+                              ? 'تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام'
+                              : 'Free installation in Cairo only — terms and conditions apply')
                           : (language === 'ar'
                               ? `٢٠٪ من الإجمالي (الحد الأدنى للزيارة ١,٥٠٠ ج.م)`
                               : `20% of total (min. 1,500 EGP visit fee)`)}
                       </span>
-                      {isBundleOrder ? (
+                      {bundleFreeInstallation ? (
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-sm azka-old-price">
                             {formatPrice(regularInstallationFee)}
@@ -1479,7 +1479,7 @@ const Checkout = () => {
                       {shippingCost === 0 ? labels.freeShipping : formatPrice(shippingCost)}
                     </span>
                   </div>
-                  {includeInstallation && isBundleOrder && (
+                  {includeInstallation && bundleFreeInstallation && (
                     <div className="flex flex-wrap justify-between items-center gap-2 text-sm rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3 py-2">
                       <span className="text-emerald-600 dark:text-emerald-400 font-medium flex items-center gap-1.5 min-w-0">
                         <GearIcon size={14} strokeWidth={2} />
@@ -1495,7 +1495,7 @@ const Checkout = () => {
                       </div>
                     </div>
                   )}
-                  {includeInstallation && !isBundleOrder && installationFee > 0 && (
+                  {includeInstallation && !bundleFreeInstallation && installationFee > 0 && (
                     <div className="flex justify-between gap-2 text-sm">
                       <span className="text-muted-foreground min-w-0">
                         {language === 'ar' ? 'التركيب (٢٠٪، حد أدنى ١٥٠٠ ج.م)' : 'Installation (20%, min. 1,500 EGP)'}

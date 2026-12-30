@@ -154,7 +154,7 @@ export function SmartBundles() {
         <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 mb-8 sm:mb-10">
           <div className="max-w-2xl">
             <span className="inline-flex items-center px-3 py-1 rounded-full bg-primary/10 border border-primary/25 text-primary font-semibold text-xs uppercase tracking-[0.14em] mb-2">
-              {isRTL ? 'باقات جاهزة للبيت المصري · تركيب مجاني' : 'Ready Home Packages · Free Install'}
+              {isRTL ? 'باقات جاهزة · تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام' : 'Ready Home Packages · Free installation in Cairo only — terms and conditions apply'}
             </span>
             <h2 id="visual-bundles-heading" className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-foreground leading-snug">
               {isRTL
@@ -309,11 +309,11 @@ export function SmartBundles() {
                               <span>
                                 {installSaving > 0
                                   ? isRTL
-                                    ? `تركيب مجاني · وفّر ${formatPrice(installSaving)}`
-                                    : `Free Install · Save ${formatPrice(installSaving)}`
+                                    ? `تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام · وفّر ${formatPrice(installSaving)}`
+                                    : `Free installation in Cairo only — terms and conditions apply · Save ${formatPrice(installSaving)}`
                                   : isRTL
-                                    ? 'تركيب مجاني'
-                                    : 'Free Install'}
+                                    ? 'تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام'
+                                    : 'Free installation in Cairo only — terms and conditions apply'}
                               </span>
                             </span>
                           )}
