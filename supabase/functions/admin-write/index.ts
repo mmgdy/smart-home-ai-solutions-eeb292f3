@@ -20,6 +20,7 @@ import {
   uploadMediaWithFallback,
 } from "../_shared/r2-storage.ts";
 import {
+  buildOrderReference, createMerchantClient, findMerchantShipment,
   readSideUpConfig,
   readSideUpRuntimeEnv,
   syncOrderToSideUp,
@@ -1986,6 +1987,30 @@ JSON: {"seo_title":"<=60 chars","seo_description":"<=155 chars","seo_keywords":[
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
+    }
+
+    if (action === "lookup-order-sideup") {
+      const reply = (message: string) => Response.json({ message }, { headers: corsHeaders });
+      const { data: order, error } = await supabase.from("orders")
+        .select("id,shipping_address,sideup_shipment_id,sideup_tracking_code,sideup_shipment_code")
+        .eq("id", String(body.orderId || "")).maybeSingle();
+      if (error || !order) return reply("Cannot verify the local order.");
+      if (order.sideup_shipment_id) return reply("Already linked to shipment " + order.sideup_shipment_id);
+      const code = buildOrderReference(order);
+      if (order.sideup_shipment_code && order.sideup_shipment_code !== code) return reply("Conflicting local shipment references.");
+      const config = await readSideUpConfig(supabase);
+      if (!config.enabled || config.testMode) return reply("Live shipping is disabled.");
+      try {
+        const request = createMerchantClient(supabase, readSideUpRuntimeEnv(), fetch, "live");
+        const found = await findMerchantShipment(request, code, undefined, order.id, true);
+        return reply(found
+          ? `${code} already exists. Shipment ${found.id}, tracking ${found.tracking_code ?? "pending"}.`
+          : `${code} — production lookup returned zero shipments. No shipment created.`);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "";
+        return reply(message.startsWith("SideUp GET /order") || message.startsWith("SideUp order lookup deferred")
+          ? message : "Could not complete SideUp lookup. No shipment created.");
+      }
     }
 
     if (action === "sync-order-sideup") {

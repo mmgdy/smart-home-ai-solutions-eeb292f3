@@ -240,7 +240,26 @@ export const OrdersManagement = ({ adminToken }: Props) => {
     }
   };
 
+  const [lookup, setLookup] = useState<{ id: string; message: string } | null>(null);
+  const checkSideUp = async (id: string) => {
+    setSyncingSideUpId(id);
+    setLookup(null);
+    try {
+      const { data, error } = await supabase.functions.invoke('admin-write', {
+        headers: { Authorization: 'Bearer ' + adminToken },
+        body: { action: 'lookup-order-sideup', orderId: id },
+      });
+      if (error || !data?.message) throw new Error();
+      setLookup({ id, message: data.message });
+    } catch {
+      setLookup({ id, message: 'Lookup unavailable. No shipment requested.' });
+    } finally {
+      setSyncingSideUpId(null);
+    }
+  };
+
   const handleSyncSideUp = async (order: AdminOrderRecord, isRetry = false) => {
+    setLookup(null);
     setSyncingSideUpId(order.id);
     try {
       const { data, error } = await supabase.functions.invoke('admin-write', {
@@ -830,7 +849,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
       )}
 
       {/* Order Details Dialog */}
-      <Dialog open={!!selectedOrder} onOpenChange={() => setSelectedOrder(null)}>
+      <Dialog open={!!selectedOrder} onOpenChange={() => { setLookup(null); setSelectedOrder(null); }}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex flex-wrap items-center gap-2">
@@ -1098,6 +1117,14 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                       </Button>
                     )}
                   </div>
+
+                  {!selectedOrder.sideup_shipment_id && (
+                    <div className="space-y-2">
+                      <Button variant="outline" size="sm" disabled={!!syncingSideUpId}
+                        onClick={() => checkSideUp(selectedOrder.id)}>Check SideUp without creating</Button>
+                      {lookup?.id === selectedOrder.id && <p role="status" className="text-sm">{lookup.message}</p>}
+                    </div>
+                  )}
 
                   {selectedOrder.sideup_shipment_id ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">

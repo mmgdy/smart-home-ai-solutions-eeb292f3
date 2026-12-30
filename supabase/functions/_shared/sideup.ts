@@ -653,6 +653,7 @@ export async function testSideUpConnection(supabase: any, fetchImpl = fetch, env
 export async function findMerchantShipment(
   request: ReturnType<typeof createMerchantClient>, code: string, id?: string, orderId?: string, beforeCreate = false,
 ) {
+  if (beforeCreate && !code.trim()) throw new Error("Missing SideUp order reference");
   for (let page = 1; page <= 3; page++) {
     let result = await request(`/order?${new URLSearchParams({ keyword: code, page: String(page), per_page: "25" })}`,
       "lookup_order", { orderId, reference: code });
@@ -664,25 +665,59 @@ export async function findMerchantShipment(
       result = await request(`/order?${new URLSearchParams({ keyword: code, page: String(page), per_page: "25" })}`,
         "lookup_order", { orderId, reference: code, attempt: 2 });
     }
+    if (beforeCreate) {
+      // Failure, missing metadata and a zero-result page are distinct outcomes.
+      const body = result.body;
+      const data = body?.data;
+      const fail = (reason: string): never => {
+        throw new Error(`SideUp GET /order (HTTP ${result.status || "unavailable"}) — ${reason}. No creation attempted.`);
+      };
+      if (result.status !== 200) fail(result.status === 403 ? "merchant order lookup forbidden" : "lookup failed");
+      if (body?.error || body?.errors && Object.keys(body.errors).length || body?.status === false ||
+          body?.success === false || body?.success === 0 || body?.success === "false" || body?.status?.success === false) fail("error response");
+      const items = data?.items;
+      if (!Array.isArray(items)) fail("missing data.items");
+      const matches = items.filter((row: any) => row?.shipment_code === code);
+      if (matches.length === 1 && /^(?:[1-9]\d*|[a-zA-Z0-9]+-[a-zA-Z0-9-]+)$/.test(String(matches[0].id ?? ""))) return matches[0];
+      if (matches.length) fail("ambiguous shipment ID");
+      const sources = [data, data.meta, data.pagination, body.meta, body.pagination,
+        data.meta?.pagination, body.meta?.pagination, body];
+      const readCount = (...keys: string[]) => {
+        const values = sources.flatMap(source => keys.map(key => source?.[key]))
+          .filter(value => value !== undefined);
+        if (!values.length) return undefined;
+        if (values.some(value => !["string", "number"].includes(typeof value) ||
+            !/^\d+$/.test(String(value)) || !Number.isSafeInteger(Number(value)) ||
+            Number(value) !== Number(values[0]))) fail("invalid or conflicting " + keys[0]);
+        return Number(values[0]);
+      };
+      const total = readCount("total", "total_count", "totalCount");
+      const last = readCount("last_page", "lastPage", "total_pages", "totalPages");
+      const current = readCount("current_page", "currentPage");
+      const next = sources.some(s => s?.next_page_url || s?.nextPageUrl || s?.links?.next ||
+        s?.has_more || s?.hasMore || s?.next_page);
+      const summary = `items=${items.length}, total=${total ?? "unknown"}, page=${current ?? "unknown"}, last=${last ?? "unknown"}`;
+      if (current !== undefined && current !== page) fail("wrong page, " + summary);
+      if (items.length) {
+        // An exact match can be recovered on later pages. Never infer absence
+        // from a fuzzy search returning a different shipment.
+        if (last !== undefined && last > page && page < 3 && current === page) continue;
+        fail("non-exact results, " + summary);
+      }
+      if (page !== 1 || next || (total !== undefined && total !== 0) ||
+          (last !== undefined && last !== 1 && !(last === 0 && total === 0)) ||
+          (last !== 1 && total !== 0)) fail("incomplete or conflicting pagination, " + summary);
+      return null;
+    }
     if (result.status >= 300 || !Array.isArray(result.body?.data?.items)) {
       throw new Error(`SideUp order lookup failed (HTTP ${result.status})`);
-    }
-    if (beforeCreate) {
-      const { items, last_page, total, current_page } = result.body.data;
-      const matches = items.filter((row: any) => row?.shipment_code === code);
-      if (matches.length === 1 && String(matches[0].id ?? "").trim()) return matches[0];
-      // Only a complete, unambiguous empty search permits a live POST.
-      if (result.status !== 200 || items.length || Number(last_page) !== 1 ||
-          (total != null && Number(total) !== 0) || (current_page != null && Number(current_page) !== 1)) {
-        throw new Error("SideUp lookup inconclusive. Check the merchant portal before creating a shipment.");
-      }
-      return null;
     }
     const match = result.body.data.items.find((row: any) =>
       row.shipment_code === code && row.id != null && (!id || id === code || String(row.id) === id));
     if (match) return match;
     if (page >= Number(result.body.data.last_page || 1)) return null;
   }
+  if (beforeCreate) throw new Error("Incomplete SideUp order search");
   return null;
 }
 
@@ -744,7 +779,7 @@ export async function syncOrderToSideUp(
   const { data: order, error: orderErr } = await supabase
     .from("orders")
     .select(
-      "id, email, total, status, updated_at, shipping_address, sideup_shipment_id, sideup_tracking_url, delivery_status, sideup_sync_lock_at",
+      "id, email, total, status, updated_at, shipping_address, sideup_shipment_code, sideup_shipment_id, sideup_tracking_url, delivery_status, sideup_sync_lock_at",
     )
     .eq("id", cleanId)
     .maybeSingle();
@@ -964,6 +999,7 @@ export async function syncOrderToSideUp(
           deliveryStatus: mapped.deliveryStatus, attempts: attempt };
     };
     if (mode === "live") {
+      if (order.sideup_shipment_code && order.sideup_shipment_code !== payload.shipment_code) throw new Error("Conflicting local shipment references");
       if (!payload.shipment_code) throw new Error("Missing SideUp shipment code");
       const existing = await findMerchantShipment(request, payload.shipment_code, undefined, order.id, true);
       if (existing) return await saveShipment(existing, true, 0);

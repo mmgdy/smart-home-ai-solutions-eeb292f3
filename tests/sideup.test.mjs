@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createMerchantClient, readSideUpRuntimeEnv, syncOrderToSideUp, testSideUpConnection, triggerSideUpSyncAsync } from '../supabase/functions/_shared/sideup.ts';
+import { findMerchantShipment, createMerchantClient, readSideUpRuntimeEnv, syncOrderToSideUp, testSideUpConnection, triggerSideUpSyncAsync } from '../supabase/functions/_shared/sideup.ts';
 import { pollSideUp, refreshSideUpLocations } from '../supabase/functions/_shared/sideup-operations.ts';
 
 let counter = 0;
@@ -496,4 +496,27 @@ test('Egypt uses production for legacy settings and pauses creates in Test Mode'
     if (previous === undefined) delete process.env.SIDEUP_API_BASE_URL;
     else process.env.SIDEUP_API_BASE_URL = previous;
   }
+});
+
+test('live lookup distinguishes complete zero results from denials and contradictory metadata', async () => {
+  const check = (body, status = 200) => findMerchantShipment(async () => ({status,body}), 'AZK-MOCK', undefined, 'test-id', true);
+  for (const body of [
+    {data:{items:[],pagination:{total:0}}},
+    {data:{items:[]},meta:{total:'0',last_page:0,current_page:1}},
+    {data:{items:[],total:0}},
+  ]) assert.equal(await check(body), null);
+  const empty = {items:[],total:0,last_page:1};
+  for (const body of [
+    {data:{...empty,meta:{total:1}}}, {data:{...empty,total:false}},
+    {data:empty,links:{next:'page2'}}, {data:empty,success:false},
+    {data:{...empty,items:[{shipment_code:'other',id:2}]}},
+    {data:{...empty,items:[{shipment_code:'AZK-MOCK'}]}}, {data:{items:[]}},
+    {data:{...empty,current_page:2}}, {data:empty,error:'denied'},
+  ]) await assert.rejects(check(body), /No creation attempted/);
+  await assert.rejects(check({data:empty},403), /HTTP 403.*forbidden/);
+  let page = 0;
+  const found = await findMerchantShipment(async () => ({ status:200, body:{data:{
+    current_page:++page, last_page:2, items:[{id:page,shipment_code:page===1?'OTHER':'AZK-MOCK'}],
+  }}}), 'AZK-MOCK', undefined, 'test-id', true);
+  assert.equal(found.id,2);
 });
