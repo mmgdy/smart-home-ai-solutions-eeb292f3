@@ -482,7 +482,7 @@ export default function CompanyProfile() {
           <div className="container mx-auto px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl mb-14">
               <span className="cp-eyebrow mb-3">
-                {langKey === 'ar' ? 'المقرات الإقليمية المباشرة' : 'Direct Regional Presence'}
+                {langKey === 'ar' ? 'المقر الهندسي' : 'Engineering Headquarters'}
               </span>
               <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">
                 {langKey === 'ar' ? 'مقر وورش تجميع هندسية في القاهرة' : 'Engineering Headquarters in Cairo'}
