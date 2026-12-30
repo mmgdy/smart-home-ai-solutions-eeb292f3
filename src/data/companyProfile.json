@@ -195,21 +195,8 @@
       },
       "phone": "+20 150 189 6456",
       "email": "cairo@azkasmart.com"
-    },
-    {
-      "id": "dubai",
-      "image": "/company-profile/office-dubai.jpg",
-      "city": { "en": "Dubai", "ar": "دبي" },
-      "country": { "en": "United Arab Emirates", "ar": "الإمارات العربية المتحدة" },
-      "address": { "en": "Marina Plaza Level 24, Dubai Marina, Dubai", "ar": "مارينا بلازا، الطابق 24، دبي مارينا، دبي" },
-      "role": { "en": "Experience Center & High-End Integrations", "ar": "مركز التجربة التفاعلي والتكامل الفاخر" },
-      "desc": {
-        "en": "Interactive live showroom demonstrating native DALI-2 architectural lighting scenes, multi-room audio acoustics, and BMS integration for high-rise residences and hospitality developments in the UAE.",
-        "ar": "صالة عرض حية تفاعلية تستعرض مشاهد إضاءة DALI-2 المعمارية، صوتيات الغرف المتعددة، وتكامل أنظمة BMS للأبراج والفلل الفاخرة بالإمارات."
-      },
-      "phone": "+971 4 000 0000",
-      "email": "dubai@azkasmart.com"
     }
+
   ],
   "process": [
     {

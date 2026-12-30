@@ -1,3 +1,7 @@
+import { useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { fetchCalculatorCatalog } from '@/lib/calculatorCatalog';
 import { Helmet } from 'react-helmet-async';
 import { motion } from 'framer-motion';
 import { Layout } from '@/components/layout/Layout';
@@ -11,10 +15,18 @@ import { useLanguage } from '@/lib/i18n';
 import { Calculator as CalculatorIcon, Zap, FileText, Clock } from 'lucide-react';
 
 const Calculator = () => {
-  const { step, propertyType } = useCalculator();
+  const { step, propertyType, catalogProducts, setCatalogProducts } = useCalculator();
+  const { data: liveCatalogue, isError: catalogueError, isFetching: catalogueFetching, refetch } = useQuery({ queryKey: ['calculator-live-catalog'], queryFn: fetchCalculatorCatalog, staleTime: 0, refetchOnMount: 'always' });
+  useEffect(() => { if (liveCatalogue) setCatalogProducts(liveCatalogue); }, [liveCatalogue, setCatalogProducts]);
   const { isRTL } = useLanguage();
 
   const renderStep = () => {
+    if (step >= 3 && (catalogueError || catalogueFetching || !liveCatalogue || catalogProducts !== liveCatalogue)) {
+      return <div role="status" className="rounded-2xl border border-border p-6 text-center">
+        {catalogueError ? (isRTL ? 'تعذر تحميل الكتالوج المباشر. حاول مرة أخرى.' : 'Could not load the live catalogue. Please try again.') : (isRTL ? 'جاري تحميل المنتجات والأسعار المباشرة…' : 'Loading live products and prices…')}
+        {catalogueError && <button type="button" className="ml-3 underline text-primary" onClick={() => refetch()}>{isRTL ? 'إعادة المحاولة' : 'Retry'}</button>}
+      </div>;
+    }
     switch (step) {
       case 1:
         return (
@@ -107,6 +119,10 @@ const Calculator = () => {
               transition={{ duration: 0.3 }}
               className="max-w-5xl mx-auto"
             >
+              <div className="mb-6 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-muted-foreground">
+                <p>{isRTL ? 'المقايسات المخصصة: التركيب ٢٠٪ من قيمة الأجهزة، بحد أدنى ١٥٠٠ ج.م.' : 'Custom quotations: installation is 20% of hardware, minimum EGP 1,500.'}</p>
+                <Link className="font-semibold text-primary underline" to="/bundles">{isRTL ? 'الباقات الرسمية: تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام' : 'Official bundles: Free installation in Cairo only — terms and conditions apply'}</Link>
+              </div>
               {renderStep()}
             </motion.div>
           </div>

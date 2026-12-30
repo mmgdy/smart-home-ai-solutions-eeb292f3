@@ -35,7 +35,7 @@ export interface CatalogSolution {
   nameEn: string;
   nameAr: string;
   category: SolutionCategory;
-  protocol: 'wifi' | 'zigbee' | 'rf' | 'matter';
+  protocol: 'wifi' | 'zigbee' | 'rf' | 'matter' | 'other';
   neutralRequired: boolean;
   price: number;
   imageUrl: string;
@@ -94,7 +94,7 @@ export interface DeviceRecommendation {
   featureType?: FeatureType;
   solutionId?: string;
   category?: SolutionCategory;
-  protocol?: 'wifi' | 'zigbee' | 'rf' | 'matter';
+  protocol?: 'wifi' | 'zigbee' | 'rf' | 'matter' | 'other';
   imageUrl?: string;
   isCoordinator?: boolean;
 }

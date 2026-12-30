@@ -3,6 +3,7 @@ import { supabase } from '@/integrations/supabase/client';
 
 export const PUBLIC_PRODUCT_QUERY_KEYS: ReadonlyArray<readonly string[]> = [
   ['products'],
+  ['calculator-live-catalog'],
   ['product'],
   ['hidden-product-ids'],
   ['search-products'],

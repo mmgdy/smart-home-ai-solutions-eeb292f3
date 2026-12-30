@@ -1,5 +1,4 @@
 import { Helmet } from 'react-helmet-async';
-import { Link } from 'react-router-dom';
 import { Layout } from '@/components/layout/Layout';
 import { Wrench, Settings, Phone, MessageCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -22,10 +21,8 @@ const Services = () => {
   // Editable prices (Site Info → service_prices)
   const rawInstall = get('service_prices', 'installation', '1500').trim();
   const rawConfig = get('service_prices', 'configuration', '').trim();
-  const rawConsult = get('service_prices', 'consultation', '250').trim();
   const installPrice = Number.parseInt(rawInstall, 10) || 1500;
   const configPrice = rawConfig ? (Number.parseInt(rawConfig, 10) || 750) : null;
-  const consultPrice = Number.parseInt(rawConsult, 10) || 250;
 
   const services = [
     {
@@ -46,7 +43,7 @@ const Services = () => {
       icon: Phone,
       titleKey: 'consultation' as const,
       descKey: 'consultationDesc' as const,
-      price: consultPrice,
+      price: null,
       slug: 'consultation',
     },
   ];
@@ -115,12 +112,14 @@ const Services = () => {
                 <p className="mb-6 text-muted-foreground">{t(service.descKey)}</p>
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-display text-lg font-bold text-primary">
-                    {service.price !== null
+                    {service.slug === 'consultation'
+                      ? (isRTL ? 'استشارة مجانية عبر واتساب' : 'Free consultation on WhatsApp')
+                      : service.price !== null
                       ? `${t('from')} ${formatPrice(service.price)}`
                       : (isRTL ? 'حسب المعاينة' : 'Custom quote')}
                   </span>
                   <a href={waLink} target="_blank" rel="noreferrer">
-                    <Button variant="outline" size="sm" className="min-h-[44px] lg:min-h-[36px]">{t('learnMore')}</Button>
+                    <Button variant="outline" size="sm" className="min-h-[44px] lg:min-h-[36px]">{service.slug === 'consultation' ? (isRTL ? 'استشارة مجانية' : 'Free Consultation') : t('learnMore')}</Button>
                   </a>
                 </div>
               </div>
@@ -142,9 +141,9 @@ const Services = () => {
                   <Phone className="mr-2 h-4 w-4" />{phone}
                 </Button>
               </a>
-              <Link to="/ai-consultant">
-                <Button size="lg" variant="outline">{isRTL ? 'استشارة مجانية' : 'Free Consultation'}</Button>
-              </Link>
+              <a href={waLink} target="_blank" rel="noreferrer">
+                <Button size="lg" variant="outline">{isRTL ? 'استشارة مجانية عبر واتساب' : 'Free Consultation on WhatsApp'}</Button>
+              </a>
             </div>
           </div>
 
@@ -154,7 +153,7 @@ const Services = () => {
             compact
             className="mt-12 max-w-4xl mx-auto"
             links={[
-              { label: isRTL ? 'باقات شاملة التركيب المجاني' : 'Bundles with Free Installation', to: '/bundles' },
+              { label: isRTL ? 'باقات بتركيب مجاني في القاهرة فقط' : 'Bundles with Free Installation in Cairo only', to: '/bundles' },
               { label: isRTL ? 'الأدلة والأسئلة' : 'Smart Home Guides', to: '/guides' },
               { label: isRTL ? 'تواصل معنا' : 'Contact Us', to: '/contact' },
             ]}

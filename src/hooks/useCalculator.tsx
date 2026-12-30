@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import type { Product } from '@/types/store';
+import { buildLiveCalculatorDevices, getUnavailableCalculatorSelections, resolveCalculatorSolution } from '@/lib/calculatorCatalog';
 import { persist } from 'zustand/middleware';
 import { 
   PropertyType, 
@@ -9,8 +11,6 @@ import {
   DeviceRecommendation,
   QuoteData,
   FloorPlanAnalysis,
-  MASTER_SOLUTIONS,
-  ZIGBEE_COORDINATOR,
   PRESET_TEMPLATES,
   DEFAULT_ROOM_FEATURES,
   FEATURE_TYPES,
@@ -31,6 +31,8 @@ interface CalculatorState {
   
   // Rooms and BOM
   rooms: Room[];
+  catalogProducts: Product[];
+  setCatalogProducts: (products: Product[]) => void;
   devices: DeviceRecommendation[];
   floorPlanUrl: string | null;
   aiAnalysis: FloorPlanAnalysis | null;
@@ -118,6 +120,12 @@ export const useCalculator = create<CalculatorState>()(
       quoteDate: new Date().toISOString(),
       rooms: buildRoomsFromTemplate('apartment_2bed', 'neutral'),
       devices: [],
+      catalogProducts: [],
+      setCatalogProducts: (products) => {
+        const { rooms, step } = get();
+        const missing = getUnavailableCalculatorSelections(products, rooms);
+        set({ catalogProducts: products, ...(step === 4 ? { devices: buildLiveCalculatorDevices(products, rooms), step: missing.length ? 3 : 4 } : {}) });
+      },
       floorPlanUrl: null,
       aiAnalysis: null,
       customerName: '',
@@ -288,70 +296,20 @@ export const useCalculator = create<CalculatorState>()(
       setContactInfo: (customerName, email, phone) => set({ customerName, email, phone }),
 
       hasZigbeeDevices: () => {
-        const { rooms } = get();
+        const { rooms, catalogProducts } = get();
         return rooms.some(room => {
           return Object.entries(room.solutions).some(([solId, qty]) => {
             if (qty <= 0) return false;
-            const sol = MASTER_SOLUTIONS.find(s => s.id === solId);
+            const sol = resolveCalculatorSolution(catalogProducts, solId);
             return sol?.protocol === 'zigbee';
           });
         });
       },
 
       generateDevices: () => {
-        const { rooms } = get();
-        const devices: DeviceRecommendation[] = [];
-        let zigbeeDeviceCount = 0;
-
-        rooms.forEach(room => {
-          Object.entries(room.solutions).forEach(([solId, qty]) => {
-            if (qty <= 0) return;
-            const sol = MASTER_SOLUTIONS.find(s => s.id === solId);
-            if (!sol) return;
-
-            if (sol.protocol === 'zigbee') {
-              zigbeeDeviceCount += qty;
-            }
-
-            devices.push({
-              productId: sol.productId,
-              productName: sol.nameEn,
-              productSlug: sol.productSlug,
-              brand: sol.nameEn.startsWith('SONOFF') ? 'SONOFF' : 'AzkaSmart',
-              price: sol.price,
-              quantity: qty,
-              roomId: room.id,
-              roomName: room.name,
-              solutionId: sol.id,
-              category: sol.category,
-              protocol: sol.protocol,
-              imageUrl: sol.imageUrl,
-              isCoordinator: false,
-            });
-          });
-        });
-
-        // 🧠 Auto-Coordinator Rule (planner.sonoff.tech engine):
-        // If ANY Zigbee device is selected in the project, automatically include SONOFF Zigbee Bridge Pro
-        if (zigbeeDeviceCount > 0) {
-          devices.push({
-            productId: ZIGBEE_COORDINATOR.productId,
-            productName: ZIGBEE_COORDINATOR.nameEn,
-            productSlug: ZIGBEE_COORDINATOR.productSlug,
-            brand: 'SONOFF',
-            price: ZIGBEE_COORDINATOR.price,
-            quantity: 1,
-            roomId: 'central_coordinator',
-            roomName: 'Central Gateway / البوابة المركزية',
-            solutionId: ZIGBEE_COORDINATOR.id,
-            category: 'coordinator',
-            protocol: 'zigbee',
-            imageUrl: ZIGBEE_COORDINATOR.imageUrl,
-            isCoordinator: true,
-          });
-        }
-
-        set({ devices, step: 4 });
+        const { rooms, catalogProducts } = get();
+        if (getUnavailableCalculatorSelections(catalogProducts, rooms).length) return;
+        set({ devices: buildLiveCalculatorDevices(catalogProducts, rooms), step: 4 });
       },
 
       getQuoteData: () => {
@@ -401,28 +359,8 @@ export const useCalculator = create<CalculatorState>()(
       },
 
       getSubtotal: () => {
-        const { rooms } = get();
-        let subtotal = 0;
-        let zigbeeDeviceCount = 0;
-
-        rooms.forEach(room => {
-          Object.entries(room.solutions).forEach(([solId, qty]) => {
-            if (qty <= 0) return;
-            const sol = MASTER_SOLUTIONS.find(s => s.id === solId);
-            if (!sol) return;
-            subtotal += sol.price * qty;
-            if (sol.protocol === 'zigbee') {
-              zigbeeDeviceCount += qty;
-            }
-          });
-        });
-
-        // Add coordinator if Zigbee is active
-        if (zigbeeDeviceCount > 0) {
-          subtotal += ZIGBEE_COORDINATOR.price;
-        }
-
-        return subtotal;
+        const { rooms, catalogProducts } = get();
+        return buildLiveCalculatorDevices(catalogProducts, rooms).reduce((sum, device) => sum + device.price * device.quantity, 0);
       },
 
       getInstallationFee: () => {

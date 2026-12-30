@@ -485,16 +485,16 @@ export default function CompanyProfile() {
                 {langKey === 'ar' ? 'المقرات الإقليمية المباشرة' : 'Direct Regional Presence'}
               </span>
               <h2 className="text-3xl sm:text-4xl font-bold text-white mb-4">
-                {langKey === 'ar' ? 'مكاتب وورش تجميع هندسية في القاهرة ودبي' : 'Local Engineering Bureaus in Cairo & Dubai'}
+                {langKey === 'ar' ? 'مقر وورش تجميع هندسية في القاهرة' : 'Engineering Headquarters in Cairo'}
               </h2>
               <p className="text-[#9aa8bf] text-sm sm:text-base leading-relaxed">
                 {langKey === 'ar'
                   ? 'نوفر فرق عمل محلية دائمة وورش تجميع لوحات معتمدة ومستودعات مركزية لضمان سرعة التوريد وتوفر قطع الغيار الأصلية.'
-                  : 'Physical engineering offices, panel assembly workshops, and central warehouses ensuring immediate spare parts and localized field engineers.'}
+                  : 'Our Cairo engineering headquarters, panel assembly workshop, and central distribution warehouse.'}
               </p>
             </div>
 
-            <div className="grid md:grid-cols-2 gap-8 max-w-4xl mx-auto">
+            <div className="grid gap-8 max-w-2xl mx-auto">
               {profileData.offices.map((office) => (
                 <div key={office.id} className="cp-card overflow-hidden flex flex-col justify-between">
                   <div>
