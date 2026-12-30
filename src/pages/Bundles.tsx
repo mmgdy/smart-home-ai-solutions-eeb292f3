@@ -27,6 +27,7 @@ import {
   getBundleProductRefs,
   getBundleSceneMoment,
   normalizeBundles,
+  qualifyBundleDescription,
   syncBundlesWithCatalog,
   type ResolvedBundleEntry,
 } from '@/lib/bundles';
@@ -150,7 +151,7 @@ const Bundles = () => {
       setCartBundle(activeBundle.id);
     }
     toast({
-      title: isRTL ? 'تمت الإضافة للسلة (شامل التركيب مجاناً)' : 'Added to cart (Free Installation included)',
+      title: isRTL ? 'تمت الإضافة للسلة' : 'Added to cart',
       description: isRTL ? `${added} منتج من ${activeBundle.nameAr}` : `${added} items from ${activeBundle.nameEn}`,
     });
     setCustomizeOpen(false);
@@ -188,7 +189,7 @@ const Bundles = () => {
           : ` (${breakdown.unavailableEntries.length} unavailable item(s) omitted)`
         : '';
     toast({
-      title: isRTL ? 'تمت إضافة الباقة (شامل التركيب مجاناً)' : 'Bundle added to cart (Free Installation)',
+      title: isRTL ? 'تمت إضافة الباقة' : 'Bundle added to cart',
       description: (isRTL ? `${total} جهاز من ${bundle.nameAr}` : `${total} devices from ${bundle.nameEn}`) + unavailableNote,
     });
     navigate('/cart');
@@ -246,7 +247,7 @@ const Bundles = () => {
           item: {
             '@type': 'Product',
             name: isRTL ? bundle.nameAr : bundle.nameEn,
-            description: isRTL ? bundle.descAr : bundle.descEn,
+            description: qualifyBundleDescription(isRTL ? bundle.descAr : bundle.descEn, isRTL),
             url: `${bundlesCanonical}#${bundle.id}`,
             offers: {
               '@type': 'Offer',
@@ -288,7 +289,7 @@ const Bundles = () => {
             >
               <Sparkles className="h-4 w-4 text-primary" />
               <span className="text-sm font-medium text-primary">
-                {isRTL ? 'تركيب احترافي مجاناً + ضمان رسمي' : 'FREE Certified Pro Installation + Official Warranty'}
+                {isRTL ? 'تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام' : 'Free installation in Cairo only — terms and conditions apply'}
               </span>
             </motion.div>
             <motion.h1
@@ -308,8 +309,8 @@ const Bundles = () => {
               className="text-muted-foreground max-w-2xl mx-auto"
             >
               {isRTL
-                ? 'باقات منزلية متكاملة بأسعار الكتالوج المباشرة، مع تركيب احترافي معتمد وبرمجة المشاهد مجاناً داخل الباقة.'
-                : 'Visual home packages priced directly from live catalog devices — with FREE certified installation and scene setup included.'}
+                ? 'باقات منزلية متكاملة بأسعار الكتالوج المباشرة. تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام.'
+                : 'Visual home packages priced directly from live catalog devices. Free installation in Cairo only — terms and conditions apply.'}
             </motion.p>
           </div>
 
@@ -378,7 +379,7 @@ const Bundles = () => {
 
                         {bundle.freeInstallation && (
                           <span className="text-[11px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 px-2.5 py-0.5 rounded-full shrink-0">
-                            {isRTL ? 'تركيب مجاني' : 'FREE Install'}
+                            {isRTL ? 'تركيب مجاني في القاهرة فقط' : 'Free install · Cairo only'}
                           </span>
                         )}
                       </div>
@@ -442,8 +443,8 @@ const Bundles = () => {
                                   <GearIcon size={13} strokeWidth={2} />
                                   <span>
                                     {isRTL
-                                      ? `تركيب احترافي مجاناً (وفّر ${formatPrice(freeInstallValue)})`
-                                      : `FREE Pro Installation (save ${formatPrice(freeInstallValue)})`}
+                                      ? `تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام (وفّر ${formatPrice(freeInstallValue)})`
+                                      : `Free installation in Cairo only — terms and conditions apply (save ${formatPrice(freeInstallValue)})`}
                                   </span>
                                 </div>
                               )}
@@ -455,6 +456,10 @@ const Bundles = () => {
                             </div>
                           )}
                         </div>
+
+                        <p className="whitespace-pre-line break-words text-sm leading-relaxed text-muted-foreground" data-testid={`bundle-description-${bundle.id}`}>
+                          {qualifyBundleDescription(isRTL ? bundle.descAr : bundle.descEn, isRTL)}
+                        </p>
 
                         {/* Compact Included-Item Chips */}
                         <div className="flex flex-wrap items-center gap-1.5">

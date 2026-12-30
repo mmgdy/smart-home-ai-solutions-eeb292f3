@@ -8,7 +8,7 @@ const BUNDLE_HIGHLIGHTS = [
   { icon: DoorOpen, en: 'Smart Entry & Locks', ar: 'الدخول الذكي والأقفال' },
   { icon: Lamp, en: 'Scene-Based Lighting', ar: 'إضاءة حسب المشهد' },
   { icon: ShieldCheck, en: 'Official Brand Warranty', ar: 'ضمان العلامة التجارية الرسمي' },
-  { icon: Wrench, en: 'Free Certified Bundle Install', ar: 'تركيب احترافي مجاني مع الباقة' },
+  { icon: Wrench, en: 'Free installation in Cairo only — terms and conditions apply', ar: 'تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام' },
 ];
 
 export function BundlesEcosystemStrip() {

@@ -27,11 +27,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { supabase } from '@/integrations/supabase/client';
-import { fetchHiddenProductIds, filterPublicProducts } from '@/lib/productVisibility';
 import { useToast } from '@/hooks/use-toast';
 import { useSiteInfo } from '@/hooks/useSiteInfo';
 import { useCart } from '@/hooks/useCart';
-import { Product } from '@/types/store';
 import defaultLogoImage from '@/assets/logo.png';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -61,7 +59,8 @@ export function QuoteSummaryWithCart() {
 
   const { 
     rooms, 
-    devices, 
+    devices,
+    catalogProducts,
     quoteNumber,
     quoteDate,
     customerName,
@@ -81,7 +80,7 @@ export function QuoteSummaryWithCart() {
 
   const { isRTL, formatPrice } = useLanguage();
   const { toast } = useToast();
-  const { addItem } = useCart();
+  const { addItem, activeBundleId } = useCart();
   
   const [isSaving, setIsSaving] = useState(false);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
@@ -89,7 +88,7 @@ export function QuoteSummaryWithCart() {
   const [localName, setLocalName] = useState(customerName || '');
   const [localEmail, setLocalEmail] = useState(email || '');
   const [localPhone, setLocalPhone] = useState(phone || '');
-  const [cachedProducts, setCachedProducts] = useState<Record<string, Product>>({});
+  const [isEmailing, setIsEmailing] = useState(false);
   const [logoUrl, setLogoUrl] = useState<string>(defaultLogoImage);
 
   // Fetch logo and live products from database
@@ -107,37 +106,13 @@ export function QuoteSummaryWithCart() {
           setLogoUrl(logoSetting.value);
         }
 
-        // 2. Fetch full product records for cart
-        const productIds = Array.from(new Set(devices.map(d => d.productId)));
-        if (productIds.length > 0) {
-          const [{ data: prods }, hiddenIds] = await Promise.all([
-            supabase
-              .from('products')
-              .select('*')
-              .in('id', productIds)
-              .neq('is_published', false),
-            fetchHiddenProductIds(),
-          ]);
-
-          if (prods) {
-            const map: Record<string, Product> = {};
-            filterPublicProducts(prods as any[], hiddenIds).forEach((p: any) => {
-              map[p.id] = {
-                ...p,
-                images: p.images || [],
-                specifications: p.specifications || {},
-              } as Product;
-            });
-            setCachedProducts(map);
-          }
-        }
       } catch (err) {
         console.error('Error loading quote assets:', err);
       }
     }
 
     loadData();
-  }, [devices]);
+  }, []);
 
   const subtotal = getSubtotal();
   const installationFee = getInstallationFee();
@@ -173,29 +148,22 @@ export function QuoteSummaryWithCart() {
   const handleAddAllToCart = async () => {
     setIsAddingToCart(true);
     try {
+      if (activeBundleId) {
+        toast({title: isRTL ? 'توجد باقة في السلة' : 'A bundle is already in your cart', description: isRTL ? 'أكمل طلب الباقة أو أزلها قبل إضافة المقايسة المخصصة.' : 'Check out or remove your bundle before adding this standalone quotation.', variant:'destructive'});
+        return;
+      }
+      const byId = new Map(catalogProducts.map(p => [p.id, p]));
+      const quantities = new Map<string, number>();
+      devices.forEach(d => quantities.set(d.productId, (quantities.get(d.productId) ?? 0) + d.quantity));
+      for (const [id, quantity] of quantities) {
+        const product = byId.get(id);
+        if (!product || product.stock < quantity) throw new Error('Product unavailable or insufficient stock');
+      }
       let count = 0;
-      devices.forEach((dev) => {
-        const prod = cachedProducts[dev.productId] || ({
-          id: dev.productId,
-          name: dev.productName,
-          slug: dev.productSlug || 'product',
-          price: dev.price,
-          original_price: null,
-          category_id: null,
-          image_url: dev.imageUrl || null,
-          images: dev.imageUrl ? [dev.imageUrl] : [],
-          brand: dev.brand || 'SONOFF',
-          protocol: dev.protocol || null,
-          specifications: {},
-          stock: 15,
-          featured: false,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        } as Product);
-
-        addItem(prod, dev.quantity);
-        count += dev.quantity;
-      });
+      for (const [id, quantity] of quantities) {
+        addItem(byId.get(id)!, quantity);
+        count += quantity;
+      }
 
       toast({
         title: isRTL ? 'تمت الإضافة إلى سلة التسوق!' : 'Added to Cart Successfully!',
@@ -269,6 +237,27 @@ export function QuoteSummaryWithCart() {
       handleWhatsAppShare();
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleEmailQuote = async () => {
+    setIsEmailing(true);
+    try {
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (authError || !user?.email || !user.email_confirmed_at) {
+        toast({ title: isRTL ? 'سجّل الدخول ببريد إلكتروني مؤكد' : 'Sign in with a verified email', description: isRTL ? 'سيتم إرسال العرض إلى بريد حسابك فقط.' : 'Your quotation will be emailed to your verified account address only.' });
+        navigate('/login');
+        return;
+      }
+      const { data, error } = await supabase.functions.invoke('send-quotation', {
+        body: { quoteNumber, language: isRTL ? 'ar' : 'en', devices: devices.map(d => ({ productId: d.productId, quantity: d.quantity, room: d.roomName })) }
+      });
+      if (error || !data?.success) throw new Error('Email delivery request failed');
+      toast({ title: isRTL ? 'تم إرسال العرض إلى بريدك' : 'Quotation emailed', description: user.email });
+    } catch {
+      toast({ title: isRTL ? 'تعذر إرسال العرض' : 'Could not email quotation', description: isRTL ? 'حاول مرة أخرى أو حمل ملف PDF.' : 'Please try again or download the PDF.', variant: 'destructive' });
+    } finally {
+      setIsEmailing(false);
     }
   };
 
@@ -918,6 +907,11 @@ export function QuoteSummaryWithCart() {
                 {isGeneratingPDF ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
                 {isRTL ? 'تحميل PDF' : 'Download PDF'}
               </Button>
+              <Button variant="outline" className="col-span-2 gap-2 h-10 text-xs" disabled={isEmailing || devices.length === 0} onClick={handleEmailQuote}>
+                {isEmailing ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mail className="h-4 w-4" />}
+                {isRTL ? 'أرسل عرض السعر إلى بريدي الإلكتروني' : 'Email me this quotation'}
+              </Button>
+              <p className="col-span-2 text-xs text-muted-foreground">{isRTL ? 'الإرسال إلى البريد الإلكتروني المؤكد لحسابك.' : 'Sends to your verified account email.'}</p>
             </div>
           </motion.div>
 

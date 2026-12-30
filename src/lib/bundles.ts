@@ -480,6 +480,20 @@ export function getBundleCompositionBreakdown(
   };
 }
 
+// Preserve admin descriptions while correcting legacy promotional phrases in public output.
+export function qualifyBundleDescription(description: string, isRTL: boolean): string {
+  const policy = isRTL
+    ? 'تركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام'
+    : 'Free installation in Cairo only — terms and conditions apply';
+  const text = description
+    .replace(/\bfree shipping\s+(?:over|on orders over)\s+(?:EGP\s*)?[\d,]+(?:\s*EGP)?/gi, 'Shipping: EGP 200; free over EGP 50,000')
+    .replace(/(?:\s*[·+&]\s*)?\bfree shipping\b/gi, '')
+    .replace(/(?:\s*[·+&]\s*)?(?:شحن مجاني|الشحن المجاني)(?!\s+(?:فوق|للطلبات))/g, '')
+    .replace(/(?:with |plus |includes? )?(?:free certified installation|free professional installation|free installation included|free installation)(?!\s+in Cairo)/gi, policy)
+    .replace(/(?:شاملة |مع )?(?:التركيب الاحترافي مجاناً|تركيب احترافي مجاني|التركيب مجاناً|تركيب مجاني)(?!\s+في القاهرة)/g, policy);
+  return text.trim();
+}
+
 export const normalizeBundles = (bundles: AdminBundle[]) =>
   bundles.map((bundle) => {
     const def = defaultBundles.find((db) => db.id === bundle.id);

@@ -8,6 +8,8 @@ import { cn } from '@/lib/utils';
 import { Layout } from '@/components/layout/Layout';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/hooks/useCart';
+import { useSiteInfo } from '@/hooks/useSiteInfo';
+import { calculateShippingCost } from '@/lib/shippingCost';
 import { useLanguage } from '@/lib/i18n';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import { CompatibilityCheck } from '@/components/checkout/CompatibilityCheck';
@@ -17,6 +19,8 @@ const Cart = () => {
   const { t, formatPrice, isRTL } = useLanguage();
 
   const total = getTotal();
+  const { get: getInfo } = useSiteInfo();
+  const shippingCost = calculateShippingCost(total, getInfo('service_prices', 'shipping_flat', '200'), getInfo('service_prices', 'shipping_free_threshold', '50000'));
   const isBundleOrder = Boolean(activeBundleId);
   const regularInstallFee = total > 0 ? Math.max(1500, Math.round(total * 0.20)) : 0;
   const { iconRef: checkoutArrowRef, triggerProps: checkoutTrigger } = useAnimatedIconTrigger();
@@ -179,21 +183,21 @@ const Cart = () => {
                         {formatPrice(regularInstallFee)}
                       </span>
                       <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                        {isRTL ? 'مجاناً (عرض الباقة)' : 'FREE (Bundle)'}
+                        {isRTL ? 'مجاناً في القاهرة فقط — تطبق الشروط والأحكام' : 'Free in Cairo only — terms and conditions apply'}
                       </span>
                     </div>
                   </div>
                 )}
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">{t('shipping')}</span>
-                  <span className="font-medium text-foreground">{t('calculatedAtCheckout')}</span>
+                  <span className="font-medium text-foreground">{shippingCost === 0 ? (isRTL ? 'مجاني' : 'Free') : formatPrice(shippingCost)}</span>
                 </div>
 
                 <div className="border-t border-border pt-4">
                   <div className="flex justify-between">
                     <span className="font-display text-lg font-semibold text-foreground">{t('total')}</span>
                     <span className="font-display text-xl font-bold text-foreground">
-                      {formatPrice(total)}
+                      {formatPrice(total + shippingCost)}
                     </span>
                   </div>
                 </div>

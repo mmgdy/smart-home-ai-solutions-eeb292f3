@@ -65,7 +65,7 @@ function drawBackground(isCover = false) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7.5);
     doc.setTextColor(...MUTED);
-    doc.text('Azka Smart Engineering Bureau | Cairo • Dubai | www.azkasmart.com', margin, pageHeight - 7);
+    doc.text('Azka Smart Engineering Bureau | Cairo | www.azkasmart.com', margin, pageHeight - 7);
   }
 }
 
@@ -168,7 +168,7 @@ profile.stats.forEach((st, idx) => {
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(8.5);
 doc.setTextColor(...MUTED);
-doc.text('REGIONAL BUREAUS: Cairo (Tower 4, 90th St) • Dubai (Marina Plaza L24)', margin, 264);
+doc.text('ENGINEERING HQ: Cairo (Tower 4, 90th St)', margin, 264);
 
 doc.setFont('courier', 'normal');
 doc.setFontSize(8);
@@ -531,10 +531,10 @@ curY += 7;
 doc.setFont('helvetica', 'normal');
 doc.setFontSize(8.5);
 doc.setTextColor(...MUTED);
-doc.text('Certified panel pre-wiring workshops and central distribution hubs in Egypt and UAE.', margin, curY);
+doc.text('Certified panel pre-wiring workshop and central distribution hub in Cairo.', margin, curY);
 
 curY += 10;
-// 2 Offices
+// Verified offices from companyProfile.json
 const offH = 58;
 profile.offices.forEach((off, idx) => {
   const oy = curY + idx * (offH + 8);
