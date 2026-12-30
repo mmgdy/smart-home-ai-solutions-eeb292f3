@@ -40,7 +40,7 @@ import { buildBreadcrumbSchema, SITE_URL } from '@/lib/aeo';
 import { getCategoryAeo } from '@/lib/aeoContent';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { supabase } from '@/integrations/supabase/client';
-import { Product, Category } from '@/types/store';
+import { Category } from '@/types/store';
 import { useLanguage } from '@/lib/i18n';
 import { normalizeBrand } from '@/lib/brands';
 import {
@@ -48,7 +48,8 @@ import {
   getPublicShopCategories,
   sortCategories,
 } from '@/lib/categories';
-import { fetchHiddenProductIds, filterPublicProducts } from '@/lib/productVisibility';
+import { useCatalogIndex } from '@/hooks/usePublicCatalog';
+import { matchCatalog, readCatalogFilters } from '@/lib/catalogSearch';
 import { SMART_ROOMS, isRoomId, matchesProductRoom, type RoomId } from '@/lib/rooms';
 import { cn } from '@/lib/utils';
 
@@ -88,7 +89,8 @@ const Products = () => {
   );
   const [filters, setFilters] = useState<FilterState>({
     ...defaultFilters,
-    priceRange: [0, 150000],
+    priceRange: [readCatalogFilters(searchParams).minPrice ?? 0, readCatalogFilters(searchParams).maxPrice ?? 150000],
+    brands: searchParams.getAll('brand').filter(Boolean),
   });
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(32);
@@ -97,17 +99,17 @@ const Products = () => {
   const { iconRef: filterIconRef, triggerProps: filterTrigger } = useAnimatedIconTrigger();
 
   useEffect(() => {
+    setSearch(searchParams.get('q') || '');
+    setSelectedCategory(searchParams.get('category'));
     const paramRoom = searchParams.get('room');
     setSelectedRoom(isRoomId(paramRoom) ? paramRoom : null);
     const paramProto = searchParams.get('protocol')?.toLowerCase();
-    if (isQuickProtoId(paramProto)) {
-      setQuickProtocol(paramProto);
-    }
+    setQuickProtocol(isQuickProtoId(paramProto) ? paramProto : null);
   }, [searchParams]);
 
   useEffect(() => {
     setVisibleCount(32);
-  }, [selectedCategory, selectedRoom, quickProtocol, search, filters.brands, filters.protocols, filters.availability, filters.sortBy]);
+  }, [selectedCategory, selectedRoom, quickProtocol, search, filters.brands, filters.protocols, filters.availability, filters.sortBy, filters.priceRange]);
 
   const { data: rawCategories } = useQuery({
     queryKey: ['categories'],
@@ -124,47 +126,13 @@ const Products = () => {
     },
   });
 
-  const { data: hiddenIds, isLoading: hiddenLoading } = useQuery({
-    queryKey: ['hidden-product-ids'],
-    queryFn: fetchHiddenProductIds,
-    staleTime: 60 * 1000,
-  });
-
-  const { data: rawProducts, isLoading: productsLoading, isError: productsError, refetch: refetchProducts } = useQuery({
-    queryKey: ['products'],
-    staleTime: 60 * 1000,
-    retry: maintenanceEnabled ? false : 3,
-    queryFn: async () => {
-      const pageSize = 1000;
-      const rows: any[] = [];
-      for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabase
-          .from('products')
-          .select('id, name, slug, brand, price, original_price, stock, featured, protocol, image_url, images, category_id, created_at, is_published, description, categories(id, name, slug)')
-          .is('parent_id', null)
-          .neq('is_published', false)
-          .order('featured', { ascending: false })
-          .range(from, from + pageSize - 1);
-        if (error) throw error;
-        rows.push(...(data ?? []));
-        if (!data || data.length < pageSize) break;
-      }
-      return rows;
-    },
-  });
-
-  const isLoading = productsLoading || hiddenLoading;
-
-  const products = useMemo<Product[]>(() => {
-    if (!rawProducts || hiddenIds === undefined) return [];
-    return filterPublicProducts(rawProducts as any[], hiddenIds)
-      .map((p) => ({
-        ...p,
-        brand: normalizeBrand(p.brand),
-        category: p.categories || p.category,
-        images: Array.isArray(p.images) && p.images.length > 0 ? p.images : p.image_url ? [p.image_url] : [],
-      })) as Product[];
-  }, [rawProducts, hiddenIds]);
+  const {
+    data: products = [],
+    index: catalogIndex,
+    isLoading,
+    isError: productsError,
+    refetch: refetchProducts,
+  } = useCatalogIndex({ retry: maintenanceEnabled ? false : 3 });
 
   // Public shop category filter: ONLY active categories (never Uncategorized) with >= 1 published product, in sort_order
   const categories = useMemo(
@@ -187,8 +155,9 @@ const Products = () => {
 
   const maxPrice = useMemo(() => {
     if (!products) return 150000;
-    return Math.max(...products.map((p) => p.price), 150000);
-  }, [products]);
+    const urlRange = readCatalogFilters(searchParams);
+    return Math.max(...products.map((p) => p.price), 150000, urlRange.minPrice ?? 0, urlRange.maxPrice ?? 0);
+  }, [products, searchParams]);
 
   // Category product counts for visual category tiles
   const categoryCounts = useMemo(() => {
@@ -265,16 +234,11 @@ const Products = () => {
       }
     }
 
-    // Text search
-    if (search) {
-      const searchLower = search.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.name.toLowerCase().includes(searchLower) ||
-          p.description?.toLowerCase().includes(searchLower) ||
-          p.brand?.toLowerCase().includes(searchLower) ||
-          p.protocol?.toLowerCase().includes(searchLower)
-      );
+    // Same bilingual / fuzzy relevance ranking used by the homepage suggestions.
+    if (search.trim()) {
+      const selected = new Set(result.map(p => p.id));
+      result = matchCatalog(catalogIndex, search).matches
+        .map(hit => hit.product).filter(p => selected.has(p.id));
     }
 
     // Price range
@@ -328,12 +292,48 @@ const Products = () => {
         break;
       case 'featured':
       default:
-        result.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
+        if (!search.trim()) result.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
         break;
     }
 
     return result;
-  }, [products, rawCategories, categories, search, selectedCategory, selectedRoom, quickProtocol, filters]);
+  }, [products, catalogIndex, rawCategories, search, selectedCategory, selectedRoom, quickProtocol, filters]);
+
+  const urlBrandKey = searchParams.getAll('brand').filter(Boolean).join('\0');
+  const urlPrices = readCatalogFilters(searchParams);
+  const minUrlPrice = urlPrices.minPrice;
+  const maxUrlPrice = urlPrices.maxPrice;
+  useEffect(() => {
+    const nextBrands = urlBrandKey ? urlBrandKey.split('\0') : [];
+    const nextRange: [number, number] = [minUrlPrice ?? 0, maxUrlPrice ?? maxPrice];
+    setFilters(previous => ({
+      ...previous, brands: nextBrands, priceRange: nextRange,
+    }));
+  }, [urlBrandKey, minUrlPrice, maxUrlPrice, maxPrice]);
+
+  const handleFiltersChange = useCallback((next: FilterState) => {
+    setFilters(next);
+    setSearchParams(prev => {
+      const params = new URLSearchParams(prev);
+      params.delete('brand');
+      next.brands.forEach(brand => params.append('brand', brand));
+      if (next.priceRange[0] > 0) params.set('minPrice', String(next.priceRange[0]));
+      else params.delete('minPrice');
+      if (next.priceRange[1] < maxPrice) params.set('maxPrice', String(next.priceRange[1]));
+      else params.delete('maxPrice');
+      return params;
+    }, { replace: true });
+  }, [maxPrice, setSearchParams]);
+
+  const handleQuickProtocolChange = useCallback((next: QuickProtoId | null) => {
+    setQuickProtocol(next);
+    setSearchParams(prev => {
+      const params = new URLSearchParams(prev);
+      if (next) params.set('protocol', next);
+      else params.delete('protocol');
+      return params;
+    });
+  }, [setSearchParams]);
 
   const handleRoomChange = useCallback((roomId: RoomId | null) => {
     setSelectedRoom(roomId);
@@ -368,9 +368,9 @@ const Products = () => {
   const handleSearchChange = useCallback((value: string) => {
     setSearch(value);
     if (value) {
-      setSearchParams((prev) => { prev.set('q', value); return prev; });
+      setSearchParams((prev) => { prev.set('q', value); return prev; }, { replace: true });
     } else {
-      setSearchParams((prev) => { prev.delete('q'); return prev; });
+      setSearchParams((prev) => { prev.delete('q'); return prev; }, { replace: true });
     }
   }, [setSearchParams]);
 
@@ -393,6 +393,10 @@ const Products = () => {
       prev.delete('q');
       prev.delete('category');
       prev.delete('room');
+      prev.delete('protocol');
+      prev.delete('brand');
+      prev.delete('minPrice');
+      prev.delete('maxPrice');
       return prev;
     });
   }, [maxPrice, setSearchParams]);
@@ -573,7 +577,7 @@ const Products = () => {
 
                       <ProductFilters
                         filters={filters}
-                        onFiltersChange={setFilters}
+                        onFiltersChange={handleFiltersChange}
                         availableBrands={availableBrands}
                         availableProtocols={availableProtocols}
                         maxPrice={maxPrice}
@@ -628,7 +632,7 @@ const Products = () => {
                     type="button"
                     dir="ltr"
                     aria-pressed={active}
-                    onClick={() => setQuickProtocol(active ? null : proto)}
+                    onClick={() => handleQuickProtocolChange(active ? null : proto)}
                     className={cn(
                       'inline-flex items-center min-h-[44px] lg:min-h-[34px] px-3 rounded-full border text-xs font-semibold whitespace-nowrap shrink-0 transition-colors',
                       active
@@ -687,7 +691,7 @@ const Products = () => {
               {/* Filters */}
               <ProductFilters
                 filters={filters}
-                onFiltersChange={setFilters}
+                onFiltersChange={handleFiltersChange}
                 availableBrands={availableBrands}
                 availableProtocols={availableProtocols}
                 maxPrice={maxPrice}
@@ -722,7 +726,7 @@ const Products = () => {
                     </Button>
                   )}
                   {quickProtocol && (
-                    <Button variant="secondary" size="sm" className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7" onClick={() => setQuickProtocol(null)}>
+                    <Button variant="secondary" size="sm" className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7" onClick={() => handleQuickProtocolChange(null)}>
                       {quickProtocol === 'matter' ? 'Matter' : quickProtocol === 'zigbee' ? 'Zigbee' : 'Wi-Fi'}
                       <X className="h-3.5 w-3.5" />
                     </Button>
@@ -739,7 +743,7 @@ const Products = () => {
                       variant="secondary"
                       size="sm"
                       className="gap-1.5 min-h-[44px] lg:min-h-[28px] lg:h-7"
-                      onClick={() => setFilters((f) => ({ ...f, brands: f.brands.filter((b) => b !== brand) }))}
+                      onClick={() => handleFiltersChange({ ...filters, brands: filters.brands.filter(b => b !== brand) })}
                     >
                       {brand}
                       <X className="h-3.5 w-3.5" />

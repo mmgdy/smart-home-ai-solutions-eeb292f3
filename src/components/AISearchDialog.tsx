@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Search, Sparkles, Loader2, X, ExternalLink, Bot, User } from 'lucide-react';
+import { Search, Sparkles, Loader2, X, Bot, User } from 'lucide-react';
 import MagnifierIcon from '@/components/icons/magnifier-icon';
 import ArrowNarrowRightIcon from '@/components/icons/arrow-narrow-right-icon';
 import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
@@ -11,7 +11,9 @@ import { cn } from '@/lib/utils';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
+import { answerCatalogueQuestion } from '@/lib/advisorCatalogClient';
+import { AdvisorProductCards } from '@/components/products/AdvisorProductCards';
 import {
   ADVISOR_MODEL_TAG,
   extractProductSlugsFromMarkdown,
@@ -19,54 +21,12 @@ import {
   isLegacyFallbackResponse,
   normalizeAssistantLinks,
 } from '@/lib/smartAdvisorClient';
-import { fetchHiddenProductIds, isProductHidden } from '@/lib/productVisibility';
 
-type Msg = { role: 'user' | 'assistant'; content: string };
-
-function SearchProductMiniCard({ slug, onNavigate }: { slug: string; onNavigate: () => void }) {
-  const { formatPrice } = useLanguage();
-  const { data: product } = useQuery({
-    queryKey: ['ai-product-card', slug],
-    queryFn: async () => {
-      const [{ data }, hiddenIds] = await Promise.all([
-        supabase
-          .from('products')
-          .select('id, name, price, image_url, slug, is_published')
-          .eq('slug', slug)
-          .maybeSingle(),
-        fetchHiddenProductIds(),
-      ]);
-      if (!data || isProductHidden(data as any, hiddenIds)) return null;
-      return data;
-    },
-    staleTime: 60_000,
-  });
-  if (!product) return null;
-  return (
-    <Link
-      to={`/products/${product.slug}`}
-      onClick={onNavigate}
-      className="flex items-center gap-3 p-2 rounded-xl border border-border bg-background hover:border-primary/50 transition-colors"
-    >
-      <img
-        src={product.image_url || '/placeholder.svg'}
-        alt={product.name}
-        loading="lazy"
-        decoding="async"
-        className="w-12 h-12 rounded-lg object-contain p-1 flex-shrink-0 bg-muted/30 border border-border/40"
-        onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/placeholder.svg'; }}
-      />
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold truncate">{product.name}</p>
-        <p className="text-xs font-bold text-primary">{formatPrice(product.price)}</p>
-      </div>
-      <ExternalLink className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-    </Link>
-  );
-}
+type Msg = { role: 'user' | 'assistant'; content: string; productSlugs?: string[] };
 
 export function AISearchDialog() {
   const { isRTL } = useLanguage();
+  const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -105,6 +65,11 @@ export function AISearchDialog() {
     setMessages(nextHistory);
 
     try {
+      const catalogueReply = await answerCatalogueQuestion(queryClient, text, isRTL, [...messages].reverse().find(m => m.role === "user")?.content);
+      if (catalogueReply) {
+        setMessages(prev => [...prev.slice(0, -1), { role: 'assistant', ...catalogueReply }]);
+        return;
+      }
       const { data: sess } = await supabase.auth.getSession();
       const accessToken = sess.session?.access_token ?? SUPABASE_PUBLISHABLE_KEY;
       let resp = await fetch('/api/smart-home-consultant', {
@@ -181,7 +146,7 @@ export function AISearchDialog() {
 
       // If the remote edge function returned an older generic template, upgrade it with smart grounded advice
       if (!acc.trim() || isLegacyFallbackResponse(acc)) {
-        const smartText = await generateSmartClientAdvice(text, isRTL);
+        const smartText = await generateSmartClientAdvice(text, isRTL, [...messages, { role: 'user', content: text }]);
         setMessages((prev) => {
           const arr = [...prev];
           arr[arr.length - 1] = { role: 'assistant', content: smartText };
@@ -190,7 +155,7 @@ export function AISearchDialog() {
       }
     } catch {
       try {
-        const smartText = await generateSmartClientAdvice(text, isRTL);
+        const smartText = await generateSmartClientAdvice(text, isRTL, [...messages, { role: 'user', content: text }]);
         setMessages((prev) => {
           const arr = [...prev];
           arr[arr.length - 1] = { role: 'assistant', content: smartText };
@@ -222,7 +187,7 @@ export function AISearchDialog() {
         size="icon"
         className="h-11 w-11 xl:h-9 xl:w-9 rounded-full hover:bg-foreground/5 relative shrink-0"
         onClick={() => setOpen(true)}
-        aria-label="AI Search"
+        aria-label={isRTL ? 'مستشار أزكا الذكي' : 'Azka AI Advisor'}
         {...searchTrigger}
       >
         <MagnifierIcon ref={searchIconRef} size={17} strokeWidth={2} />
@@ -243,7 +208,7 @@ export function AISearchDialog() {
               <div className="flex items-center gap-1.5 text-primary">
                 <Sparkles className="h-4 w-4" />
                 <span className="text-xs font-semibold uppercase tracking-wider">
-                  {isRTL ? 'بحث ومستشار بالذكاء الاصطناعي' : 'AI Smart Search'}
+                  {isRTL ? 'مستشار أزكا الذكي' : 'Azka AI Advisor'}
                 </span>
               </div>
               <div className="flex-1" />
@@ -326,9 +291,10 @@ function MessageBubble({
   isStreaming: boolean;
   onClose: () => void;
 }) {
+  const { isRTL } = useLanguage();
   const isUser = msg.role === 'user';
   const normalizedContent = normalizeAssistantLinks(msg.content);
-  const slugs = !isUser && !isStreaming ? extractProductSlugsFromMarkdown(normalizedContent) : [];
+  const slugs = !isUser && !isStreaming ? (msg.productSlugs ?? extractProductSlugsFromMarkdown(normalizedContent)) : [];
 
   return (
     <div className={cn('flex gap-2.5', isUser ? 'justify-end' : 'justify-start')}>
@@ -339,7 +305,7 @@ function MessageBubble({
       )}
       <div
         className={cn(
-          'max-w-[88%] rounded-2xl px-4 py-3 text-sm shadow-sm',
+          'min-w-0 max-w-[88%] rounded-2xl px-3 sm:px-4 py-3 text-sm shadow-sm [overflow-wrap:anywhere]',
           isUser
             ? 'bg-primary text-primary-foreground whitespace-pre-wrap'
             : 'bg-muted/80 border border-border/50 text-foreground',
@@ -371,7 +337,7 @@ function MessageBubble({
                           onClick={onClose}
                           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary font-semibold no-underline transition-colors"
                         >
-                          🛒 {children}
+                          {/^\/products\//i.test(cleanHref) ? (isRTL ? 'عرض المنتج' : 'View product') : children}
                         </Link>
                       );
                     }
@@ -386,13 +352,7 @@ function MessageBubble({
                 {normalizedContent}
               </ReactMarkdown>
             </div>
-            {slugs.length > 0 && (
-              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {slugs.slice(0, 4).map((slug) => (
-                  <SearchProductMiniCard key={slug} slug={slug} onNavigate={onClose} />
-                ))}
-              </div>
-            )}
+            <AdvisorProductCards slugs={slugs} onNavigate={onClose} />
           </>
         )}
       </div>

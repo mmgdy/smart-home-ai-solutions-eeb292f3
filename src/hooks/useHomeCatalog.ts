@@ -1,9 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { usePublicCatalog } from '@/hooks/usePublicCatalog';
 import { supabase } from '@/integrations/supabase/client';
 import type { Product } from '@/types/store';
-import { normalizeBrand } from '@/lib/brands';
-import { fetchHiddenProductIds, filterPublicProducts } from '@/lib/productVisibility';
 import {
   defaultBundles,
   getBundleProductRefs,
@@ -14,49 +12,12 @@ import {
 export type SyncedBundle = ReturnType<typeof normalizeBundles>[number];
 
 export function useHomeCatalog() {
-  const { data: hiddenIds, isLoading: hiddenLoading } = useQuery({
-    queryKey: ['hidden-product-ids'],
-    queryFn: fetchHiddenProductIds,
-    staleTime: 60 * 1000,
-  });
-
   const {
-    data: rawProducts,
+    data: products = [],
     isLoading: productsLoading,
     isError: productsError,
     refetch: refetchProducts,
-  } = useQuery({
-    queryKey: ['homepage-live-products'],
-    staleTime: 60 * 1000,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('products')
-        .select(
-          'id, name, slug, brand, price, original_price, stock, featured, protocol, image_url, images, category_id, description, description_ar, is_published, categories(id, name, slug)',
-        )
-        .is('parent_id', null)
-        .neq('is_published', false)
-        .order('featured', { ascending: false })
-        .range(0, 999);
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  const products = useMemo<Product[]>(() => {
-    if (!rawProducts || hiddenIds === undefined) return [];
-    return filterPublicProducts(rawProducts as any[], hiddenIds).map((p) => ({
-      ...p,
-      brand: normalizeBrand(p.brand),
-      category: p.categories || p.category,
-      images:
-        Array.isArray(p.images) && p.images.length > 0
-          ? p.images
-          : p.image_url
-            ? [p.image_url]
-            : [],
-    })) as Product[];
-  }, [rawProducts, hiddenIds]);
+  } = usePublicCatalog();
 
   const [bundles, setBundles] = useState<SyncedBundle[]>(() =>
     normalizeBundles(defaultBundles),
@@ -140,7 +101,7 @@ export function useHomeCatalog() {
 
   return {
     products,
-    isLoadingProducts: productsLoading || hiddenLoading,
+    isLoadingProducts: productsLoading,
     productsError,
     refetchProducts,
     bundles,

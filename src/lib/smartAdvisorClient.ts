@@ -1,3 +1,4 @@
+import { scrubSupplierNames } from "../../supabase/functions/_shared/catalog-grounding";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/integrations/supabase/config";
 import {
   ADVISOR_MODEL_TAG,
@@ -33,7 +34,7 @@ export function normalizeAssistantLinks(text: string): string {
   const upgraded = text
     .replace(/https?:\/\/azkasmart\.com(\/[^\s)\]]*)/gi, `${SITE_BASE_URL}$1`)
     .replace(/\]\(\/products\/([^)?#\s]+)\)/gi, `](${SITE_BASE_URL}/products/$1)`);
-  return formatConsultantMarkdown(enforceNoBrokenProductLinks(upgraded));
+  return formatConsultantMarkdown(enforceNoBrokenProductLinks(scrubSupplierNames(upgraded)));
 }
 
 /** Extract unique /products/<slug> values from assistant markdown (full URLs or markdown links) */

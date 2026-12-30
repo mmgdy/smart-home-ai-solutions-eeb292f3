@@ -1,6 +1,6 @@
 import { Helmet } from 'react-helmet-async';
 import { Layout } from '@/components/layout/Layout';
-import { Bot, Send, User, Sparkles, Loader2, Volume2, VolumeX, ExternalLink, Square } from 'lucide-react';
+import { Bot, Send, User, Sparkles, Loader2, Volume2, VolumeX, Square } from 'lucide-react';
 import { useLanguage } from '@/lib/i18n';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { Button } from '@/components/ui/button';
@@ -20,8 +20,9 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Link, useLocation } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { supabase } from '@/integrations/supabase/client';
+import { useQueryClient } from '@tanstack/react-query';
+import { answerCatalogueQuestion } from '@/lib/advisorCatalogClient';
+import { AdvisorProductCards } from '@/components/products/AdvisorProductCards';
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '@/integrations/supabase/config';
 import {
   ADVISOR_MODEL_TAG,
@@ -30,51 +31,11 @@ import {
   isLegacyFallbackResponse,
   normalizeAssistantLinks,
 } from '@/lib/smartAdvisorClient';
-import { fetchHiddenProductIds, isProductHidden } from '@/lib/productVisibility';
 
-type Message = { role: 'user' | 'assistant'; content: string };
+type Message = { role: 'user' | 'assistant'; content: string; productSlugs?: string[] };
 
 const LOCAL_ADVISOR_URL = '/api/smart-home-consultant';
 const EDGE_CHAT_URL = `${SUPABASE_URL}/functions/v1/smart-home-consultant`;
-
-function ProductMiniCard({ slug }: { slug: string }) {
-  const { formatPrice } = useLanguage();
-  const { data: product } = useQuery({
-    queryKey: ['ai-product-card', slug],
-    queryFn: async () => {
-      const [{ data }, hiddenIds] = await Promise.all([
-        supabase
-          .from('products')
-          .select('id, name, price, image_url, slug, is_published')
-          .eq('slug', slug)
-          .maybeSingle(),
-        fetchHiddenProductIds(),
-      ]);
-      if (!data || isProductHidden(data as any, hiddenIds)) return null;
-      return data;
-    },
-    staleTime: 60_000,
-  });
-  if (!product) return null;
-  return (
-    <Link
-      to={`/products/${product.slug}`}
-      className="flex items-center gap-2.5 sm:gap-3 p-2 rounded-xl border border-border bg-background hover:border-primary/50 transition-colors min-w-0 max-w-full overflow-hidden"
-    >
-      <img
-        src={product.image_url || '/placeholder.svg'}
-        alt={product.name}
-        className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl object-contain p-1 flex-shrink-0 bg-muted/30 border border-border/40"
-        onError={(e) => { (e.currentTarget as HTMLImageElement).src = '/placeholder.svg'; }}
-      />
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold truncate">{product.name}</p>
-        <p className="text-sm font-bold text-primary">{formatPrice(product.price)}</p>
-      </div>
-      <ExternalLink className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-    </Link>
-  );
-}
 
 const SUGGESTED_EN = [
   "I want to make my 3-bedroom apartment smart",
@@ -92,6 +53,7 @@ const SUGGESTED_AR = [
 
 const AIConsultant = () => {
   const { isRTL } = useLanguage();
+  const queryClient = useQueryClient();
   const { get: getInfo } = useSiteInfo();
   const rawWa = (getInfo('contact', 'whatsapp', '201501896456') || '201501896456').replace(/\D/g, '');
   const whatsappNumber = rawWa.startsWith('0') ? '2' + rawWa : (rawWa || '201501896456');
@@ -133,6 +95,12 @@ const AIConsultant = () => {
   const streamChat = useCallback(async (userMessages: Message[]) => {
     const lastUser = [...userMessages].reverse().find((m) => m.role === "user");
     const userPrompt = lastUser?.content ?? "";
+
+    const catalogueReply = await answerCatalogueQuestion(queryClient, userPrompt, isRTL, userMessages.filter(m => m.role === "user").slice(-2, -1)[0]?.content);
+    if (catalogueReply) {
+      setMessages(prev => [...prev, { role: 'assistant', ...catalogueReply }]);
+      return catalogueReply.content;
+    }
 
     const tryStreamEndpoint = async (endpointUrl: string): Promise<string | null> => {
       const resp = await fetch(endpointUrl, {
@@ -254,7 +222,7 @@ const AIConsultant = () => {
     }
 
     return assistantContent;
-  }, [isRTL, whatsappNumber]);
+  }, [isRTL, whatsappNumber, queryClient]);
 
   const handleSend = async (text?: string) => {
     const messageText = text || input.trim();
@@ -405,7 +373,7 @@ const AIConsultant = () => {
                                       if (cleanHref.startsWith('/')) {
                                         return (
                                           <Link to={cleanHref} className="inline px-1.5 py-0.5 rounded-md bg-primary/10 hover:bg-primary/20 text-primary font-semibold no-underline transition-colors break-words [overflow-wrap:anywhere]">
-                                            🛒 {children}
+                                            {/^\/products\//i.test(cleanHref) ? (isRTL ? 'عرض المنتج' : 'View product') : children}
                                           </Link>
                                         );
                                       }
@@ -475,16 +443,10 @@ const AIConsultant = () => {
                                 </button>
                               );
                             })()}
-                            {/* Product image cards for /products/slug links in completed messages */}
-                            {message.role === 'assistant' && !(isLoading && i === messages.length - 1) && (() => {
-                              const slugs = extractProductSlugsFromMarkdown(message.content);
-                              if (!slugs.length) return null;
-                              return (
-                                <div className="mt-3 grid grid-cols-1 gap-2 min-w-0">
-                                  {slugs.slice(0, 5).map(slug => <ProductMiniCard key={slug} slug={slug} />)}
-                                </div>
-                              );
-                            })()}
+                            {/* Structured catalogue results never depend on LLM markdown; existing advice links are validated, too. */}
+                            {message.role === 'assistant' && !(isLoading && i === messages.length - 1) && (
+                              <AdvisorProductCards slugs={message.productSlugs ?? extractProductSlugsFromMarkdown(message.content)} />
+                            )}
                           </div>
                           {message.role === 'user' && (
                             <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-primary flex items-center justify-center flex-shrink-0">
