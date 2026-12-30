@@ -475,3 +475,25 @@ test('live retry checks the merchant first and never replays a create', async ()
     if (data.items.length) assert.equal(result.alreadySynced, true);
   }
 });
+
+test('Egypt uses production for legacy settings and pauses creates in Test Mode', async () => {
+  const previous = process.env.SIDEUP_API_BASE_URL;
+  try {
+    for (const base of ['', 'portal.beta.eg.sideup.co', 'https://portal.eg.sideup.co/api/merchants/']) {
+      process.env.SIDEUP_API_BASE_URL = base;
+      assert.equal(readSideUpRuntimeEnv().baseUrl, 'https://portal.eg.sideup.co/api/merchants');
+      const db = mockDb();
+      let requests = 0;
+      const result = await syncOrderToSideUp(db, db.order.id, {
+        fetchImpl: async () => { requests++; throw new Error('Unexpected request'); },
+      });
+      assert.equal(result.code, 'production_requires_live_mode');
+      assert.equal(requests, 0);
+    }
+    process.env.SIDEUP_API_BASE_URL = 'https://merchant.example.invalid';
+    assert.throws(() => readSideUpRuntimeEnv(), /Unexpected SideUp/);
+  } finally {
+    if (previous === undefined) delete process.env.SIDEUP_API_BASE_URL;
+    else process.env.SIDEUP_API_BASE_URL = previous;
+  }
+});

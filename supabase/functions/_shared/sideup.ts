@@ -12,7 +12,9 @@ import type {
   ResolvedSideUpArea,
 } from "./sideup-areas.ts";
 
+// Keep the beta-only guard in sideup-sync pinned to the old endpoint.
 export const DEFAULT_SIDEUP_EG_BASE_URL = "https://portal.beta.eg.sideup.co/api/merchants";
+const PRODUCTION_SIDEUP_EG_BASE_URL = "https://portal.eg.sideup.co/api/merchants";
 export const MAX_SIDEUP_RETRY_ATTEMPTS = 5;
 import { auditSideUpRequest, auditSideUpResponse, maskSideUpText, sideUpFieldErrors, sideUpResponseMessage } from "./sideup-audit.ts";
 
@@ -35,17 +37,24 @@ function getEnvVar(name: string): string {
 }
 
 export function readSideUpRuntimeEnv(overrides?: Partial<SideUpRuntimeEnv>): SideUpRuntimeEnv {
-  const rawBase = overrides?.baseUrl ?? (getEnvVar("SIDEUP_API_BASE_URL") || DEFAULT_SIDEUP_EG_BASE_URL);
+  const rawBase = overrides?.baseUrl ?? (getEnvVar("SIDEUP_API_BASE_URL") || PRODUCTION_SIDEUP_EG_BASE_URL);
   const base = rawBase.trim();
   const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(base) ? base : `https://${base}`);
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash ||
       !["", "/api", "/api/merchants"].includes(url.pathname.replace(/\/+$/, ""))) {
     throw new Error("SideUp requires an HTTPS Merchant API base URL");
   }
+  let baseUrl = `${url.origin}/api/merchants`;
+  // Migrate the legacy Egypt beta setting. Only internal tests inject a URL.
+  // The persisted test_mode flag still pauses all production creates.
+  if (overrides?.baseUrl === undefined) {
+    if (baseUrl === DEFAULT_SIDEUP_EG_BASE_URL) baseUrl = PRODUCTION_SIDEUP_EG_BASE_URL;
+    if (baseUrl !== PRODUCTION_SIDEUP_EG_BASE_URL) throw new Error("Unexpected SideUp Egypt API host");
+  }
   return {
     email: (overrides?.email ?? getEnvVar("SIDEUP_EMAIL")).trim(),
     password: (overrides?.password ?? getEnvVar("SIDEUP_PASSWORD")).trim(),
-    baseUrl: `${url.origin}/api/merchants`,
+    baseUrl,
   };
 }
 
