@@ -91,8 +91,8 @@ export const TrustAndStats = () => {
             </h2>
             <p className="text-xs sm:text-sm text-slate-300">
               {isRTL
-                ? 'ابدأ بخطة ذكية على مقاس غرفك، أو اختار باقة جاهزة بالتركيب المجاني، أو ابعتلنا على واتساب.'
-                : 'Start a room plan in two minutes, pick a ready package with free installation, or message our New Cairo team.'}
+                ? 'ابدأ بخطة ذكية على مقاس غرفك، أو اختار باقة جاهزة بتركيب مجاني في القاهرة فقط — تطبق الشروط والأحكام، أو ابعتلنا على واتساب.'
+                : 'Start a room plan in two minutes, pick a ready package with free installation in Cairo only — terms and conditions apply — or message our New Cairo team.'}
             </p>
           </div>
 
