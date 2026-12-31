@@ -191,7 +191,7 @@ export function resolveHotspotTarget(
       isProduct: false,
       product: null,
       previewProduct: bundlePreview ?? null,
-      priceEgp: bundlesSettled && matchedBundle ? matchedBundle.priceEgp : null,
+      priceEgp: bundlesSettled && matchedBundle?.liveTotalVerified ? matchedBundle.priceEgp : null,
       inStock: true,
       benefit: isRTL ? spot.benefitAr : spot.benefitEn,
       ctaLabel: isRTL ? spot.ctaLabelAr : spot.ctaLabelEn,

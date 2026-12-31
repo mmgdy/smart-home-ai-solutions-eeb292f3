@@ -41,13 +41,13 @@ export function AIRoomPlannerStrip() {
       noteEn: 'Ready to add to cart in EGP — no waiting days for a callback.',
       noteAr: 'جاهزة للسلة فوراً بالجنيه المصري من غير انتظار مكالمات.',
       badgeEn:
-        bundlesSettled && studioBundle
+        bundlesSettled && studioBundle?.liveTotalVerified
           ? `Kits from ${formatPrice(studioBundle.priceEgp)}`
-          : 'Live EGP Prices',
+          : 'Room plan',
       badgeAr:
-        bundlesSettled && studioBundle
+        bundlesSettled && studioBundle?.liveTotalVerified
           ? `تبدأ من ${formatPrice(studioBundle.priceEgp)}`
-          : 'أسعار مباشرة',
+          : 'خطة الغرفة',
     },
   ];
 
