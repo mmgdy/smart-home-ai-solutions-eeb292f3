@@ -1,3 +1,4 @@
+import { BackupCatalogue } from '@/components/products/BackupCatalogue';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -132,7 +133,7 @@ const Products = () => {
     isLoading,
     isError: productsError,
     refetch: refetchProducts,
-  } = useCatalogIndex({ retry: maintenanceEnabled ? false : 3 });
+  } = useCatalogIndex({ retry: maintenanceEnabled ? false : 1 });
 
   // Public shop category filter: ONLY active categories (never Uncategorized) with >= 1 published product, in sort_order
   const categories = useMemo(
@@ -428,6 +429,8 @@ const Products = () => {
       ? [{ name: categoryNameForDisplay, url: canonicalUrl }]
       : []),
   ]);
+
+  if (productsError && !products.length) return <BackupCatalogue retry={() => { void refetchProducts(); }} />;
 
   return (
     <>
