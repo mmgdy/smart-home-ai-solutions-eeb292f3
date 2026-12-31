@@ -1,11 +1,55 @@
 """Public guest-only checks. No user input, auth, payment session or order writes."""
-import hashlib, re, sys
+import hashlib, os, re, sys
+from http.client import HTTPSConnection
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 from deploy import DIGEST, URL
+
+def report(markdown):
+    if os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'],'a',encoding='utf-8') as target:
+            print(markdown,file=target)
+    print(markdown)
+
+def preflight():
+    # Use only the public app key. Do not request any order, account or settings values.
+    config = (Path(__file__).resolve().parents[2]/'src/integrations/supabase/config.ts').read_text()
+    key = re.search(r"DEFAULT_SUPABASE_PUBLISHABLE_KEY\s*=\s*'([^']+)'",config)[1]
+    routes = [
+        ('Catalogue read','GET','/rest/v1/products?select=slug&is_published=eq.true&limit=1'),
+        ('Payment settings read','GET','/rest/v1/site_info?select=section&section=eq.payment&limit=1'),
+        ('Auth service','GET','/auth/v1/health'),
+        ('Admin sign-in preflight','OPTIONS','/functions/v1/admin-auth'),
+        ('Order API preflight','OPTIONS','/rest/v1/orders'),
+        ('Order items preflight','OPTIONS','/rest/v1/order_items'),
+        ('XPay session preflight','OPTIONS','/functions/v1/xpay-checkout'),
+        ('Receipt storage','GET','/storage/v1/status'),
+    ]
+    report('## Service checks\n\nOnly GET and OPTIONS requests were made. A successful preflight does not prove that an order or login would succeed.\n\n| Service | Result |\n|---|---|')
+    for name,method,path in routes:
+        conn=HTTPSConnection('djsibxhkfvwtjzvnjmhp.supabase.co',timeout=6)
+        try:
+            headers={'apikey':key,'Origin':'https://www.azkasmart.com'}
+            if method=='OPTIONS':
+                headers.update({'Access-Control-Request-Method':'POST',
+                                'Access-Control-Request-Headers':'apikey,authorization,content-type,x-client-info'})
+            conn.request(method,path,headers=headers)
+            response=conn.getresponse()
+            result='HTTP '+str(response.status)
+            if response.status==402:
+                result+=' · quota restriction' if b'quota' in response.read(8192).lower() else ' · service restriction'
+        except Exception:
+            result='Unverified'
+        finally:
+            conn.close()
+        report('| '+name+' | '+result+' |')
 
 def verify():
     base='https://www.azkasmart.com'
     product=base+'/products/sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m'
+    report('# AzkaSmart storefront verification\n\nA green workflow means the check ran. Review payment availability below before accepting orders.\n')
+    preflight()
+    report('\n## Public guest browser\n')
     with sync_playwright() as pw:
         browser=pw.chromium.launch(channel='chrome',headless=True)
         context=browser.new_context(locale='en-US',service_workers='block')
@@ -28,27 +72,34 @@ def verify():
         button.wait_for()
         page.get_by_role('heading',level=1,name=re.compile('MINIR4M')).wait_for()
         if responses and hashlib.sha256(responses[-1].body()).hexdigest()==DIGEST:
-            print('Production browser received the pinned D1 projection.')
+            report('- Catalogue · browser received the approved D1 snapshot and its checksum matched.')
         else:
-            print('D1 response not observed in the storefront. A live or local source may be active.')
+            report('- Catalogue · D1 response not observed. The live or local catalogue may be active.')
         button.click()
         page.goto(base+'/cart',wait_until='domcontentloaded')
         page.get_by_role('heading',name=re.compile('MINIR4M')).wait_for()
         page.locator('a[href="/checkout"]').click()
         page.wait_for_url('**/checkout')
         page.get_by_role('heading',name=re.compile('Payment Method|طريقة الدفع')).wait_for()
-        print('Product, cart and payment section reached. All network writes blocked.')
+        report('- MINIR4M · product, cart and payment section reached with browser writes blocked.')
         page.locator('button[disabled]').filter(has_text=re.compile('Checking…|جاري التحقق…')).wait_for(state='hidden')
         retry=page.get_by_role('button',name=re.compile('Check again|إعادة التحقق'))
         if retry.is_visible():
             if not page.locator('form button[type="submit"]').is_disabled():
                 raise RuntimeError()
+            report('- **Checkout blocked** · XPay and InstaPay unavailable. Place Order is disabled.')
             print('::warning::Payment verification unavailable. Order submission is disabled.')
         else:
             methods=page.locator('[role="radio"]:visible').evaluate_all('(nodes)=>nodes.map(n=>n.getAttribute("value"))')
             if any(m not in ('xpay','instapay') for m in methods):raise RuntimeError()
-            print('XPay option visible:', 'xpay' in methods, 'InstaPay option visible:', 'instapay' in methods)
-            if not methods:print('::warning::No verified payment methods available')
+            for value,label in [('xpay','XPay'),('instapay','InstaPay')]:
+                report('- '+label+' · '+('visible' if value in methods else 'not visible'))
+            if set(methods)!={'xpay','instapay'}:
+                print('::warning::One or more expected payment options missing')
+        page.goto(base+'/admin',wait_until='domcontentloaded')
+        page.get_by_role('heading',name='Admin Login',exact=True).wait_for()
+        report('- Admin · login form rendered. Authenticated access remains unverified.')
+        report('\nNo form was submitted. No credentials, order, transfer or payment session were used.')
         context.close()
         browser.close()
 
