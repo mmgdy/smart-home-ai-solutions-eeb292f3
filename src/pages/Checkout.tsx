@@ -1,3 +1,4 @@
+import { useVerifySavedCart } from '@/hooks/useVerifySavedCart';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
@@ -160,6 +161,7 @@ const Checkout = () => {
   const { t, formatPrice, isRTL, language } = useLanguage();
   const { toast } = useToast();
   const { user } = useAuth();
+  const verification = useVerifySavedCart(items);
   const { info: siteInfo, get: getInfo, refresh: refreshInfo } = useSiteInfo();
   const { iconRef: backArrowRef, triggerProps: backTrigger } = useAnimatedIconTrigger();
 
@@ -198,7 +200,7 @@ const Checkout = () => {
     xpayKeyValid &&
     xpaySecretConfigured;
   const instapayEnabled = getInfo('payment', 'instapay_enabled', 'true') !== 'false';
-  const codEnabled = paymentSettingsLoaded ? getInfo('payment', 'cod_enabled', 'false') === 'true' : false;
+  const codEnabled = false;
 
   // Auto-select an available payment method when toggles change
   useEffect(() => {
@@ -679,6 +681,8 @@ const Checkout = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (verification.pending || !paymentSettingsLoaded ||
+        (paymentMethod === 'xpay' ? !xpayEnabled : paymentMethod !== 'instapay' || !instapayEnabled)) return;
     setErrors({});
 
     // Validate form
@@ -712,19 +716,6 @@ const Checkout = () => {
       } else if (paymentMethod === 'instapay') {
         // Process InstaPay transfer
         await handleInstaPayPayment();
-      } else {
-        // Cash on Delivery - create order directly
-        const order = await createOrder('pending', { paymentMethod: 'cod' });
-
-        toast({
-          title: language === 'ar' ? 'تم إنشاء الطلب بنجاح' : 'Order Created Successfully',
-          description: language === 'ar' 
-            ? 'سيتم التواصل معك لتأكيد الطلب والتوصيل'
-            : 'We will contact you to confirm the order and arrange delivery',
-        });
-
-        clearCart();
-        navigate(`/order-confirmation?orderId=${order.id}`);
       }
     } catch (error: any) {
       console.error('Checkout error:', error);
@@ -791,12 +782,15 @@ const Checkout = () => {
             {labels.checkout}
           </h1>
 
+          {verification.pending && <p role="status" className="mb-4 text-sm text-muted-foreground">
+            {isRTL?'الإجمالي تقديري بأسعار ٣٠ ديسمبر ٢٠٢٦. لم يتم إرسال طلب أو تحصيل أي مبلغ.':'Estimated total at 30 Dec 2026 prices. No order or payment has been submitted.'}
+          </p>}
           <form onSubmit={handleSubmit} noValidate>
             <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_400px]">
               {/* Shipping Form */}
               <div className="space-y-6 min-w-0">
                 {/* AI Compatibility Check */}
-                <CompatibilityCheck />
+                {!verification.pending && <CompatibilityCheck />}
 
                 {/* Sign-in banner */}
                 {!user && (
@@ -987,7 +981,16 @@ const Checkout = () => {
                     {labels.paymentMethod}
                   </h2>
                   
-                  <RadioGroup
+                  {verification.pending || !paymentSettingsLoaded ? (
+                    <div role="status" className="space-y-3 text-sm text-muted-foreground">
+                      <p>{isRTL ? 'الدفع عبر XPay أو إنستاباي متوقف لحين تأكيد الأسعار والتوافر وإعدادات الدفع. لا تحوّل أي مبلغ الآن.' :
+                        'XPay and InstaPay require verified prices, availability and payment settings. Do not transfer money yet.'}</p>
+                      <Button type="button" variant="outline" disabled={verification.pending && verification.busy}
+                        onClick={()=>{verification.recheck(); void refreshInfo();}}>
+                        {verification.pending && verification.busy ? (isRTL?'جاري التحقق…':'Checking…') : (isRTL?'إعادة التحقق':'Check again')}
+                      </Button>
+                    </div>
+                  ) : <RadioGroup
                     value={paymentMethod}
                     onValueChange={(value) => {
                       setPaymentMethod(value as 'xpay' | 'instapay' | 'cod');
@@ -1257,43 +1260,7 @@ const Checkout = () => {
                       </div>
                     )}
 
-                    {/* Cash on Delivery */}
-                    {codEnabled && (
-                      <div
-                        className={`relative rounded-xl border-2 transition-all min-w-0 ${
-                          paymentMethod === 'cod'
-                            ? 'border-primary bg-primary/[0.06] shadow-sm ring-1 ring-primary/30'
-                            : 'border-border/80 hover:border-primary/40 bg-card hover:bg-muted/20'
-                        }`}
-                      >
-                        <div className="relative flex items-start sm:items-center gap-3 sm:gap-3.5 p-3 sm:p-4 min-w-0">
-                          <RadioGroupItem
-                            value="cod"
-                            id="cod"
-                            className="relative z-10 h-5 w-5 shrink-0 mt-0.5 sm:mt-0 border-2"
-                          />
-                          <Label
-                            htmlFor="cod"
-                            className="flex-1 min-w-0 cursor-pointer select-none after:content-[''] after:absolute after:inset-0"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-                                <Banknote className="h-5 w-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <p className="font-semibold text-foreground text-sm sm:text-base">
-                                  {language === 'ar' ? 'الدفع عند الاستلام (نقداً)' : 'Cash on Delivery (COD)'}
-                                </p>
-                                <p className="text-xs sm:text-sm text-muted-foreground break-words">
-                                  {language === 'ar' ? 'ادفع نقداً عند استلام الشحنة وتأكيد الطلب' : 'Pay in cash upon delivery of your order'}
-                                </p>
-                              </div>
-                            </div>
-                          </Label>
-                        </div>
-                      </div>
-                    )}
-                  </RadioGroup>
+                  </RadioGroup>}
                 </div>
 
                 {/* Professional Installation */}
@@ -1569,7 +1536,8 @@ const Checkout = () => {
                   type="submit" 
                   className="mt-6 w-full h-12 rounded-full gap-2 bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 font-semibold shadow-[0_0_24px_-6px_rgba(45,212,191,0.55)] border-0" 
                   size="lg"
-                  disabled={isProcessing}
+                  disabled={isProcessing || verification.pending || !paymentSettingsLoaded ||
+                    (paymentMethod === 'xpay' ? !xpayEnabled : paymentMethod !== 'instapay' || !instapayEnabled)}
                 >
                   {isProcessing ? (
                     <>

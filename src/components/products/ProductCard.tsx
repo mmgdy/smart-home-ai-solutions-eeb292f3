@@ -4,6 +4,7 @@ import { Product } from '@/types/store';
 import { Button } from '@/components/ui/button';
 import { useCart } from '@/hooks/useCart';
 import { useToast } from '@/hooks/use-toast';
+import { isSaved } from '@/lib/savedRetail';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 import { getProductImage } from '@/lib/productImage';
@@ -33,7 +34,8 @@ export function ProductCard({ product, priority = false, className }: ProductCar
     });
   };
 
-  const isOutOfStock = (product.stock ?? 0) <= 0;
+  const saved = isSaved(product);
+  const isOutOfStock = !saved && (product.stock ?? 0) <= 0;
   const hasDiscount = Boolean(product.original_price && product.original_price > product.price);
   const discount = hasDiscount
     ? Math.round(((product.original_price! - product.price) / product.original_price!) * 100)
@@ -158,8 +160,8 @@ export function ProductCard({ product, priority = false, className }: ProductCar
                   </span>
                 )}
               </div>
-              <span className={cn('block text-[11px] font-semibold leading-tight mt-0.5', isOutOfStock ? 'text-destructive' : 'text-success')}>
-                {isOutOfStock ? t('outOfStock') : t('inStock')}
+              <span className={cn('block text-[11px] font-semibold leading-tight mt-0.5', saved ? 'text-muted-foreground' : isOutOfStock ? 'text-destructive' : 'text-success')}>
+                {saved ? (product.recoveryGroupImage ? (isRTL?'صورة المجموعة':'Group photo') : (isRTL?'تأكيد التوافر':'Check availability')) : isOutOfStock ? t('outOfStock') : t('inStock')}
               </span>
             </div>
           </div>
