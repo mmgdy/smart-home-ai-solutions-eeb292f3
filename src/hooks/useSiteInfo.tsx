@@ -5,6 +5,14 @@ export type SiteInfoMap = Record<string, Record<string, string>>; // section -> 
 
 let cache: SiteInfoMap | null = null;
 const listeners = new Set<(s: SiteInfoMap) => void>();
+let initialLoad: Promise<SiteInfoMap> | null = null;
+
+// A page mounts several readers together. Share their cold read, while leaving
+// explicit refreshes (including admin edits) independent.
+function primeSiteInfo() {
+  if (!initialLoad) initialLoad = load().finally(() => { initialLoad = null; });
+  return initialLoad;
+}
 
 async function load(): Promise<SiteInfoMap> {
   const { data, error } = await supabase.from("site_info").select("section, key, value");
@@ -24,7 +32,7 @@ export function useSiteInfo() {
 
   useEffect(() => {
     listeners.add(setInfo);
-    if (!cache) load();
+    if (!cache) void primeSiteInfo();
     return () => {
       listeners.delete(setInfo);
     };

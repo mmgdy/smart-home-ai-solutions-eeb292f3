@@ -26,7 +26,7 @@ import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import { PointsRedemption } from '@/components/loyalty/PointsRedemption';
 import { useAuth } from '@/hooks/useAuth';
 import { AuthButton } from '@/components/auth/AuthButton';
-import { useSiteInfo } from '@/hooks/useSiteInfo';
+import { useQuery } from '@tanstack/react-query';
 import { CompatibilityCheck } from '@/components/checkout/CompatibilityCheck';
 import { z } from 'zod';
 
@@ -162,13 +162,32 @@ const Checkout = () => {
   const { toast } = useToast();
   const { user } = useAuth();
   const verification = useVerifySavedCart(items);
-  const { info: siteInfo, get: getInfo, refresh: refreshInfo } = useSiteInfo();
+  // A previous visit's cached payment settings must not unlock a transfer.
+  const settings = useQuery({
+    queryKey: ['checkout', 'public-settings'],
+    gcTime: 0,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+    retry: false,
+    queryFn: async () => {
+      const {data, error} = await supabase.from('site_info')
+        .select('section,key,value')
+        .in('section', ['payment', 'service_prices', 'contact'])
+        .in('key', ['shipping_flat', 'shipping_free_threshold', 'whatsapp',
+          'xpay_enabled', 'xpay_mode', 'xpay_publishable_key', 'xpay_publishable_key_live',
+          'xpay_publishable_key_test', 'xpay_secret_configured', 'xpay_card_fee_percent',
+          'xpay_card_fee_fixed', 'instapay_enabled', 'instapay_address', 'instapay_phone', 'instapay_name']);
+      if (error || !data) throw new Error('Payment settings unavailable');
+      const values = new Map<string, string>();
+      for (const row of data) values.set(row.section + '.' + row.key, row.value ?? '');
+      return values;
+    },
+  });
+  const getInfo = (section:string, key:string, fallback:string) =>
+    settings.data?.get(section + '.' + key) ?? fallback;
   const { iconRef: backArrowRef, triggerProps: backTrigger } = useAnimatedIconTrigger();
 
-  useEffect(() => {
-    refreshInfo();
-  }, [refreshInfo]);
-  
   const [isProcessing, setIsProcessing] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<keyof CheckoutFormData, string>>>({});
   const [pointsDiscount, setPointsDiscount] = useState(0);
@@ -194,7 +213,9 @@ const Checkout = () => {
       ? xpayPublishableKey.startsWith('pk_live_')
       : xpayPublishableKey.startsWith('pk_test_');
   const xpaySecretConfigured = getInfo('payment', 'xpay_secret_configured', 'false') === 'true';
-  const paymentSettingsLoaded = Boolean(siteInfo.payment && Object.keys(siteInfo.payment).length > 0);
+  const paymentSettingsLoaded = settings.isSuccess && !settings.isFetching &&
+    (settings.data.has('payment.xpay_enabled') || settings.data.has('payment.instapay_enabled') ||
+     settings.data.has('payment.instapay_address'));
   const xpayEnabled =
     getInfo('payment', 'xpay_enabled', 'false') === 'true' &&
     xpayKeyValid &&
@@ -985,9 +1006,9 @@ const Checkout = () => {
                     <div role="status" className="space-y-3 text-sm text-muted-foreground">
                       <p>{isRTL ? 'الدفع عبر XPay أو إنستاباي متوقف لحين تأكيد الأسعار والتوافر وإعدادات الدفع. لا تحوّل أي مبلغ الآن.' :
                         'XPay and InstaPay require verified prices, availability and payment settings. Do not transfer money yet.'}</p>
-                      <Button type="button" variant="outline" disabled={verification.pending && verification.busy}
-                        onClick={()=>{verification.recheck(); void refreshInfo();}}>
-                        {verification.pending && verification.busy ? (isRTL?'جاري التحقق…':'Checking…') : (isRTL?'إعادة التحقق':'Check again')}
+                      <Button type="button" variant="outline" disabled={settings.isFetching || (verification.pending && verification.busy)}
+                        onClick={()=>{verification.recheck(); void settings.refetch();}}>
+                        {settings.isFetching || (verification.pending && verification.busy) ? (isRTL?'جاري التحقق…':'Checking…') : (isRTL?'إعادة التحقق':'Check again')}
                       </Button>
                     </div>
                   ) : <RadioGroup
