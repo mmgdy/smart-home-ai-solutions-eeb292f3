@@ -1,4 +1,3 @@
-import { BackupCatalogue } from '@/components/products/BackupCatalogue';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -49,7 +48,7 @@ import {
   getPublicShopCategories,
   sortCategories,
 } from '@/lib/categories';
-import { useCatalogIndex } from '@/hooks/usePublicCatalog';
+import { useBrowseCatalog } from '@/hooks/useBrowseCatalog';
 import { matchCatalog, readCatalogFilters } from '@/lib/catalogSearch';
 import { SMART_ROOMS, isRoomId, matchesProductRoom, type RoomId } from '@/lib/rooms';
 import { cn } from '@/lib/utils';
@@ -112,7 +111,7 @@ const Products = () => {
     setVisibleCount(32);
   }, [selectedCategory, selectedRoom, quickProtocol, search, filters.brands, filters.protocols, filters.availability, filters.sortBy, filters.priceRange]);
 
-  const { data: rawCategories } = useQuery({
+  const { data: liveCategories } = useQuery({
     queryKey: ['categories'],
     staleTime: 60 * 1000,
     retry: maintenanceEnabled ? false : 3,
@@ -133,7 +132,11 @@ const Products = () => {
     isLoading,
     isError: productsError,
     refetch: refetchProducts,
-  } = useCatalogIndex({ retry: maintenanceEnabled ? false : 1 });
+    archived,
+  } = useBrowseCatalog({ retry: maintenanceEnabled ? false : 1 });
+  const rawCategories = useMemo(() => archived
+    ? Array.from(new Map(products.flatMap(p=>p.category ? [[p.category.id,p.category] as const] : [])).values())
+    : liveCategories, [archived, products, liveCategories]);
 
   // Public shop category filter: ONLY active categories (never Uncategorized) with >= 1 published product, in sort_order
   const categories = useMemo(
@@ -270,10 +273,10 @@ const Products = () => {
       result = result.filter((p) => matchesProductRoom(p, selectedRoom));
     }
 
-    // Availability
-    if (filters.availability === 'in-stock') {
+    // Availability is unknown in a dated snapshot.
+    if (!archived && filters.availability === 'in-stock') {
       result = result.filter((p) => p.stock > 0);
-    } else if (filters.availability === 'out-of-stock') {
+    } else if (!archived && filters.availability === 'out-of-stock') {
       result = result.filter((p) => p.stock === 0);
     }
 
@@ -298,7 +301,7 @@ const Products = () => {
     }
 
     return result;
-  }, [products, catalogIndex, rawCategories, search, selectedCategory, selectedRoom, quickProtocol, filters]);
+  }, [archived, products, catalogIndex, rawCategories, search, selectedCategory, selectedRoom, quickProtocol, filters]);
 
   const urlBrandKey = searchParams.getAll('brand').filter(Boolean).join('\0');
   const urlPrices = readCatalogFilters(searchParams);
@@ -430,7 +433,7 @@ const Products = () => {
       : []),
   ]);
 
-  if (productsError && !products.length) return <BackupCatalogue retry={() => { void refetchProducts(); }} />;
+
 
   return (
     <>
@@ -456,10 +459,11 @@ const Products = () => {
                     ? (isRTL ? `${t('smartHomeProducts')} — ${categoryNameForDisplay}` : `${categoryNameForDisplay} | Smart Home Egypt`)
                     : t('smartHomeProducts')}
                 </h1>
+                {archived && <p role="status" className="mt-1 text-xs text-muted-foreground">{isRTL?'أسعار ٣٠ ديسمبر ٢٠٢٦ · التوافر يتأكد قبل الدفع':'Prices from 30 Dec 2026 · Availability checked before payment'}</p>}
               </div>
               {!isLoading && !productsError && (
                 <span className="inline-flex items-center self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-primary/15 border border-primary/30 text-xs font-semibold text-primary shrink-0">
-                  {isRTL ? `${filteredProducts.length} منتج متاح` : `${filteredProducts.length} Smart Devices`}
+                  {isRTL ? `${filteredProducts.length} منتج` : `${filteredProducts.length} Smart Devices`}
                 </span>
               )}
             </div>

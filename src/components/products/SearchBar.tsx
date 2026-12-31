@@ -3,7 +3,8 @@ import { Search, X, SlidersHorizontal, ArrowRight, Loader2 } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { useCatalogIndex } from '@/hooks/usePublicCatalog';
+import { useBrowseCatalog } from '@/hooks/useBrowseCatalog';
+import { isSaved } from '@/lib/savedRetail';
 import { catalogResultsUrl, matchCatalog, type CatalogFilters } from '@/lib/catalogSearch';
 import { getLocalizedCategoryName } from '@/lib/categories';
 import { SmartProductImage } from '@/components/products/SmartProductImage';
@@ -50,7 +51,7 @@ function useTypingPlaceholder(isRTL: boolean, animate: boolean) {
 }
 
 function ProductSearchRow({ product, onNavigate, dark }: { product: Product; onNavigate: () => void; dark: boolean }) {
-  const { formatPrice, t } = useLanguage();
+  const { formatPrice, t, isRTL } = useLanguage();
   return (
     <Link
       to={`/products/${encodeURIComponent(product.slug)}`}
@@ -65,8 +66,8 @@ function ProductSearchRow({ product, onNavigate, dark }: { product: Product; onN
       </div>
       <div className="shrink-0 text-end max-w-[42%]">
         <p className={cn('text-sm font-bold tabular-nums', dark ? 'text-teal-300' : 'text-primary')}>{formatPrice(product.price)}</p>
-        <p className={cn('text-[11px] font-medium', product.stock > 0 ? (dark ? 'text-emerald-300' : 'text-success') : (dark ? 'text-rose-300' : 'text-destructive'))}>
-          {product.stock > 0 ? t('inStock') : t('outOfStock')}
+        <p className={cn('text-[11px] font-medium', isSaved(product) ? 'text-muted-foreground' : product.stock > 0 ? (dark ? 'text-emerald-300' : 'text-success') : (dark ? 'text-rose-300' : 'text-destructive'))}>
+          {isSaved(product) ? (isRTL?'٣٠ ديسمبر ٢٠٢٦':'30 Dec 2026') : product.stock > 0 ? t('inStock') : t('outOfStock')}
         </p>
       </div>
     </Link>
@@ -84,7 +85,7 @@ export function SearchBar({ value, onChange, className, hero = false }: SearchBa
   const [filters, setFilters] = useState<CatalogFilters>({});
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { data: products, index, isLoading, isError, refetch } = useCatalogIndex();
+  const { data: products, index, isLoading, isError, refetch } = useBrowseCatalog();
   const placeholder = useTypingPlaceholder(isRTL, hero && !open && !query);
 
   const setQuery = (next: string) => {

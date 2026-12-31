@@ -10,6 +10,7 @@ export interface Category {
 }
 
 export interface Product {
+  recoveryGroupImage?: boolean;
   id: string;
   name: string;
   slug: string;

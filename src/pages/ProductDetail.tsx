@@ -1,4 +1,4 @@
-import { BackupCatalogue } from '@/components/products/BackupCatalogue';
+import { isSaved, useSavedDetail } from '@/lib/savedRetail';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -310,7 +310,7 @@ const ProductDetail = () => {
   const { iconRef: stickyCartRef, triggerProps: stickyCartTrigger } = useAnimatedIconTrigger();
   const { iconRef: deliveryTruckRef, triggerProps: deliveryTrigger } = useAnimatedIconTrigger();
 
-  const { data: master, isLoading, isError, refetch } = useQuery({
+  const { data: liveMaster, isLoading: loadingLive, isError, refetch } = useQuery({
     queryKey: ['product', slug],
     queryFn: async () => {
       const [slugRes, hiddenIds] = await Promise.all([
@@ -371,7 +371,10 @@ const ProductDetail = () => {
   });
 
   // Fetch all variants in this product family (both master and child variants)
-  const familyMasterId = master?.parent_id || master?.id;
+  const recovery = useSavedDetail(slug, isError && !liveMaster);
+  const master: Product | null | undefined = liveMaster || recovery.product;
+  const isLoading = loadingLive || recovery.loading;
+  const familyMasterId = master && !isSaved(master) ? (master.parent_id || master.id) : undefined;
   const { data: familyVariants = [] } = useQuery({
     queryKey: ['product-family-variants', familyMasterId],
     queryFn: async () => {
@@ -563,7 +566,7 @@ const ProductDetail = () => {
     }
   };
 
-  if (isError && !master && slug) return <BackupCatalogue slug={slug} retry={() => { void refetch(); }} />;
+
 
   if (isLoading) {
     return (
@@ -607,6 +610,9 @@ const ProductDetail = () => {
   }
 
   const product = activeProduct;
+  const saved = isSaved(product);
+  const unavailable = !saved && product.stock <= 0;
+  const availability = isRTL ? 'أسعار ٣٠ ديسمبر ٢٠٢٦ · تأكيد التوافر قبل الدفع' : 'Prices from 30 Dec 2026 · Confirm availability before payment';
   const variantAxis = hasVariants
     ? (activeProduct.variant_axis || master.variant_axis || familyVariants[0]?.variant_axis)
     : null;
@@ -711,11 +717,11 @@ const ProductDetail = () => {
         {primaryMetaImage && <meta property="og:image" content={primaryMetaImage} />}
         <meta property="product:price:amount" content={String(product.price)} />
         <meta property="product:price:currency" content="EGP" />
-        <meta property="product:availability" content={product.stock > 0 ? 'in stock' : 'out of stock'} />
+        {saved ? <meta name="robots" content="noindex,follow" /> : <meta property="product:availability" content={product.stock > 0 ? 'in stock' : 'out of stock'} />}
         {/* Twitter */}
         <meta name="twitter:card" content="summary_large_image" />
         {/* Product & Breadcrumb structured data */}
-        <script type="application/ld+json">{JSON.stringify(productSchema)}</script>
+        {!saved && <script type="application/ld+json">{JSON.stringify(productSchema)}</script>}
         <script type="application/ld+json">{JSON.stringify(breadcrumbSchema)}</script>
       </Helmet>
       <Layout>
@@ -831,7 +837,7 @@ const ProductDetail = () => {
                     </button>
 
                     <div className={cn("absolute top-3 sm:top-4 z-10 flex flex-col gap-2 pointer-events-none", isRTL ? "right-3 sm:right-4" : "left-3 sm:left-4")}>
-                      {product.stock <= 0 && (
+                      {unavailable && (
                         <span className="rounded-full bg-destructive px-3 py-1 text-xs sm:text-sm font-semibold text-destructive-foreground shadow-sm">
                           {t('outOfStock')}
                         </span>
@@ -999,7 +1005,7 @@ const ProductDetail = () => {
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
                     <div className="flex items-center gap-1.5">
-                      {product.stock > 0 ? (
+                      {saved ? <span className="text-muted-foreground">{availability}{product.recoveryGroupImage && (isRTL ? " · صورة المجموعة" : " · Group photo")}</span> : product.stock > 0 ? (
                         <>
                           <CheckedIcon size={16} strokeWidth={2} className="text-success" />
                           <span className="text-success font-semibold">{t('inStock')} ({product.stock} {t('available')})</span>
@@ -1079,7 +1085,7 @@ const ProductDetail = () => {
                         aria-label={isRTL ? 'تقليل الكمية' : 'Decrease quantity'}
                         className="grid h-12 w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                         onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                        disabled={product.stock <= 0 || quantity <= 1}
+                        disabled={unavailable || quantity <= 1}
                       >
                         <Minus className="h-4 w-4" />
                       </button>
@@ -1088,8 +1094,8 @@ const ProductDetail = () => {
                         type="button"
                         aria-label={isRTL ? 'زيادة الكمية' : 'Increase quantity'}
                         className="grid h-12 w-11 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
-                        onClick={() => setQuantity((q) => Math.min(product.stock || 1, q + 1))}
-                        disabled={product.stock <= 0 || quantity >= product.stock}
+                        onClick={() => setQuantity((q) => saved ? q + 1 : Math.min(product.stock || 1, q + 1))}
+                        disabled={unavailable || (!saved && quantity >= product.stock)}
                       >
                         <Plus className="h-4 w-4" />
                       </button>
@@ -1100,7 +1106,7 @@ const ProductDetail = () => {
                       {...addCartTrigger}
                       className="flex-1 sm:flex-none gap-2 rounded-full h-12 px-5 sm:px-7 text-sm sm:text-base font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 shadow-[0_0_24px_-6px_rgba(45,212,191,0.6)] border-0"
                       onClick={handleAddToCart}
-                      disabled={product.stock === 0}
+                      disabled={unavailable}
                     >
                       <ShoppingCartIcon ref={addCartRef} size={20} strokeWidth={2} />
                       {t('addToCart')}
@@ -1112,7 +1118,7 @@ const ProductDetail = () => {
                       data-testid="buy-now-btn"
                       className="w-full sm:w-auto sm:flex-1 lg:flex-none gap-2 rounded-full h-12 px-5 sm:px-6 text-sm sm:text-base font-semibold border-primary/45 text-foreground hover:bg-primary/15 hover:border-primary"
                       onClick={handleBuyNow}
-                      disabled={product.stock === 0}
+                      disabled={unavailable}
                     >
                       <Zap className="h-4 w-4 text-primary shrink-0" />
                       {isRTL ? 'اشترِ الآن' : 'Buy Now'}
@@ -1120,7 +1126,7 @@ const ProductDetail = () => {
                   </div>
 
                   {/* Out-of-stock next actions */}
-                  {product.stock <= 0 && (
+                  {unavailable && (
                     <div className="mb-4 rounded-xl border border-destructive/30 bg-destructive/5 p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="text-foreground/90 font-medium">
                         {isRTL ? 'غير متوفر حالياً — اسأل عن موعد التوفر أو تصفح بدائل مشابهة:' : 'Currently out of stock — ask about restock or browse alternatives:'}
@@ -1249,7 +1255,7 @@ const ProductDetail = () => {
               <TabsContent value="details" className="mt-4 space-y-4">
                 <div data-testid="pdp-short-summary" className="rounded-2xl azka-glass p-5 space-y-2.5">
                   <p className="text-sm text-foreground/90 leading-relaxed">
-                    {answerSummary.summary}
+                    {saved ? (plainDescriptionText.split(/\n/)[0] || product.name).slice(0,220) : answerSummary.summary}
                   </p>
                   <ul className="space-y-1.5">
                     {productHighlights.map((bullet) => (
@@ -1387,9 +1393,9 @@ const ProductDetail = () => {
             </Tabs>
           </div>
 
-          <CompleteYourSetup mainProduct={product} mainQuantity={quantity} />
+          {!saved && <CompleteYourSetup mainProduct={product} mainQuantity={quantity} />}
 
-          <FaqSection
+          {!saved && <FaqSection
             title={
               isRTL
                 ? `الأسئلة الشائعة حول ${product.name}`
@@ -1398,7 +1404,7 @@ const ProductDetail = () => {
             items={productFaqs}
             defaultOpenAll={false}
             className="mt-10"
-          />
+          />}
         </div>
 
         {/* Sticky Buy Bar on Scroll (Desktop + Mobile) */}
@@ -1433,8 +1439,8 @@ const ProductDetail = () => {
                   <div className="font-display text-sm sm:text-base font-bold text-foreground leading-tight tabular-nums" dir={isRTL ? 'rtl' : 'ltr'} style={{ unicodeBidi: 'isolate' }}>
                     {formatPrice(product.price * quantity)}
                   </div>
-                  <div className={cn('text-[11px] font-semibold leading-tight', product.stock > 0 ? 'text-success' : 'text-destructive')}>
-                    {product.stock > 0 ? t('inStock') : t('outOfStock')}
+                  <div className={cn('text-[11px] font-semibold leading-tight', saved ? 'text-muted-foreground' : product.stock > 0 ? 'text-success' : 'text-destructive')}>
+                    {saved ? (isRTL?'تأكيد التوافر':'Check availability') : product.stock > 0 ? t('inStock') : t('outOfStock')}
                   </div>
                 </div>
               </div>
@@ -1447,7 +1453,7 @@ const ProductDetail = () => {
                   aria-label={isRTL ? 'تقليل الكمية' : 'Decrease quantity'}
                   className="grid h-11 w-10 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
                   onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                  disabled={product.stock <= 0 || quantity <= 1}
+                  disabled={unavailable || quantity <= 1}
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
@@ -1456,8 +1462,8 @@ const ProductDetail = () => {
                   type="button"
                   aria-label={isRTL ? 'زيادة الكمية' : 'Increase quantity'}
                   className="grid h-11 w-10 place-items-center text-foreground/80 hover:text-foreground disabled:opacity-40"
-                  onClick={() => setQuantity((q) => Math.min(product.stock || 1, q + 1))}
-                  disabled={product.stock <= 0 || quantity >= product.stock}
+                  onClick={() => setQuantity((q) => saved ? q + 1 : Math.min(product.stock || 1, q + 1))}
+                  disabled={unavailable || (!saved && quantity >= product.stock)}
                 >
                   <Plus className="h-3.5 w-3.5" />
                 </button>
@@ -1467,7 +1473,7 @@ const ProductDetail = () => {
                 {...stickyCartTrigger}
                 className="h-11 min-h-[44px] rounded-full gap-1.5 px-4 sm:px-5 text-xs sm:text-sm font-semibold whitespace-nowrap bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 shadow-[0_0_20px_-6px_rgba(45,212,191,0.55)] border-0"
                 onClick={handleAddToCart}
-                disabled={product.stock <= 0}
+                disabled={unavailable}
               >
                 <ShoppingCartIcon ref={stickyCartRef} size={15} strokeWidth={2} />
                 <span>{t('addToCart')}</span>
@@ -1480,7 +1486,7 @@ const ProductDetail = () => {
                 title={isRTL ? 'اشترِ الآن' : 'Buy Now'}
                 className="h-11 min-h-[44px] min-w-[44px] px-3 sm:px-4 rounded-full border-primary/50 text-foreground hover:bg-primary/15 shrink-0 gap-1 text-xs font-semibold whitespace-nowrap"
                 onClick={handleBuyNow}
-                disabled={product.stock <= 0}
+                disabled={unavailable}
               >
                 <Zap className="h-4 w-4 text-primary shrink-0" />
                 <span className="hidden sm:inline">{isRTL ? 'اشترِ الآن' : 'Buy Now'}</span>

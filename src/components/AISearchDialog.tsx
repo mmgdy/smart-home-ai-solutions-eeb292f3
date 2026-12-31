@@ -244,6 +244,10 @@ export function AISearchDialog() {
                   </Button>
                 )}
               </div>
+              {query.trim() && <Link className="block mt-2 px-2 py-2 text-primary text-sm underline" onClick={()=>setOpen(false)}
+                to={'/products?q='+encodeURIComponent(query.trim())}>
+                {isRTL?'بحث في المنتجات':'Search products'} · {query.trim()}
+              </Link>}
             </form>
 
             <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-4">

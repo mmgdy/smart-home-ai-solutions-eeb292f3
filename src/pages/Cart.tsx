@@ -1,3 +1,4 @@
+import { isSaved } from '@/lib/savedRetail';
 import { Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { Trash2, Plus, Minus, ShoppingBag, Wrench } from 'lucide-react';
@@ -61,7 +62,9 @@ const Cart = () => {
             {/* Cart Items Column with AI Compatibility Check */}
             <div className="space-y-6">
               {/* AI Compatibility Advisory Box */}
-              <CompatibilityCheck items={items} />
+              <>{items.some(i=>isSaved(i.product)) ? <p role="status" className="text-sm text-muted-foreground">
+                {isRTL?'أسعار ٣٠ ديسمبر ٢٠٢٦. سنراجع السعر والتوافر قبل الدفع.':'Prices from 30 Dec 2026. We’ll check price and availability before payment.'}
+              </p> : <CompatibilityCheck items={items} />}</>
 
               {/* Items List */}
               <div className="space-y-4">
