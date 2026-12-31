@@ -1,3 +1,4 @@
+import { commercePost } from '@/lib/commerceRecovery';
 import { useEffect, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
@@ -80,6 +81,9 @@ const OrderConfirmation = () => {
     sessionId?: string | null,
     paymentToken?: string | null
   ) => {
+    if (targetOrderId.startsWith('cf-')) {
+      return commercePost('/status',{id:targetOrderId,sessionId,proof:paymentToken}).catch(()=>null);
+    }
     const { data } = await supabase.functions.invoke('xpay-checkout', {
       body: {
         action: 'order-status',
@@ -189,6 +193,19 @@ const OrderConfirmation = () => {
         cachedParsed?.shipping_address?.xpay?.sessionId ||
         null;
       const isXPayOrder = Boolean(effectiveSessionId) || cachedPaymentMethod === 'xpay';
+
+      if (orderId.startsWith('cf-')) {
+        const current = await queryAuthoritativeStatus(orderId,effectiveSessionId,cachedPaymentToken);
+        if (!cancelled) {
+          if (current) {
+            if (cachedParsed) setOrder(cachedParsed);
+            applyStatusUpdate(current);
+            if (current.status === 'pending_payment') scheduleStatusPolling(orderId,effectiveSessionId,cachedPaymentToken);
+          }
+          setLoading(false);
+        }
+        return;
+      }
 
       // Non-XPay orders (COD / InstaPay) still use send-order-notification fallback
       if (!isXPayOrder) {

@@ -76,6 +76,16 @@ export default function Admin() {
   const [purgeResults, setPurgeResults] = useState<any>(null);
   const { toast } = useToast();
 
+  // Separate, in-memory capability. Never put it into Supabase or the normal admin session.
+  const [recoveryAuth,setRecoveryAuth] = useState('');
+  if (searchParams.get('recovery') === '1') {
+    if (!recoveryAuth) return <AdminLogin recovery onLogin={setRecoveryAuth} />;
+    return <div className="container mx-auto py-8 space-y-6">
+      <Button variant="outline" onClick={()=>setRecoveryAuth('')}>Sign out</Button>
+      <OrdersManagement adminToken="" recoveryAuth={recoveryAuth} />
+    </div>;
+  }
+
   // Show loading state
   if (authLoading) {
     return (

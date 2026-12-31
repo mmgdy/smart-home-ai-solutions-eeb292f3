@@ -1,3 +1,4 @@
+import { recoveryAdmin } from '@/lib/commerceRecovery';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -70,6 +71,7 @@ import {
 
 interface Props {
   adminToken: string;
+  recoveryAuth?: string;
 }
 
 const statusColors: Record<string, string> = {
@@ -173,7 +175,7 @@ function isOrderEligibleForSideUpSend(order: AdminOrderRecord): boolean {
   );
 }
 
-export const OrdersManagement = ({ adminToken }: Props) => {
+export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
   const [orders, setOrders] = useState<AdminOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<AdminOrderRecord | null>(null);
@@ -197,6 +199,19 @@ export const OrdersManagement = ({ adminToken }: Props) => {
 
   const fetchOrders = async () => {
     setLoading(true);
+    if (recoveryAuth) {
+      try {
+        const rows: AdminOrderRecord[]=[];
+        for (;;) {
+          const result=await recoveryAdmin(recoveryAuth,rows.length);
+          rows.push(...result.data);
+          if (result.data.length<50) break;
+        }
+        setOrders(rows);
+      } catch { toast({variant:'destructive',title:'Unable to load recovery orders'}); }
+      finally { setLoading(false); }
+      return;
+    }
     const { data, error } = await supabase.functions.invoke('admin-write', {
       headers: { Authorization: 'Bearer ' + adminToken },
       body: { action: 'list-orders' },
@@ -480,6 +495,10 @@ export const OrdersManagement = ({ adminToken }: Props) => {
   const openOrderDetails = (order: AdminOrderRecord) => {
     setSelectedOrder(order);
     setSideUpHistory([]);
+    if (recoveryAuth) {
+      setOrderItems((order as AdminOrderRecord & {order_items:AdminOrderItemRecord[]}).order_items);
+      return;
+    }
     fetchOrderItems(order.id);
     fetchSideUpOrderHistory(order.id);
   };
@@ -571,14 +590,14 @@ export const OrdersManagement = ({ adminToken }: Props) => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold flex items-center gap-2">
           <Package className="w-5 h-5 text-primary" />
-          Orders ({orders.length})
+          {recoveryAuth ? 'Recovery orders · read only' : 'Orders'} ({orders.length})
         </h2>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={fetchOrders}>
             <RefreshCcw className="w-4 h-4 mr-2" />
             Refresh
           </Button>
-          <Button size="sm" onClick={openCreateManualOrder} className="gap-1.5">
+          <Button size="sm" disabled={!!recoveryAuth} onClick={openCreateManualOrder} className="gap-1.5">
             <Plus className="w-4 h-4" />
             New Manual Order
           </Button>
@@ -588,7 +607,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
       {orders.length === 0 ? (
         <div className="text-center py-12 border border-dashed border-border rounded-xl space-y-3">
           <p className="text-muted-foreground">No orders yet</p>
-          <Button variant="outline" size="sm" onClick={openCreateManualOrder} className="gap-1.5">
+          <Button variant="outline" size="sm" disabled={!!recoveryAuth} onClick={openCreateManualOrder} className="gap-1.5">
             <Plus className="w-4 h-4" />
             New Manual Order
           </Button>
@@ -722,7 +741,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                         variant={order.sideup_sync_error ? 'destructive' : 'outline'}
                         size="sm"
                         className="h-9 gap-1.5 text-xs"
-                        disabled={syncingSideUpId === order.id}
+                        disabled={!!recoveryAuth || syncingSideUpId === order.id}
                         onClick={() => handleSyncSideUp(order, Boolean(order.sideup_sync_error))}
                         title={
                           order.sideup_sync_error
@@ -745,7 +764,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                     <Select
                       value={order.status}
                       onValueChange={(value) => updateOrderStatus(order, value)}
-                      disabled={updatingStatus === order.id}
+                      disabled={!!recoveryAuth || updatingStatus === order.id}
                     >
                       <SelectTrigger className="w-[135px] h-9 text-xs" title="Order Status">
                         {updatingStatus === order.id ? (
@@ -769,7 +788,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                       onValueChange={(val) =>
                         handleUpdatePaymentStatus(order, val as ManualPaymentStatus)
                       }
-                      disabled={updatingPaymentId === order.id}
+                      disabled={!!recoveryAuth || updatingPaymentId === order.id}
                     >
                       <SelectTrigger className="w-[125px] h-9 text-xs" title="Payment Status">
                         {updatingPaymentId === order.id ? (
@@ -814,7 +833,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                           size="sm"
                           className="h-9 px-2.5"
                           onClick={() => openEditManualOrder(order)}
-                          disabled={loadingEditId === order.id}
+                          disabled={!!recoveryAuth || loadingEditId === order.id}
                           title="Edit manual order"
                         >
                           {loadingEditId === order.id ? (
@@ -829,7 +848,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                           size="sm"
                           className="h-9 px-2.5"
                           onClick={() => setOrderToDelete(order)}
-                          disabled={deletingId === order.id}
+                          disabled={!!recoveryAuth || deletingId === order.id}
                           title="Delete manual order"
                         >
                           {deletingId === order.id ? (
@@ -882,7 +901,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                       <Select
                         value={selectedOrder.status}
                         onValueChange={(val) => updateOrderStatus(selectedOrder, val)}
-                        disabled={updatingStatus === selectedOrder.id}
+                        disabled={!!recoveryAuth || updatingStatus === selectedOrder.id}
                       >
                         <SelectTrigger className="w-[145px] h-9">
                           {updatingStatus === selectedOrder.id ? (
@@ -905,7 +924,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                         onValueChange={(val) =>
                           handleUpdatePaymentStatus(selectedOrder, val as ManualPaymentStatus)
                         }
-                        disabled={updatingPaymentId === selectedOrder.id}
+                        disabled={!!recoveryAuth || updatingPaymentId === selectedOrder.id}
                       >
                         <SelectTrigger className="w-[135px] h-9">
                           {updatingPaymentId === selectedOrder.id ? (
@@ -929,7 +948,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                           size="sm"
                           className="h-9 gap-1 text-xs"
                           onClick={() => resendStatusEmail(selectedOrder)}
-                          disabled={resendingEmailId === selectedOrder.id}
+                          disabled={!!recoveryAuth || resendingEmailId === selectedOrder.id}
                           title="Resend status notification email to customer"
                         >
                           {resendingEmailId === selectedOrder.id ? (
@@ -1101,7 +1120,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                         variant={selectedOrder.sideup_sync_error ? 'destructive' : 'default'}
                         size="sm"
                         className="h-8 gap-1.5 text-xs"
-                        disabled={syncingSideUpId === selectedOrder.id}
+                        disabled={!!recoveryAuth || syncingSideUpId === selectedOrder.id}
                         onClick={() =>
                           handleSyncSideUp(selectedOrder, Boolean(selectedOrder.sideup_sync_error))
                         }
@@ -1120,7 +1139,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
 
                   {!selectedOrder.sideup_shipment_id && (
                     <div className="space-y-2">
-                      <Button variant="outline" size="sm" disabled={!!syncingSideUpId}
+                      <Button variant="outline" size="sm" disabled={!!recoveryAuth || !!syncingSideUpId}
                         onClick={() => checkSideUp(selectedOrder.id)}>Check SideUp without creating</Button>
                       {lookup?.id === selectedOrder.id && <p role="status" className="text-sm">{lookup.message}</p>}
                     </div>
@@ -1308,7 +1327,7 @@ export const OrdersManagement = ({ adminToken }: Props) => {
                           setSelectedOrder(null);
                           setOrderToDelete(target);
                         }}
-                        disabled={deletingId === selectedOrder.id}
+                        disabled={!!recoveryAuth || deletingId === selectedOrder.id}
                       >
                         {deletingId === selectedOrder.id ? (
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -1350,13 +1369,13 @@ export const OrdersManagement = ({ adminToken }: Props) => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={!!deletingId}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={!!recoveryAuth || !!deletingId}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => {
                 e.preventDefault();
                 confirmDeleteManualOrder();
               }}
-              disabled={!!deletingId}
+              disabled={!!recoveryAuth || !!deletingId}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deletingId && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
