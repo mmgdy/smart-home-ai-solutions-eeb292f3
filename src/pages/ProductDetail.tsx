@@ -1,3 +1,4 @@
+import { BackupCatalogue } from '@/components/products/BackupCatalogue';
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -561,6 +562,8 @@ const ProductDetail = () => {
       navigate('/checkout');
     }
   };
+
+  if (isError && !master && slug) return <BackupCatalogue slug={slug} retry={() => { void refetch(); }} />;
 
   if (isLoading) {
     return (
