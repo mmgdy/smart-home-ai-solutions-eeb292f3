@@ -454,7 +454,7 @@ const Products = () => {
                     : t('smartHomeProducts')}
                 </h1>
               </div>
-              {!isLoading && (
+              {!isLoading && !productsError && (
                 <span className="inline-flex items-center self-start sm:self-auto px-3.5 py-1.5 rounded-full bg-primary/15 border border-primary/30 text-xs font-semibold text-primary shrink-0">
                   {isRTL ? `${filteredProducts.length} منتج متاح` : `${filteredProducts.length} Smart Devices`}
                 </span>
@@ -480,7 +480,7 @@ const Products = () => {
             >
               <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>{t('allProducts')}</span>
-              {!isLoading && (
+              {!isLoading && !productsError && (
                 <span className="text-[11px] opacity-80 tabular-nums">({products.length})</span>
               )}
             </button>
