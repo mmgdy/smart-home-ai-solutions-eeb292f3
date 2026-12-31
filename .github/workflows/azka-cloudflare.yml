@@ -1,0 +1,88 @@
+name: Azka Cloudflare recovery
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Choose plan for checks, deploy for import, disable for rollback, or verify for storefront only
+        type: choice
+        required: true
+        default: plan
+        options: [plan, deploy, disable, verify]
+      free_confirmed:
+        description: I checked Workers Free and sufficient included D1 capacity
+        type: boolean
+        default: false
+        required: false
+  pull_request:
+    paths: ['ops/azka/**', '.github/workflows/azka-cloudflare.yml']
+  push:
+    branches: [main]
+    paths: ['ops/azka/**', '.github/workflows/azka-cloudflare.yml']
+permissions:
+  contents: read
+concurrency:
+  group: azka-cloudflare-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  tests:
+    name: Offline tests without credentials
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -B ops/azka/test.py
+          node ops/azka/test-worker.mjs
+          python3 -m py_compile ops/azka/verify_store.py
+  cloudflare:
+    name: Selected Cloudflare operation
+    needs: tests
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'mmgdy/smart-home-ai-solutions-eeb292f3' && inputs.operation != 'verify'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment: azka-recovery
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            ops/azka
+            src/data
+      - name: Require current main and included capacity for writes
+        env:
+          MODE: ${{ inputs.operation }}
+          FREE: ${{ inputs.free_confirmed }}
+        run: |
+          set -eu
+          test "$MODE" != deploy || test "$FREE" = true || { echo "::error::Confirm free capacity before deploying"; exit 1; }
+          test "$(git ls-remote https://github.com/mmgdy/smart-home-ai-solutions-eeb292f3.git refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - name: Verify account and handle protected import
+        env:
+          AZKA_MODE: ${{ inputs.operation }}
+          AZKA_CF_ACCOUNT_ID: ${{ secrets.AZKA_CF_ACCOUNT_ID }}
+          AZKA_CF_TOKEN: ${{ secrets.AZKA_CF_TOKEN }}
+          AZKA_DATA_1: ${{ secrets.AZKA_DATA_1 }}
+          AZKA_DATA_2: ${{ secrets.AZKA_DATA_2 }}
+          AZKA_DATA_3: ${{ secrets.AZKA_DATA_3 }}
+        run: python3 -I -B ops/azka/deploy.py
+  checkout:
+    name: Read-only storefront payment-step check
+    needs: [tests, cloudflare]
+    if: >-
+      always() && !cancelled() && needs.tests.result == 'success' &&
+      github.ref == 'refs/heads/main' && (github.event_name == 'push' ||
+      inputs.operation == 'verify' || (inputs.operation == 'deploy' && needs.cloudflare.result == 'success'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: ops/azka
+      - name: Check payment step in an isolated guest browser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/azka-qa"
+          "$RUNNER_TEMP/azka-qa/bin/pip" install -q playwright==1.51.0
+          "$RUNNER_TEMP/azka-qa/bin/python" -B ops/azka/verify_store.py

@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import worker from './worker.mjs';
+const body=readFileSync(new URL('../../src/data/backup-catalogue.json',import.meta.url),'utf8');
+let result = {body};
+const DB={prepare(sql){
+  assert.equal(sql,'SELECT body FROM storefront WHERE revision=?');
+  return {bind:()=>({first:async()=>result})};
+}};
+globalThis.caches={default:{match:async()=>undefined,put:async()=>{}}};
+const call=(path='/v1/catalogue.json',method='GET')=>worker.fetch(new Request('https://example.invalid'+path,{method}),{DB},{waitUntil(){}});
+const response=await call();
+assert.equal(await response.text(),body);
+assert.equal(JSON.parse(body).length,2989);
+assert.equal((await call('/admin')).status,404);
+assert.equal((await call('/v1/catalogue.json?inventory=true')).status,404);
+assert.equal((await call(undefined,'POST')).status,405);
+result={body:'[["different"]]'};
+assert.equal((await call()).status,503);
+result=null;
+assert.equal((await call()).status,503);
+console.log('Read-only Worker and approved content digest passed.');
