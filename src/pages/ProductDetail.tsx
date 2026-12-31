@@ -456,7 +456,9 @@ const ProductDetail = () => {
 
   // Reset active slide, broken-image tracker, and info tab when variant/product changes
   useEffect(() => {
-    if (activeProduct) {
+    // The saved description arrives after the product ID. Choose the default tab
+    // only when both have settled, so Details opens just as it does for live data.
+    if (activeProduct && !isLoading) {
       setActiveMediaIndex(0);
       setBrokenImages(new Set());
       setQuantity(1);
@@ -467,7 +469,7 @@ const ProductDetail = () => {
       const hasSpecs = getFormattedSpecifications(activeProduct).length > 0;
       setActiveInfoTab(hasDetails ? 'details' : hasSpecs ? 'specs' : 'delivery');
     }
-  }, [activeProduct?.id, isRTL]);
+  }, [activeProduct?.id, isRTL, isLoading]);
 
   // Aggregate all unique product images (primary image_url first, then images[], plus variants)
   const allImages = useMemo(() => {
@@ -1255,7 +1257,7 @@ const ProductDetail = () => {
               <TabsContent value="details" className="mt-4 space-y-4">
                 <div data-testid="pdp-short-summary" className="rounded-2xl azka-glass p-5 space-y-2.5">
                   <p className="text-sm text-foreground/90 leading-relaxed">
-                    {saved ? (plainDescriptionText.split(/\n/)[0] || product.name).slice(0,220) : answerSummary.summary}
+                    {saved ? product.name : answerSummary.summary}
                   </p>
                   <ul className="space-y-1.5">
                     {productHighlights.map((bullet) => (
@@ -1378,7 +1380,7 @@ const ProductDetail = () => {
                         {isRTL ? 'وفّر أكثر مع الباقات الجاهزة' : 'Save more with bundles'}
                       </p>
                       <p className="text-xs text-foreground/80 leading-relaxed">
-                        {isRTL ? 'باقات متكاملة بأسعار الكتالوج المباشرة + تركيب احترافي مجاني' : 'Complete room bundles at live catalog prices + free certified installation'}
+                        {isRTL ? 'تركيب مجاني في القاهرة فقط — تُطبّق الشروط والأحكام' : 'Free installation in Cairo only — terms and conditions apply'}
                       </p>
                     </div>
                     <Link to="/bundles" className="inline-flex items-center self-start">
