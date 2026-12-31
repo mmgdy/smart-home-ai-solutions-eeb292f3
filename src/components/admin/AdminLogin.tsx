@@ -1,3 +1,4 @@
+import { recoveryAdmin } from '@/lib/commerceRecovery';
 import { useState } from 'react';
 import { Lock, User, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -7,10 +8,11 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 
 interface AdminLoginProps {
+  recovery?: boolean;
   onLogin: (token: string, admin: { id: string; username: string }) => void;
 }
 
-export function AdminLogin({ onLogin }: AdminLoginProps) {
+export function AdminLogin({ onLogin, recovery }: AdminLoginProps) {
   const { toast } = useToast();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -32,6 +34,14 @@ export function AdminLogin({ onLogin }: AdminLoginProps) {
     setIsLoading(true);
 
     try {
+      if (recovery) {
+        if (!/^azka_[A-Za-z0-9_-]{48,120}$/.test(password)) throw Error('Use your dedicated recovery key');
+        const auth=username.trim().toLowerCase()+'|'+password;
+        if (!(await recoveryAdmin(auth)).success) throw Error('Verification failed');
+        onLogin(auth,{id:'commerce',username});
+        return;
+      }
+      if (password.startsWith('azka_') && password.length>=53) throw Error('Use the recovery login');
       const { data, error } = await supabase.functions.invoke('admin-auth', {
         body: { action: 'login', email: username, password },
       });
@@ -95,7 +105,7 @@ export function AdminLogin({ onLogin }: AdminLoginProps) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
+              <Label htmlFor="password">{recovery ? 'Recovery key' : 'Password'}</Label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
@@ -105,7 +115,7 @@ export function AdminLogin({ onLogin }: AdminLoginProps) {
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter password"
                   className="pl-10 pr-10"
-                  autoComplete="current-password"
+                  autoComplete={recovery ? 'off' : 'current-password'}
                 />
                 <button
                   type="button"

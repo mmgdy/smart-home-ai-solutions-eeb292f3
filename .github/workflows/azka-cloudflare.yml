@@ -3,11 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       operation:
-        description: Choose plan for checks, deploy for import, disable for rollback, or verify for storefront only
+        description: Select catalogue, commerce or read-only verification operation
         type: choice
         required: true
         default: plan
-        options: [plan, deploy, disable, verify]
+        options: [plan, deploy, disable, verify, stage-commerce, activate-commerce, pause-commerce, resume-commerce]
+      reviewed:
+        description: I verified stock, admin, live XPay callback and InstaPay destination and approve accepting new orders on D1
+        type: boolean
+        default: false
+        required: false
       free_confirmed:
         description: I checked Workers Free and sufficient included D1 capacity
         type: boolean
@@ -32,7 +37,14 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - run: |
+          node ops/azka/commerce/helpers.mjs
+          node ops/azka/commerce/test.mjs
+          python3 -I -B ops/azka/commerce/test_release.py
           python3 -B ops/azka/test.py
           node ops/azka/test-worker.mjs
           node ops/azka/test-relay.mjs
@@ -51,15 +63,30 @@ jobs:
           sparse-checkout: |
             ops/azka
             src/data
+            supabase/functions/_shared
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '24'
+          package-manager-cache: false
       - name: Require current main and included capacity for writes
         env:
           MODE: ${{ inputs.operation }}
+          REVIEWED: ${{ inputs.reviewed }}
           FREE: ${{ inputs.free_confirmed }}
         run: |
           set -eu
-          test "$MODE" != deploy || test "$FREE" = true || { echo "::error::Confirm free capacity before deploying"; exit 1; }
+          case "$MODE" in
+            deploy|stage-commerce|activate-commerce|resume-commerce) test "$FREE" = true || { echo "::error::Confirm free capacity"; exit 1; } ;;
+          esac
+          case "$MODE" in
+            activate-commerce|resume-commerce) test "$REVIEWED" = true || { echo "::error::Complete merchant checks before enabling orders"; exit 1; } ;;
+          esac
           test "$(git ls-remote https://github.com/mmgdy/smart-home-ai-solutions-eeb292f3.git refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - name: Prepare existing payment helpers without credentials
+        if: endsWith(inputs.operation, '-commerce')
+        run: node ops/azka/commerce/helpers.mjs
       - name: Verify account and handle protected import
+        if: "!endsWith(inputs.operation, '-commerce')"
         env:
           AZKA_MODE: ${{ inputs.operation }}
           AZKA_CF_ACCOUNT_ID: ${{ secrets.AZKA_CF_ACCOUNT_ID }}
@@ -68,13 +95,28 @@ jobs:
           AZKA_DATA_2: ${{ secrets.AZKA_DATA_2 }}
           AZKA_DATA_3: ${{ secrets.AZKA_DATA_3 }}
         run: python3 -I -B ops/azka/deploy.py
+      - name: Protected commerce operation
+        if: endsWith(inputs.operation, '-commerce')
+        env:
+          AZKA_MODE: ${{ inputs.operation }}
+          AZKA_CF_ACCOUNT_ID: ${{ secrets.AZKA_CF_ACCOUNT_ID }}
+          AZKA_CF_TOKEN: ${{ secrets.AZKA_CF_TOKEN }}
+          AZKA_DATA_1: ${{ secrets.AZKA_DATA_1 }}
+          AZKA_DATA_2: ${{ secrets.AZKA_DATA_2 }}
+          AZKA_DATA_3: ${{ secrets.AZKA_DATA_3 }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+          AZKA_ADMIN_EMAIL: ${{ secrets.AZKA_ADMIN_EMAIL }}
+          AZKA_ADMIN_KEY: ${{ secrets.AZKA_ADMIN_KEY }}
+          XPAY_SECRET_KEY_LIVE: ${{ secrets.XPAY_SECRET_KEY_LIVE }}
+          XPAY_WEBHOOK_SECRET_LIVE: ${{ secrets.XPAY_WEBHOOK_SECRET_LIVE }}
+        run: python3 -I -B ops/azka/commerce/release.py
   checkout:
     name: Read-only storefront payment-step check
     needs: [tests, cloudflare]
     if: >-
       always() && !cancelled() && needs.tests.result == 'success' &&
       github.ref == 'refs/heads/main' && (github.event_name == 'push' ||
-      inputs.operation == 'verify' || (inputs.operation == 'deploy' && needs.cloudflare.result == 'success'))
+      inputs.operation == 'verify' || (needs.cloudflare.result == 'success' && inputs.operation != 'plan' && inputs.operation != 'disable'))
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
@@ -84,7 +126,14 @@ jobs:
           sparse-checkout: |
             ops/azka
             src/integrations/supabase
+      - name: Read-only source eligibility flags on trusted main
+        if: github.event_name == 'push' && github.repository == 'mmgdy/smart-home-ai-solutions-eeb292f3'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+        run: python3 -I -B ops/azka/commerce/probe.py
       - name: Check payment step in an isolated guest browser
+        env:
+          AZKA_EXPECT_ACTIVE: ${{ inputs.operation == 'activate-commerce' || inputs.operation == 'resume-commerce' }}
         run: |
           python3 -m venv "$RUNNER_TEMP/azka-qa"
           "$RUNNER_TEMP/azka-qa/bin/pip" install -q playwright==1.51.0

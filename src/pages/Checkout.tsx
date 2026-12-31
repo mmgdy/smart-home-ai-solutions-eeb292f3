@@ -1,3 +1,4 @@
+import { commerceSettings, commercePost, recoveryCart, orderAttempt } from '@/lib/commerceRecovery';
 import { useVerifySavedCart } from '@/hooks/useVerifySavedCart';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -164,13 +165,15 @@ const Checkout = () => {
   const verification = useVerifySavedCart(items);
   // A previous visit's cached payment settings must not unlock a transfer.
   const settings = useQuery({
-    queryKey: ['checkout', 'public-settings'],
+    queryKey: ['checkout', 'public-settings', activeBundleId, recoveryCart(items)],
     gcTime: 0,
     staleTime: 0,
     refetchOnMount: 'always',
     refetchOnWindowFocus: false,
     retry: false,
     queryFn: async () => {
+      const recovery = await commerceSettings(items, Boolean(activeBundleId));
+      if (recovery) return recovery;
       const {data, error} = await supabase.from('site_info')
         .select('section,key,value')
         .in('section', ['payment', 'service_prices', 'contact'])
@@ -213,6 +216,8 @@ const Checkout = () => {
       ? xpayPublishableKey.startsWith('pk_live_')
       : xpayPublishableKey.startsWith('pk_test_');
   const xpaySecretConfigured = getInfo('payment', 'xpay_secret_configured', 'false') === 'true';
+  const commerce = settings.data?.get('source') === 'commerce';
+  const unverified = verification.pending && !commerce;
   const paymentSettingsLoaded = settings.isSuccess && !settings.isFetching &&
     (settings.data.has('payment.xpay_enabled') || settings.data.has('payment.instapay_enabled') ||
      settings.data.has('payment.instapay_address'));
@@ -383,7 +388,24 @@ const Checkout = () => {
     reader.readAsDataURL(file);
   };
 
+  let recoverySession: any = null;
   const createOrder = async (status: string = 'pending', extraShippingData: Record<string, any> = {}) => {
+    if (commerce) {
+      if (activeBundleId || appliedCoupon || pointsDiscount || paymentMethod === 'cod') throw Error('This cart cannot be verified.');
+      const payload = {cart: recoveryCart(items), address: formData, email: formData.email,
+        install: includeInstallation, total: Math.round(total * 100), language, method:paymentMethod,
+        reference: paymentMethod === 'instapay' ? instapayReference.trim() : ''};
+      const attempt = await orderAttempt(payload);
+      const result = await commercePost('/order', {...payload,...attempt});
+      if (result.id !== 'cf-'+attempt.key) throw Error('Order confirmation unavailable');
+      recoverySession = result.session;
+      const order = {id:result.id, email:formData.email, total, status, created_at:new Date().toISOString(),
+        shipping_address:{...formData, paymentMethod, paymentToken:attempt.proof, ...extraShippingData,
+          installation:{requested:includeInstallation,fee:installationFee},notificationDelivered:false},
+        items:items.map(i=>({id:i.product.id, product_name:i.product.name, quantity:i.quantity,price:i.product.price}))};
+      try { sessionStorage.setItem('last_order_receipt', JSON.stringify(order)); } catch { /* order already committed */ }
+      return order;
+    }
     const { data: { session } } = await supabase.auth.getSession();
     const authenticatedUserId = session?.user?.id ?? null;
     const orderId = safeUUID();
@@ -557,7 +579,9 @@ const Checkout = () => {
         pointsDiscount,
       });
 
-      const { data: sessionRes, error: sessionErr } = await supabase.functions.invoke('xpay-checkout', {
+      const { data: sessionRes, error: sessionErr } = commerce
+        ? {data:recoverySession,error:null}
+        : await supabase.functions.invoke('xpay-checkout', {
         body: {
           action: 'create-session',
           orderId: order.id,
@@ -664,7 +688,7 @@ const Checkout = () => {
 
   const handleInstaPayPayment = async () => {
     let receiptUrl = '';
-    if (instapayReceiptFile) {
+    if (!commerce && instapayReceiptFile) {
       try {
         const fileExt = instapayReceiptFile.name.split('.').pop() || 'jpg';
         const filePath = `receipts/${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
@@ -702,7 +726,7 @@ const Checkout = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (verification.pending || !paymentSettingsLoaded ||
+    if (unverified || !paymentSettingsLoaded || (commerce && paymentMethod === 'instapay' && !instapayReference.trim()) ||
         (paymentMethod === 'xpay' ? !xpayEnabled : paymentMethod !== 'instapay' || !instapayEnabled)) return;
     setErrors({});
 
@@ -803,7 +827,7 @@ const Checkout = () => {
             {labels.checkout}
           </h1>
 
-          {verification.pending && <p role="status" className="mb-4 text-sm text-muted-foreground">
+          {unverified && <p role="status" className="mb-4 text-sm text-muted-foreground">
             {isRTL?'الإجمالي تقديري بأسعار ٣٠ ديسمبر ٢٠٢٦. لم يتم إرسال طلب أو تحصيل أي مبلغ.':'Estimated total at 30 Dec 2026 prices. No order or payment has been submitted.'}
           </p>}
           <form onSubmit={handleSubmit} noValidate>
@@ -811,7 +835,7 @@ const Checkout = () => {
               {/* Shipping Form */}
               <div className="space-y-6 min-w-0">
                 {/* AI Compatibility Check */}
-                {!verification.pending && <CompatibilityCheck />}
+                {!unverified && <CompatibilityCheck />}
 
                 {/* Sign-in banner */}
                 {!user && (
@@ -1002,13 +1026,13 @@ const Checkout = () => {
                     {labels.paymentMethod}
                   </h2>
                   
-                  {verification.pending || !paymentSettingsLoaded ? (
+                  {unverified || !paymentSettingsLoaded ? (
                     <div role="status" className="space-y-3 text-sm text-muted-foreground">
                       <p>{isRTL ? 'الدفع عبر XPay أو إنستاباي متوقف لحين تأكيد الأسعار والتوافر وإعدادات الدفع. لا تحوّل أي مبلغ الآن.' :
                         'XPay and InstaPay require verified prices, availability and payment settings. Do not transfer money yet.'}</p>
-                      <Button type="button" variant="outline" disabled={settings.isFetching || (verification.pending && verification.busy)}
+                      <Button type="button" variant="outline" disabled={settings.isFetching || (unverified && verification.busy)}
                         onClick={()=>{verification.recheck(); void settings.refetch();}}>
-                        {settings.isFetching || (verification.pending && verification.busy) ? (isRTL?'جاري التحقق…':'Checking…') : (isRTL?'إعادة التحقق':'Check again')}
+                        {settings.isFetching || (unverified && verification.busy) ? (isRTL?'جاري التحقق…':'Checking…') : (isRTL?'إعادة التحقق':'Check again')}
                       </Button>
                     </div>
                   ) : <RadioGroup
@@ -1223,7 +1247,7 @@ const Checkout = () => {
                                   {language === 'ar' ? 'رقم العملية أو اسم / رقم المحول (للتحقق):' : 'Transfer Reference / Sender Name or Phone (for verification):'}
                                 </Label>
                                 <Input
-                                  id="instapayRef"
+                                  id="instapayRef" required={commerce} maxLength={commerce ? 160 : undefined}
                                   value={instapayReference}
                                   onChange={(e) => setInstapayReference(e.target.value)}
                                   placeholder={language === 'ar' ? 'مثال: رقم التحويل، أو اسم صاحب الحساب المحول منه...' : 'e.g. Transfer ID, or sender account name/phone...'}
@@ -1231,7 +1255,8 @@ const Checkout = () => {
                                 />
                               </div>
 
-                              {/* Receipt Upload */}
+                              {/* Public receipt storage is unavailable during recovery. */}
+                              {!commerce && (
                               <div className="space-y-1.5 min-w-0">
                                 <Label className="text-xs font-medium block break-words">
                                   {language === 'ar' ? 'إرفاق إيصال التحويل (اختياري):' : 'Attach Transfer Receipt (Optional):'}
@@ -1258,6 +1283,7 @@ const Checkout = () => {
                                 </div>
                               </div>
 
+                              )}
                               {/* Instant WhatsApp Verification Support */}
                               <div className="pt-2 border-t border-purple-500/10">
                                 <a
@@ -1557,7 +1583,7 @@ const Checkout = () => {
                   type="submit" 
                   className="mt-6 w-full h-12 rounded-full gap-2 bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 font-semibold shadow-[0_0_24px_-6px_rgba(45,212,191,0.55)] border-0" 
                   size="lg"
-                  disabled={isProcessing || verification.pending || !paymentSettingsLoaded ||
+                  disabled={isProcessing || unverified || !paymentSettingsLoaded ||
                     (paymentMethod === 'xpay' ? !xpayEnabled : paymentMethod !== 'instapay' || !instapayEnabled)}
                 >
                   {isProcessing ? (
