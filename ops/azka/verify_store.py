@@ -63,18 +63,27 @@ def verify():
         page.set_default_timeout(35000)
         responses=[]
         def record(response):
-            if response.url=='https://'+URL+'/v1/catalogue.json' and response.status==200:
+            if response.url.split('?')[0].endswith('/api/recovery-catalogue') or response.url=='https://'+URL+'/v1/catalogue.json':
                 responses.append(response)
         page.on('response',record)
+        def source():
+            marker=page.locator('html').get_attribute('data-retail-source')
+            if marker=='D1' and responses and responses[-1].status==200 and responses[-1].headers.get('x-azka-source')=='D1-2026-12-30' and hashlib.sha256(responses[-1].body()).hexdigest()==DIGEST:
+                report('- Catalogue · browser accepted D1 and its checksum matched.')
+            else:
+                status=str(responses[-1].status) if responses else 'unobserved'
+                report('- Catalogue · D1 unverified, HTTP '+status+', '+('local fallback' if marker=='local' else 'source unknown'))
+            responses.clear()
+        page.goto(base+'/products',wait_until='domcontentloaded')
+        try:page.wait_for_selector('html[data-retail-source]',state='attached',timeout=12000)
+        except Exception:pass
+        source()
         page.goto(product,wait_until='domcontentloaded')
         card=page.get_by_test_id('product-purchase-card')
         button=card.get_by_role('button',name=re.compile('Add to Cart|أضف للسلة',re.I))
         button.wait_for()
         page.get_by_role('heading',level=1,name=re.compile('MINIR4M')).wait_for()
-        if responses and hashlib.sha256(responses[-1].body()).hexdigest()==DIGEST:
-            report('- Catalogue · browser received the approved D1 snapshot and its checksum matched.')
-        else:
-            report('- Catalogue · D1 response not observed. The live or local catalogue may be active.')
+        source()
         button.click()
         page.goto(base+'/cart',wait_until='domcontentloaded')
         page.get_by_role('heading',name=re.compile('MINIR4M')).wait_for()
