@@ -690,7 +690,14 @@ const ProductDetail = () => {
     plainDescription: plainDescriptionText,
     isRTL,
   });
-  const productHighlights = extractProductHighlights(product, displayBrand, protocolNames, isRTL);
+  // The saved catalogue has no live inventory. Never infer a sell-out from its stock placeholder.
+  const productHighlights = saved
+    ? [
+        protocolNames.length ? (isRTL ? 'الاتصال المدعوم' : 'Connectivity') + ' · ' + protocolNames.join(' · ') : '',
+        [localizedCategoryName, displayBrand].filter(Boolean).join(' · '),
+        isRTL ? 'تأكيد التوافر قبل الدفع' : 'Confirm availability before payment',
+      ].filter(Boolean)
+    : extractProductHighlights(product, displayBrand, protocolNames, isRTL);
   const compatibilityInfo = getProductCompatibilityInfo({
     product,
     protocolNames,
