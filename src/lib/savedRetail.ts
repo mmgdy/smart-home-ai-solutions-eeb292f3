@@ -1,3 +1,4 @@
+import { recoveryRows } from '@/lib/recoverySource';
 import { useQuery } from '@tanstack/react-query';
 import { buildCatalogIndex } from '@/lib/catalogSearch';
 import type { Product } from '@/types/store';
@@ -5,8 +6,8 @@ import type { Product } from '@/types/store';
 export const isSaved = (p: Product) => p.id.startsWith('saved:');
 export const catSlug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export async function retailIndex() {
-  const [{default: rows}, {default: media}] = await Promise.all([
-    import('@/data/backup-catalogue.json'), import('@/data/retail-media.json')
+  const [rows, {default: media}] = await Promise.all([
+    recoveryRows(), import('@/data/retail-media.json')
   ]);
   const metadata: Record<string, (string | number)[]> = media;
   const products: Product[] = rows.map(([slug, name, category, price]) => {
