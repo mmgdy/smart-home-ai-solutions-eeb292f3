@@ -28,7 +28,7 @@ export function useHomeCatalog() {
     let active = true;
     (async () => {
       try {
-        const [{ data: bundleRow }, { data: hiddenRow }] = await Promise.all([
+        const [{ data: bundleRow, error: bundleError }, { data: hiddenRow, error: visibilityError }] = await Promise.all([
           supabase
             .from('site_info')
             .select('value')
@@ -43,6 +43,7 @@ export function useHomeCatalog() {
             .maybeSingle(),
         ]);
 
+        if (bundleError || visibilityError) return;
         let baseBundles = normalizeBundles(defaultBundles);
         if (bundleRow?.value) {
           try {
@@ -51,7 +52,7 @@ export function useHomeCatalog() {
               baseBundles = normalizeBundles(parsed);
             }
           } catch {
-            // Keep default bundles fallback
+            return;
           }
         }
 
@@ -61,16 +62,16 @@ export function useHomeCatalog() {
             const parsedHidden = JSON.parse(hiddenRow.value);
             if (Array.isArray(parsedHidden)) {
               hiddenSet = new Set(parsedHidden.map((id) => String(id)));
-            }
+            } else return;
           } catch {
-            // Ignore malformed value
+            return;
           }
         }
 
         const refs = getBundleProductRefs(baseBundles);
         const cols =
           'id, name, slug, price, original_price, image_url, brand, stock, featured, description, protocol, is_published';
-        const [{ data: byIdData }, { data: bySlugData }] = await Promise.all([
+        const results = await Promise.all([
           refs.ids.length
             ? supabase.from('products').select(cols).in('id', refs.ids)
             : Promise.resolve({ data: [] as any[] }),
@@ -79,6 +80,8 @@ export function useHomeCatalog() {
             : Promise.resolve({ data: [] as any[] }),
         ]);
 
+        if (results.some(result => 'error' in result && result.error)) return;
+        const [{ data: byIdData }, { data: bySlugData }] = results;
         const byId = new Map<string, Product>();
         [...(byIdData ?? []), ...(bySlugData ?? [])].forEach((p: any) => {
           if (p?.id && !byId.has(p.id)) byId.set(p.id, p as Product);
@@ -89,6 +92,8 @@ export function useHomeCatalog() {
             syncBundlesWithCatalog(baseBundles, Array.from(byId.values()), hiddenSet),
           );
         }
+      } catch {
+        // Keep historical labels until all required reads succeed.
       } finally {
         if (active) setBundlesSettled(true);
       }

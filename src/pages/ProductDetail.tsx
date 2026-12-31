@@ -42,7 +42,8 @@ import {
   SITE_URL,
 } from '@/lib/aeo';
 import { extractProductHighlights, getProductSceneMoment, getShortProductBenefit } from '@/lib/productSummary';
-import { fetchHiddenProductIds, filterPublicProducts, isProductHidden } from '@/lib/productVisibility';
+import { fetchCatalogHiddenIds } from '@/lib/catalogProducts';
+import { filterPublicProducts, isProductHidden } from '@/lib/productVisibility';
 import { getTextDirection, isolateBidiUnits } from '@/lib/bidi';
 import { cn } from '@/lib/utils';
 
@@ -311,47 +312,45 @@ const ProductDetail = () => {
   const { data: master, isLoading, isError, refetch } = useQuery({
     queryKey: ['product', slug],
     queryFn: async () => {
-      try {
-        const [slugRes, hiddenIds] = await Promise.all([
-          supabase
-            .from('products')
-            .select('*, categories(*)')
-            .eq('slug', slug)
-            .maybeSingle(),
-          queryClient.fetchQuery({
-            queryKey: ['hidden-product-ids'],
-            queryFn: fetchHiddenProductIds,
-            staleTime: 60_000,
-          }),
-        ]);
+      const [slugRes, hiddenIds] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*, categories(*)')
+          .eq('slug', slug)
+          .maybeSingle(),
+        queryClient.fetchQuery({
+          queryKey: ['hidden-product-ids', 'strict'],
+          queryFn: fetchCatalogHiddenIds,
+          staleTime: 60_000,
+        }),
+      ]);
 
-        let data = slugRes.data;
+      if (slugRes.error) throw slugRes.error;
+      let data = slugRes.data;
 
-        if (!data && slug) {
-          const res = await supabase
-            .from('products')
-            .select('*, categories(*)')
-            .eq('id', slug)
-            .maybeSingle();
-          if (res.data) data = res.data;
-        }
+      if (!data && slug && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(slug)) {
+        const res = await supabase
+          .from('products')
+          .select('*, categories(*)')
+          .eq('id', slug)
+          .maybeSingle();
+        if (res.error) throw res.error;
+        if (res.data) data = res.data;
+      }
 
-        if (!data || isProductHidden(data as any, hiddenIds)) {
-          return null;
-        }
-
-        return {
-          ...data,
-          category: (data as any).categories || (data as any).category,
-          images: Array.isArray((data as any).images) && (data as any).images.length > 0
-            ? (data as any).images
-            : (data as any).image_url ? [(data as any).image_url] : [],
-        } as Product;
-      } catch (err) {
-        console.warn('DB query failed:', err);
+      if (!data || isProductHidden(data as any, hiddenIds)) {
         return null;
       }
+
+      return {
+        ...data,
+        category: (data as any).categories || (data as any).category,
+        images: Array.isArray((data as any).images) && (data as any).images.length > 0
+          ? (data as any).images
+          : (data as any).image_url ? [(data as any).image_url] : [],
+      } as Product;
     },
+    retry: 1,
     placeholderData: () => {
       if (!slug) return undefined;
       const listCaches = [
@@ -384,8 +383,8 @@ const ProductDetail = () => {
           .neq('is_published', false)
           .order('price'),
         queryClient.fetchQuery({
-          queryKey: ['hidden-product-ids'],
-          queryFn: fetchHiddenProductIds,
+          queryKey: ['hidden-product-ids', 'strict'],
+          queryFn: fetchCatalogHiddenIds,
           staleTime: 60_000,
         }),
       ]);

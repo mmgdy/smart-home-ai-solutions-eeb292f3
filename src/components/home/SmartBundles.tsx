@@ -18,7 +18,7 @@ import { useAnimatedIconTrigger } from '@/components/icons/AnimatedIconAction';
 import { Button } from '@/components/ui/button';
 import { useLanguage } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
-import { getBundleSceneMoment, type AdminBundle } from '@/lib/bundles';
+import { getBundleSceneMoment, offlineBundleLabel, type AdminBundle } from '@/lib/bundles';
 import { useHomeCatalog } from '@/hooks/useHomeCatalog';
 import { useMotionPreferences } from '@/hooks/useMotionPreferences';
 import { BorderBeam } from '@/components/vengeance/BorderBeam';
@@ -283,7 +283,9 @@ export function SmartBundles() {
 
                   <div className="pt-3 border-t border-border/60 flex flex-wrap items-end justify-between gap-3">
                     <div>
-                      {bundlesSettled ? (
+                      {bundlesSettled && !bundle.liveTotalVerified ? (
+                        <p className="text-sm text-slate-200">{offlineBundleLabel(bundle.id, isRTL, formatPrice)}</p>
+                      ) : bundlesSettled ? (
                         <div className="space-y-1">
                           <div className="flex items-baseline gap-2 flex-wrap">
                             <span

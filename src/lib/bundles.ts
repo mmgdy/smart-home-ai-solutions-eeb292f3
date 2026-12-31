@@ -526,6 +526,7 @@ export const normalizeBundles = (bundles: AdminBundle[]) =>
 
     const baseBundle = {
       ...bundle,
+      liveTotalVerified: false,
       priceEgp,
       originalPrice,
       descEn: bundle.descEn || def?.descEn || '',
@@ -564,19 +565,34 @@ export function syncBundlesWithCatalog<T extends ReturnType<typeof normalizeBund
   if (!products.length) return bundles;
   return bundles.map((b) => {
     const breakdown = getBundleCompositionBreakdown(b, products, hiddenIds);
-    if (breakdown.fullCompositionTotal <= 0 || !breakdown.allResolved) return b;
+    if (!Number.isFinite(breakdown.fullCompositionTotal) || breakdown.fullCompositionTotal <= 0 || !breakdown.allResolved) return b;
     const priceEgp = breakdown.fullCompositionTotal;
     const originalPrice = Math.round(priceEgp * 1.2);
     const freeInstallSaving = Math.max(0, originalPrice - priceEgp);
     return withComputedInstallSaving(
       {
         ...b,
+        liveTotalVerified: true,
         priceEgp,
         originalPrice,
       },
       freeInstallSaving,
     );
   });
+}
+
+// Historical card values only. Never use these for orders, discounts or offer schema.
+const referenceTotals = new Map<string, number>([
+  ['studio', 9180], ['2bed', 18360], ['3bed', 26964],
+  ['villa-security', 30266], ['energy', 15088], ['villa-full', 79691],
+]);
+
+export function offlineBundleLabel(id: string, rtl: boolean, format: (amount: number) => string) {
+  const amount = referenceTotals.get(id);
+  if (!amount) return rtl ? 'السعر غير متاح مؤقتًا' : 'Price temporarily unavailable';
+  return rtl
+    ? `آخر سعر مؤكد في ٣٠ ديسمبر ٢٠٢٦: ${format(amount)}. السعر الحالي غير متاح.`
+    : `Last confirmed on 30 Dec 2026: ${format(amount)}. Current price unavailable.`;
 }
 
 export const adminEditableBundles = () =>

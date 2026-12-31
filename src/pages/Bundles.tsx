@@ -28,6 +28,7 @@ import {
   getBundleSceneMoment,
   normalizeBundles,
   qualifyBundleDescription,
+  offlineBundleLabel,
   syncBundlesWithCatalog,
   type ResolvedBundleEntry,
 } from '@/lib/bundles';
@@ -67,7 +68,7 @@ const Bundles = () => {
   ): Promise<{ products: Product[]; hiddenSet: Set<string> }> => {
     const refs = getBundleProductRefs(targetBundles);
 
-    const [{ data: hiddenRow }, { data: byIdData }, { data: bySlugData }, { data: inStockData }] = await Promise.all([
+    const results = await Promise.all([
       supabase
         .from('site_info')
         .select('value')
@@ -89,6 +90,11 @@ const Bundles = () => {
         .range(0, 999),
     ]);
 
+    for (const result of results) {
+      if ('error' in result && result.error) throw result.error;
+    }
+    const [{ data: hiddenRow }, { data: byIdData }, { data: bySlugData }, { data: inStockData }] = results;
+    if (hiddenRow?.value && !Array.isArray(JSON.parse(hiddenRow.value))) throw new Error('Invalid visibility data');
     const hiddenSet = new Set<string>(parseHiddenIds(hiddenRow?.value));
 
     const byId = new Map<string, Product>();
@@ -198,13 +204,14 @@ const Bundles = () => {
   useEffect(() => {
     (async () => {
       try {
-        const { data: infoData } = await supabase
+        const { data: infoData, error: infoError } = await supabase
           .from('site_info')
           .select('value')
           .eq('section', 'bundles')
           .eq('key', 'list')
           .maybeSingle();
 
+        if (infoError) throw infoError;
         let baseBundles = normalizeBundles(defaultBundles);
         if (infoData?.value) {
           try {
@@ -213,7 +220,7 @@ const Bundles = () => {
               baseBundles = normalizeBundles(parsed);
             }
           } catch {
-            // Keep built-in bundles as fallback.
+            throw new Error('Bundle settings unavailable');
           }
         }
 
@@ -223,6 +230,8 @@ const Bundles = () => {
         }
 
         setBundles(syncBundlesWithCatalog(baseBundles, prodList, hiddenSet));
+      } catch {
+        setProductsError(true);
       } finally {
         setBundlesSettled(true);
       }
@@ -235,7 +244,7 @@ const Bundles = () => {
     { name: isRTL ? 'الرئيسية' : 'Home', url: `${SITE_URL}/` },
     { name: isRTL ? 'باقات المنزل الذكي' : 'Smart Home Bundles', url: bundlesCanonical },
   ]);
-  const bundlesItemListSchema = bundlesSettled
+  const bundlesItemListSchema = bundlesSettled && bundles.every(b => b.liveTotalVerified)
     ? cleanSchema({
         '@context': 'https://schema.org',
         '@type': 'ItemList',
@@ -420,7 +429,9 @@ const Bundles = () => {
                       <div className="space-y-4">
                         {/* Price & Free-Install Saving */}
                         <div data-testid={`bundle-price-${bundle.id}`}>
-                          {bundlesSettled ? (
+                          {bundlesSettled && !bundle.liveTotalVerified ? (
+                            <p className="text-sm font-medium" role="status">{offlineBundleLabel(bundle.id, isRTL, formatPrice)}</p>
+                          ) : bundlesSettled ? (
                             <>
                               <div className="flex items-baseline gap-3 flex-wrap">
                                 <span
@@ -500,7 +511,11 @@ const Bundles = () => {
                         </details>
                       </div>
 
-                      {/* CTA */}
+                      {!bundle.liveTotalVerified ? (
+                        <Button variant="outline" className="mt-2" disabled={!bundlesSettled} onClick={() => window.location.reload()}>
+                          {isRTL ? 'إعادة تحميل الأسعار' : 'Retry live prices'}
+                        </Button>
+                      ) : (
                       <div className="flex gap-2 pt-1">
                         {bundle.popular ? (
                           <ShimmerButton
@@ -529,6 +544,7 @@ const Bundles = () => {
                           <Settings2 className="h-4 w-4" />
                         </Button>
                       </div>
+                      )}
                     </div>
                   </motion.div>
                 );
