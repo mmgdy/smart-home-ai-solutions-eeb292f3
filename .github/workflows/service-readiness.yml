@@ -1,0 +1,47 @@
+name: Store service readiness
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/service-readiness.yml']
+permissions: {}
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check service status without logging responses
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+        run: |
+          python3 -I - <<'PY'
+          import os, json
+          from http.client import HTTPSConnection
+          project = 'djsibxhkfvwtjzvnjmhp'
+          def check(label, host, path, headers=None):
+              conn = HTTPSConnection(host, timeout=6)
+              try:
+                  conn.request("GET", path, headers=headers or {})
+                  res = conn.getresponse()
+                  print(label, res.status)
+                  if headers and res.status == 200:
+                      data = json.loads(res.read(65536))
+                      for item in data:
+                          if item.get('name') in ('auth','db','rest','storage','realtime'):
+                              print(item['name'], 'healthy' if item.get('healthy') is True else 'unconfirmed')
+              except Exception:
+                  print(label, "no result")
+              finally:
+                  conn.close()
+          host = project + '.supabase.co'
+          check('public gateway', host, '/rest/v1/')
+          check('auth gateway', host, '/auth/v1/health')
+          check('storage gateway', host, '/storage/v1/status')
+          token = os.environ.get('SUPABASE_ACCESS_TOKEN')
+          if token:
+              for service in ('auth','db','rest','storage'):
+                  check('health ' + service, 'api.supabase.com',
+                        '/v1/projects/' + project + '/health?services=' + service,
+                        {'Authorization': 'Bearer ' + token})
+          PY
