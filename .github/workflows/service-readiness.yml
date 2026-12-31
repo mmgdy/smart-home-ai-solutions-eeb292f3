@@ -4,44 +4,102 @@ on:
   push:
     branches: [main]
     paths: ['.github/workflows/service-readiness.yml']
-permissions: {}
+permissions:
+  contents: read
 jobs:
   verify:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
-      - name: Check service status without logging responses
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: src/integrations/supabase
+      - name: Test store routes without logging responses
+        run: |
+          python3 -I - <<'PY'
+          import re
+          from http.client import HTTPSConnection
+          from pathlib import Path
+          host = 'djsibxhkfvwtjzvnjmhp.supabase.co'
+          config = Path('src/integrations/supabase/config.ts').read_text()
+          key = re.search(r"DEFAULT_SUPABASE_PUBLISHABLE_KEY\s*=\s*'([^']+)'", config)[1]
+          def probe(label, verb, path):
+              conn = HTTPSConnection(host, timeout=8)
+              try:
+                  conn.request(verb, path, headers={'apikey': key, 'Origin':'https://www.azkasmart.com'})
+                  res = conn.getresponse()
+                  print(label, res.status)
+                  if res.status == 402:
+                      msg = res.read(8192).lower()
+                      print(label, 'quota restriction' if b'quota' in msg else 'service restriction')
+              except Exception:
+                  print(label, 'no result')
+              finally:
+                  conn.close()
+          probe('catalogue', 'GET', '/rest/v1/products?select=slug&is_published=eq.true&limit=1')
+          probe('checkout settings', 'GET', '/rest/v1/site_info?select=section&section=eq.payment&limit=1')
+          probe('authentication', 'GET', '/auth/v1/health')
+          probe('storage', 'GET', '/storage/v1/status')
+          probe('admin preflight', 'OPTIONS', '/functions/v1/admin-auth')
+          probe('card preflight', 'OPTIONS', '/functions/v1/xpay-checkout')
+          PY
+      - name: Test management health without logging response bodies
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
         run: |
           python3 -I - <<'PY'
           import os, json
           from http.client import HTTPSConnection
-          project = 'djsibxhkfvwtjzvnjmhp'
-          def check(label, host, path, headers=None):
-              conn = HTTPSConnection(host, timeout=6)
+          project = '/v1/projects/djsibxhkfvwtjzvnjmhp'
+          def check(label, path, query=None):
+              conn = HTTPSConnection('api.supabase.com', timeout=10)
               try:
-                  conn.request("GET", path, headers=headers or {})
+                  headers = {'Authorization': 'Bearer ' + os.environ['SUPABASE_ACCESS_TOKEN'], 'Content-Type':'application/json'}
+                  body = json.dumps({'query':query}) if query else None
+                  conn.request('POST' if query else 'GET', project + path, body=body, headers=headers)
                   res = conn.getresponse()
                   print(label, res.status)
-                  if headers and res.status == 200:
-                      data = json.loads(res.read(65536))
-                      for item in data:
-                          if item.get('name') in ('auth','db','rest','storage','realtime'):
-                              print(item['name'], 'healthy' if item.get('healthy') is True else 'unconfirmed')
+                  if res.status == 200 or res.status == 201:
+                      rows = json.loads(res.read(65536))
+                      flag = 'ready' if query else 'healthy'
+                      ok = isinstance(rows, list) and len(rows)>0 and all(item.get(flag) is True for item in rows)
+                      print(label, 'healthy' if ok else 'unconfirmed')
               except Exception:
-                  print(label, "no result")
+                  print(label, 'no result')
               finally:
                   conn.close()
-          host = project + '.supabase.co'
-          check('public gateway', host, '/rest/v1/')
-          check('auth gateway', host, '/auth/v1/health')
-          check('storage gateway', host, '/storage/v1/status')
-          token = os.environ.get('SUPABASE_ACCESS_TOKEN')
-          if token:
+          if os.environ.get('SUPABASE_ACCESS_TOKEN'):
               for service in ('auth','db','rest','storage'):
-                  check('health ' + service, 'api.supabase.com',
-                        '/v1/projects/' + project + '/health?services=' + service,
-                        {'Authorization': 'Bearer ' + token})
+                  check('health ' + service, '/health?services=' + service)
+              # One boolean only. No order or customer records and no settings values.
+              check('schema', '/database/query/read-only', """
+                  select (to_regclass('public.orders') is not null
+                   and to_regclass('public.order_items') is not null
+                   and to_regclass('public.products') is not null
+                   and to_regclass('public.admin_settings') is not null
+                   and exists (select 1 from public.site_info where section='payment')) as ready
+              """)
+          PY
+      - name: Verify configured Cloudflare access without listing account data
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          python3 -I - <<'PY'
+          import os, json
+          from http.client import HTTPSConnection
+          verified = False
+          token = os.environ.get('CLOUDFLARE_API_TOKEN')
+          if token:
+              conn = HTTPSConnection('api.cloudflare.com',timeout=8)
+              try:
+                  conn.request('GET','/client/v4/user/tokens/verify',headers={'Authorization':'Bearer ' + token})
+                  res = conn.getresponse()
+                  verified = res.status == 200 and json.loads(res.read(8192))['result']['status']=='active'
+              except Exception:
+                  pass
+              finally:
+                  conn.close()
+          print('Cloudflare management', 'verified' if verified else 'unconfirmed')
           PY
