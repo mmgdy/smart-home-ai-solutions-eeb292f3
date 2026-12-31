@@ -74,7 +74,10 @@ def verify():
         page.set_default_timeout(35000)
         responses=[]
         quotes=[]
+        health=[]
         def record(response):
+            if response.url=='https://azka-commerce-31dec26.azka-worker-cli.workers.dev/health':
+                health.append(response.status)
             if response.url.startswith('https://azka-commerce-31dec26.azka-worker-cli.workers.dev/quote?') and response.status==200:
                 quotes.append(True)
             if response.url.split('?')[0].endswith('/api/recovery-catalogue') or response.url=='https://'+URL+'/v1/catalogue.json':
@@ -119,6 +122,7 @@ def verify():
                 report('- '+label+' · '+('visible' if value in methods else 'not visible'))
             if set(methods)!={'xpay','instapay'}:
                 print('::warning::One or more expected payment options missing')
+        if health:report('- Commerce · browser health response HTTP '+str(health[-1]))
         if quotes:report('- Commerce · browser received a verified D1 cart quote.')
         if os.getenv('AZKA_EXPECT_ACTIVE')=='true' and (not quotes or retry.is_visible() or set(methods)!={'xpay','instapay'} or page.locator('form button[type="submit"]').is_disabled()):
             raise RuntimeError('Payment step incomplete')
@@ -126,6 +130,7 @@ def verify():
         page.get_by_role('heading',name='Admin Login',exact=True).wait_for()
         if page.get_by_text('Recovery key',exact=True).is_visible():
             report('- Recovery login form rendered. No authentication attempted.')
+        else:report('- Recovery login form not observed.')
         page.goto(base+'/admin',wait_until='domcontentloaded')
         page.get_by_role('heading',name='Admin Login',exact=True).wait_for()
         report('- Admin · login form rendered. Authenticated access remains unverified.')

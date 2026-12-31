@@ -1,4 +1,4 @@
-import { recoveryAdmin } from '@/lib/commerceRecovery';
+import { recoveryAdmin, downloadReceipt } from '@/lib/commerceRecovery';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -1091,6 +1091,12 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                       </div>
                     )}
 
+                    {recoveryAuth && selectedOrder.shipping_address?.privateReceipt && (
+                      <Button variant="outline" size="sm" onClick={()=>downloadReceipt(recoveryAuth,selectedOrder.id)
+                        .catch(()=>toast({variant:'destructive',title:'Unable to retrieve receipt'}))}>
+                        Download InstaPay receipt
+                      </Button>
+                    )}
                     {selectedOrder.shipping_address?.instapayReceiptUrl && (
                       <div>
                         <p className="text-muted-foreground mb-1">InstaPay Receipt</p>

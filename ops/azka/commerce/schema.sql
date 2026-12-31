@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS commerce_orders (
   placed INTEGER NOT NULL, client TEXT NOT NULL, total INTEGER NOT NULL CHECK(total>0),
   method TEXT NOT NULL CHECK(method IN ('instapay','xpay')),
   state TEXT NOT NULL CHECK(state IN ('pending','pending_payment','paid')),
-  details TEXT NOT NULL, lines TEXT NOT NULL, session TEXT UNIQUE, event TEXT UNIQUE
+  details TEXT NOT NULL, lines TEXT NOT NULL, session TEXT UNIQUE, event TEXT UNIQUE, receipt TEXT
 );
 CREATE INDEX IF NOT EXISTS commerce_rate ON commerce_orders(client,placed);
 CREATE INDEX IF NOT EXISTS commerce_date ON commerce_orders(placed);

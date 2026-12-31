@@ -30,10 +30,16 @@ assert.ok(!/quantity|stock|secret_key|whsec_|sk_live_|product_id/.test(JSON.stri
 for(const patch of [{total:1},{method:'cod'},{cart:[...cart,...cart]},{cart:[{...cart[0],minor:1}]},{cart:[{...cart[0],quantity:5}]},{reference:''}])
   assert.ok((await order({...b,...patch})).status>=400);
 assert.equal(db.prepare('select count(*) n from commerce_orders').get().n,0);
+assert.equal((await order({...b,receipt:'not-a-receipt'})).status,400);
+b.receipt=btoa('\xff\xd8\xfffixture\xff\xd9');
 const first=await (await order(b)).json();
 assert.equal(first.id,'cf-'+b.key);
 assert.deepEqual(await (await order(b)).json(),first);
 assert.equal((await order({...b,reference:'changed'})).status,409);
+const receipt='/admin/receipt?id='+first.id;
+assert.equal((await request(receipt)).status,401);
+assert.equal((await (await request(receipt,null,{Authorization:'Bearer '+auth})).json()).image,b.receipt);
+delete b.receipt;
 assert.equal(db.prepare("select quantity from commerce_stock where slug='one'").get().quantity,3);
 assert.equal((await request('/status',{id:first.id,proof:randomUUID()})).status,404);
 assert.equal((await (await request('/status',{id:first.id,proof:b.proof})).json()).status,'pending');
@@ -66,6 +72,6 @@ assert.equal((await (await request('/status',{id:reply.id,sessionId:intent})).js
 const list=await (await request('/admin/orders',null,{Authorization:'Bearer '+auth})).json();
 assert.equal(list.data.length,3);
 assert.ok(!/proof|fingerprint|clientSecret/.test(JSON.stringify(list)));
-assert.throws(()=>db.prepare("INSERT INTO commerce_orders SELECT 'race',fingerprint,proof,placed,client,total,method,state,details,lines,NULL,NULL FROM commerce_orders WHERE total=5020000").run());
+assert.throws(()=>db.prepare("INSERT INTO commerce_orders SELECT 'race',fingerprint,proof,placed,client,total,method,state,details,lines,NULL,NULL,NULL FROM commerce_orders WHERE total=5020000").run());
 assert.equal(db.prepare("select count(*) n from commerce_orders where id='race'").get().n,0);
 console.log('Passed isolated checkout, stock rollback, retry, XPay, webhook, InstaPay and recovery authorization tests.');

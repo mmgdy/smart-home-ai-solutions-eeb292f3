@@ -1,4 +1,4 @@
-import { commerceSettings, commercePost, recoveryCart, orderAttempt } from '@/lib/commerceRecovery';
+import { commerceSettings, commercePost, recoveryCart, orderAttempt, receiptImage } from '@/lib/commerceRecovery';
 import { useVerifySavedCart } from '@/hooks/useVerifySavedCart';
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -394,6 +394,7 @@ const Checkout = () => {
       if (activeBundleId || appliedCoupon || pointsDiscount || paymentMethod === 'cod') throw Error('This cart cannot be verified.');
       const payload = {cart: recoveryCart(items), address: formData, email: formData.email,
         install: includeInstallation, total: Math.round(total * 100), language, method:paymentMethod,
+        receipt: paymentMethod === 'instapay' && instapayReceiptFile ? await receiptImage(instapayReceiptFile) : '',
         reference: paymentMethod === 'instapay' ? instapayReference.trim() : ''};
       const attempt = await orderAttempt(payload);
       const result = await commercePost('/order', {...payload,...attempt});
@@ -726,7 +727,7 @@ const Checkout = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (unverified || !paymentSettingsLoaded || (commerce && paymentMethod === 'instapay' && !instapayReference.trim()) ||
+    if (unverified || !paymentSettingsLoaded || (commerce && paymentMethod === 'instapay' && !instapayReference.trim() && !instapayReceiptFile) ||
         (paymentMethod === 'xpay' ? !xpayEnabled : paymentMethod !== 'instapay' || !instapayEnabled)) return;
     setErrors({});
 
@@ -1247,7 +1248,7 @@ const Checkout = () => {
                                   {language === 'ar' ? 'رقم العملية أو اسم / رقم المحول (للتحقق):' : 'Transfer Reference / Sender Name or Phone (for verification):'}
                                 </Label>
                                 <Input
-                                  id="instapayRef" required={commerce} maxLength={commerce ? 160 : undefined}
+                                  id="instapayRef" required={commerce && !instapayReceiptFile} maxLength={commerce ? 160 : undefined}
                                   value={instapayReference}
                                   onChange={(e) => setInstapayReference(e.target.value)}
                                   placeholder={language === 'ar' ? 'مثال: رقم التحويل، أو اسم صاحب الحساب المحول منه...' : 'e.g. Transfer ID, or sender account name/phone...'}
@@ -1255,8 +1256,7 @@ const Checkout = () => {
                                 />
                               </div>
 
-                              {/* Public receipt storage is unavailable during recovery. */}
-                              {!commerce && (
+                              {/* Receipt Upload */}
                               <div className="space-y-1.5 min-w-0">
                                 <Label className="text-xs font-medium block break-words">
                                   {language === 'ar' ? 'إرفاق إيصال التحويل (اختياري):' : 'Attach Transfer Receipt (Optional):'}
@@ -1265,7 +1265,7 @@ const Checkout = () => {
                                   <label className="flex items-center gap-2 min-h-[44px] px-3 py-2 border border-input rounded-lg cursor-pointer hover:bg-muted text-xs font-medium transition max-w-full min-w-0">
                                     <UploadCloud className="h-4 w-4 text-purple-600 shrink-0" />
                                     <span className="truncate">{instapayReceiptFile ? instapayReceiptFile.name : (language === 'ar' ? 'اختيار صورة الإيصال' : 'Choose Receipt Image')}</span>
-                                    <input type="file" accept="image/*,.pdf" onChange={handleReceiptChange} className="hidden" />
+                                    <input type="file" accept={commerce ? 'image/jpeg,image/png,image/webp' : 'image/*,.pdf'} onChange={handleReceiptChange} className="hidden" />
                                   </label>
                                   {instapayReceiptPreview && (
                                     <div className="relative">
@@ -1283,7 +1283,6 @@ const Checkout = () => {
                                 </div>
                               </div>
 
-                              )}
                               {/* Instant WhatsApp Verification Support */}
                               <div className="pt-2 border-t border-purple-500/10">
                                 <a
