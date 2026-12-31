@@ -69,15 +69,18 @@ async function create(env,req,b) {
     const a=b.address;
     const email=text(b.email,5,255);
     requireThat(/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email));
+    const image=b.receipt||'';
+    requireThat(!image || (b.method==='instapay' && typeof image==='string' && image.length<=320000 &&
+      image.startsWith('/9j/') && /^[A-Za-z0-9+/]+=*$/.test(image) && atob(image).endsWith('\xff\xd9')));
     const details={email,locale:b.language==='ar'?'ar':'en',shipping_address:{
       firstName:text(a.firstName,2,50),lastName:text(a.lastName,2,50),phone:text(a.phone,10,20),
       address:text(a.address,5,200),city:text(a.city,2,100),governorate:text(a.governorate,2,100),notes:text(a.notes||'',0,500),
       paymentMethod:b.method,shippingCost:shipping/100,cardFee:fee/100,
-      installation:{requested:!!b.install,fee:install/100},instapayReference:b.method==='instapay'?text(b.reference,1,160):''}};
+      installation:{requested:!!b.install,fee:install/100},privateReceipt:!!image,instapayReference:b.method==='instapay'?text(b.reference,image?0:1,160):''}};
     const client=await digest(env.SALT+req.headers.get('CF-Connecting-IP'));
     // One atomic INSERT and its trigger reserve all stock. Replays never decrement twice.
-    await env.DB.prepare('INSERT INTO commerce_orders(id,fingerprint,proof,placed,client,total,method,state,details,lines) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
-      .bind(id,fingerprint,await digest(b.proof),now(),client,b.total,b.method,b.method==='xpay'?'pending_payment':'pending',JSON.stringify(details),JSON.stringify(lines)).run();
+    await env.DB.prepare('INSERT INTO commerce_orders(id,fingerprint,proof,placed,client,total,method,state,details,lines,receipt) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
+      .bind(id,fingerprint,await digest(b.proof),now(),client,b.total,b.method,b.method==='xpay'?'pending_payment':'pending',JSON.stringify(details),JSON.stringify(lines),image).run();
     order=await env.DB.prepare('SELECT * FROM commerce_orders WHERE id=?').bind(id).first();
   }
   requireThat(order && timingSafeEqualHex(order.fingerprint,fingerprint),409);
@@ -104,6 +107,11 @@ async function admin(env,req,path,url) {
   const auth=req.headers.get('Authorization')||'';
   requireThat(env.ADMIN_HASH && auth.startsWith('Bearer ') && timingSafeEqualHex(await digest(auth.slice(7)),env.ADMIN_HASH),401);
   if(path==='/admin/check')return {success:true};
+  if(path==='/admin/receipt') {
+    const row=await env.DB.prepare('SELECT receipt FROM commerce_orders WHERE id=?').bind(url.searchParams.get('id')).first();
+    requireThat(row?.receipt,404);
+    return {image:row.receipt};
+  }
   requireThat(path==='/admin/orders',404);
   const offset=Number(url.searchParams.get('offset')||0);
   requireThat(Number.isSafeInteger(offset)&&offset>=0);
@@ -141,7 +149,7 @@ export default {
       }
       requireThat(req.method==='POST' && path==='/order',404);
       requireThat(headers['Access-Control-Allow-Origin'] && req.headers.get('Content-Type')==='application/json' &&
-        Number(req.headers.get('Content-Length'))<=20000);
+        Number(req.headers.get('Content-Length'))<=340000);
       return send(await create(env,req,await req.json()));
     } catch(e) {
       return new Response(null,{headers,status:Number.isInteger(e)?e:503});

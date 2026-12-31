@@ -56,6 +56,8 @@ def schema(cf):
             cf.query(buf)
             buf=''
     check(not buf.strip(),'Incomplete schema')
+    if not cf.query("SELECT name FROM pragma_table_info('commerce_orders') WHERE name='receipt'"):
+        cf.query("ALTER TABLE commerce_orders ADD COLUMN receipt TEXT")
 
 def seed(cf,rows):
     # Once any order exists, never replace reservations with the source snapshot.

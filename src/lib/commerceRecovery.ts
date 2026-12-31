@@ -39,3 +39,32 @@ export async function orderAttempt(input:unknown) {
 export function recoveryAdmin(auth:string,offset?:number) {
   return request(offset===undefined?'/admin/check':'/admin/orders?offset='+offset,{headers:{Authorization:'Bearer '+auth}});
 }
+
+// Re-encode locally to remove EXIF, bound D1 storage and keep evidence out of public buckets.
+export async function receiptImage(file: File) {
+  if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>5*1024*1024) throw Error('Choose a JPG, PNG or WebP image under 5 MB.');
+  const image = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    const scale = Math.min(1,1440/Math.max(image.width,image.height));
+    canvas.width = Math.max(1,Math.round(image.width*scale));
+    canvas.height = Math.max(1,Math.round(image.height*scale));
+    const ctx = canvas.getContext('2d');
+    if(!ctx)throw Error('Unable to read the receipt.');
+    ctx.fillStyle='#fff';
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(image,0,0,canvas.width,canvas.height);
+    for (const quality of [0.82,0.68,0.5]) {
+      const data=canvas.toDataURL('image/jpeg',quality).split(',')[1];
+      if (data?.startsWith('/9j/') && data.length<=320000) return data;
+    }
+    throw Error('Choose a smaller image or use your transfer reference.');
+  } finally { image.close(); }
+}
+export async function downloadReceipt(auth:string,id:string) {
+  const {image}=await request('/admin/receipt?id='+encodeURIComponent(id),{headers:{Authorization:'Bearer '+auth}});
+  const link=document.createElement('a');
+  link.href='data:image/jpeg;base64,'+image;
+  link.download='receipt-'+id+'.jpg';
+  link.click();
+}
