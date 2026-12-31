@@ -36,6 +36,11 @@ export function AdminLogin({ onLogin }: AdminLoginProps) {
         body: { action: 'login', email: username, password },
       });
 
+      // An upstream restriction is independent of the password. Do not prompt
+      // the administrator to reset credentials or repeat authentication.
+      if (error?.context?.status === 402) {
+        throw new Error('Admin sign-in is temporarily unavailable because the service quota was reached. Your password was not checked.');
+      }
       if (error || !data?.success) {
         throw new Error(data?.error || 'Login failed');
       }
