@@ -80,7 +80,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-          sparse-checkout: ops/azka
+          sparse-checkout: |
+            ops/azka
+            src/integrations/supabase
       - name: Check payment step in an isolated guest browser
         run: |
           python3 -m venv "$RUNNER_TEMP/azka-qa"
