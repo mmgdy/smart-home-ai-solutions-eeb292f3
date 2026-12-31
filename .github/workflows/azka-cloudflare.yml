@@ -35,6 +35,7 @@ jobs:
       - run: |
           python3 -B ops/azka/test.py
           node ops/azka/test-worker.mjs
+          node ops/azka/test-relay.mjs
           python3 -m py_compile ops/azka/verify_store.py
   cloudflare:
     name: Selected Cloudflare operation
