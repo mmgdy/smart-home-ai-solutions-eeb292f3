@@ -4,6 +4,7 @@ import { Lock, User, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ToastAction } from '@/components/ui/toast';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -67,6 +68,12 @@ export function AdminLogin({ onLogin, recovery }: AdminLoginProps) {
     } catch (error: any) {
       toast({
         title: 'Login Failed',
+        // Explicitly switch forms. Never forward a legacy password to the Worker.
+        action: recovery ? undefined : (
+          <ToastAction altText="Open recovery login for new orders" asChild>
+            <a href="/admin?recovery=1">Recovery login</a>
+          </ToastAction>
+        ),
         description: error.message || 'Invalid credentials',
         variant: 'destructive',
       });

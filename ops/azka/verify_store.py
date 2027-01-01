@@ -44,6 +44,32 @@ def preflight():
             conn.close()
         report('| '+name+' | '+result+' |')
 
+def exercise_methods(page,quote):
+    # Inspect only flags. Never log the response, keys or transfer destination.
+    data=quote.json()
+    payment=data.get('payment',{})
+    if not (data.get('backend')=='azka-d1-v1' and payment.get('xpay_mode')=='live'
+            and payment.get('xpay_enabled')=='true' and payment.get('xpay_secret_configured')=='true'
+            and payment.get('xpay_publishable_key','').startswith('pk_live_')
+            and payment.get('instapay_enabled')=='true' and payment.get('instapay_address','').strip()):
+        raise RuntimeError('Unconfirmed payment configuration')
+    report('- D1 quote · live XPay configuration and enabled InstaPay destination confirmed.')
+    for width,height in [(1280,800),(390,844)]:
+        page.set_viewport_size({'width':width,'height':height})
+        for method,caption in [('xpay','XPay'),('instapay','InstaPay')]:
+            radio=page.locator('button[role="radio"][value="'+method+'"]')
+            radio.click(timeout=8000)
+            page.locator('button[role="radio"][value="'+method+'"][aria-checked="true"]').wait_for(timeout=5000)
+            submit=page.locator('form button[type="submit"]')
+            if not submit.is_visible() or not submit.is_enabled():
+                raise RuntimeError('Submit unavailable')
+            if method=='xpay':
+                if 'XPay' not in submit.inner_text(): raise RuntimeError('Unexpected action')
+            else:
+                page.locator('#instapayRef').wait_for(timeout=5000)
+                if not re.search('Place Order|إتمام الطلب',submit.inner_text(),re.I): raise RuntimeError('Unexpected action')
+            report('- '+str(width)+'px · '+caption+' selected and corresponding submit button enabled. No submission.')
+
 def verify():
     base='https://www.azkasmart.com'
     product=base+'/products/sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m'
@@ -51,6 +77,7 @@ def verify():
     preflight()
     from deploy import call
     import json
+    state={}
     try:
         code,raw=call('azka-commerce-31dec26.azka-worker-cli.workers.dev','GET','/health')
         state=json.loads(raw) if code==200 else {}
@@ -58,7 +85,7 @@ def verify():
             report('- Commerce Worker · '+('accepting orders' if state.get('active') else 'paused')+' · configuration checks only')
         else:report('- Commerce Worker · unavailable, HTTP '+str(code))
     except Exception:report('- Commerce Worker · unavailable')
-    if os.getenv('AZKA_EXPECT_ACTIVE')=='true' and not locals().get('state',{}).get('active'):
+    if os.getenv('AZKA_EXPECT_ACTIVE')=='true' and not state.get('active'):
         raise RuntimeError('Active health required')
     report('\n## Public guest browser\n')
     with sync_playwright() as pw:
@@ -74,12 +101,13 @@ def verify():
         page.set_default_timeout(35000)
         responses=[]
         quotes=[]
+        methods=[]
         health=[]
         def record(response):
             if response.url=='https://azka-commerce-31dec26.azka-worker-cli.workers.dev/health':
                 health.append(response.status)
             if response.url.startswith('https://azka-commerce-31dec26.azka-worker-cli.workers.dev/quote?') and response.status==200:
-                quotes.append(True)
+                quotes.append(response)
             if response.url.split('?')[0].endswith('/api/recovery-catalogue') or response.url=='https://'+URL+'/v1/catalogue.json':
                 responses.append(response)
         page.on('response',record)
@@ -124,8 +152,11 @@ def verify():
                 print('::warning::One or more expected payment options missing')
         if health:report('- Commerce · browser health response HTTP '+str(health[-1]))
         if quotes:report('- Commerce · browser received a verified D1 cart quote.')
-        if os.getenv('AZKA_EXPECT_ACTIVE')=='true' and (not quotes or retry.is_visible() or set(methods)!={'xpay','instapay'} or page.locator('form button[type="submit"]').is_disabled()):
+        if quotes and set(methods)=={'xpay','instapay'}:
+            exercise_methods(page,quotes[-1])
+        if (os.getenv('AZKA_EXPECT_ACTIVE')=='true' or state.get('active')) and (not quotes or retry.is_visible() or set(methods)!={'xpay','instapay'} or page.locator('form button[type="submit"]').is_disabled()):
             raise RuntimeError('Payment step incomplete')
+        page.set_viewport_size({'width':1280,'height':800})
         page.goto(base+'/admin?recovery=1',wait_until='domcontentloaded')
         page.get_by_role('heading',name='Admin Login',exact=True).wait_for()
         if page.get_by_text('Recovery key',exact=True).is_visible():

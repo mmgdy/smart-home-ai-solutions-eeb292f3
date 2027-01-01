@@ -138,3 +138,58 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/azka-qa"
           "$RUNNER_TEMP/azka-qa/bin/pip" install -q playwright==1.51.0
           "$RUNNER_TEMP/azka-qa/bin/python" -B ops/azka/verify_store.py
+  recovery-login:
+    name: Read-only recovery login check
+    needs: tests
+    # Verify once on the reviewed cutover follow-up, then only by explicit manual verification.
+    if: >-
+      github.repository == 'mmgdy/smart-home-ai-solutions-eeb292f3' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && inputs.operation == 'verify') ||
+       (github.event_name == 'push' && github.event.before == '5748df89723973e17951763c6d1dcf814c73f322'))
+    environment: azka-recovery
+    permissions: {}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # No checkout, third-party code, browser, redirects, order reads or artifacts.
+      - name: Verify the same authentication endpoint as the recovery form
+        env:
+          AZKA_ADMIN_EMAIL: ${{ secrets.AZKA_ADMIN_EMAIL }}
+          AZKA_ADMIN_KEY: ${{ secrets.AZKA_ADMIN_KEY }}
+        run: |
+          python3 -I -B - <<'PYTHON'
+          import json, os, sys
+          from http.client import HTTPSConnection
+          origin = 'https://www.azkasmart.com'
+          def request(method,headers):
+              connection=HTTPSConnection('azka-commerce-31dec26.azka-worker-cli.workers.dev',timeout=12)
+              try:
+                  connection.request(method,'/admin/check',headers={'Origin':origin,**headers})
+                  response=connection.getresponse()
+                  if response.getheader('Access-Control-Allow-Origin')!=origin:
+                      sys.exit('Recovery login origin check failed')
+                  return response.status,response.headers,response.read(256)
+              finally:
+                  connection.close()
+          try:
+              status,headers,_=request('OPTIONS',{'Access-Control-Request-Method':'GET',
+                  'Access-Control-Request-Headers':'authorization'})
+              if status!=204 or 'authorization' not in headers.get('Access-Control-Allow-Headers','').lower():
+                  sys.exit('Recovery login preflight failed')
+              if request('GET',{})[0]!=401:
+                  sys.exit('Recovery login anonymous access check failed')
+              email=os.environ['AZKA_ADMIN_EMAIL'].strip().lower()
+              key=os.environ['AZKA_ADMIN_KEY'].strip()
+              if not email or not key:
+                  sys.exit('Recovery credentials unavailable')
+              status,headers,body=request('GET',{'Authorization':'Bearer '+email+'|'+key})
+              if status!=200 or json.loads(body)!={'success':True} or 'no-store' not in headers.get('Cache-Control',''):
+                  sys.exit('Recovery admin verification failed, HTTP '+str(status))
+              result='Recovery admin verified. OPTIONS 204, guest GET 401, authenticated GET 200. No orders accessed.'
+              print(result)
+              with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+                  print(result,file=f)
+          except Exception:
+              sys.exit('Recovery login check incomplete. Details suppressed.')
+          PYTHON
