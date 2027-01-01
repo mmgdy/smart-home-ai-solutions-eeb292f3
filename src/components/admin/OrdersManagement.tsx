@@ -830,7 +830,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                     </Select>
 
                     {/* Invoice Button (all orders) */}
-                    <Link to={`/admin/invoice/${order.id}${recoveryAuth?'?recovery=1':''}`}>
+                    <Link to={recoveryAuth?`/admin?recovery=1&invoice=${encodeURIComponent(order.id)}`:`/admin/invoice/${order.id}`}>
                       <Button variant="outline" size="sm" className="h-9 gap-1.5">
                         <FileText className="w-4 h-4 text-primary" />
                         Invoice
@@ -1326,7 +1326,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
-                  <Link to={`/admin/invoice/${selectedOrder.id}${recoveryAuth?'?recovery=1':''}`}>
+                  <Link to={recoveryAuth?`/admin?recovery=1&invoice=${encodeURIComponent(selectedOrder.id)}`:`/admin/invoice/${selectedOrder.id}`}>
                     <Button variant="outline" size="sm" className="gap-1.5">
                       <FileText className="w-4 h-4 text-primary" />
                       Open Printable Invoice

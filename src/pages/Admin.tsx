@@ -1,3 +1,4 @@
+import AdminInvoice from './AdminInvoice';
 import { CommerceCatalog } from '@/components/admin/CommerceCatalog';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -81,6 +82,7 @@ export default function Admin() {
   const [recoveryAuth,setRecoveryAuth] = useState('');
   if (searchParams.get('recovery') === '1') {
     if (!recoveryAuth) return <AdminLogin recovery onLogin={setRecoveryAuth} />;
+    if (searchParams.get('invoice')) return <AdminInvoice recoveryAuth={recoveryAuth} invoiceId={searchParams.get('invoice')!} />;
     return <Layout>
       <Helmet><title>Admin - Product Management</title></Helmet>
       <div className="container mx-auto px-4 py-12">
