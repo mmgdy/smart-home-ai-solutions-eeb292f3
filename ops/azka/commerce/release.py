@@ -73,16 +73,17 @@ def seed(cf,rows):
 
 def upload(cf,bindings):
     meta={'main_module':'worker.mjs','compatibility_date':'2025-09-01','tags':[TAG],
-          'bindings':[{'name':'DB','type':'d1','id':cf.db}]+[{'name':k,'type':'secret_text','text':v} for k,v in bindings.items() if v]}
+          'bindings':[{'name':'DB','type':'d1','id':cf.db}]+[{'name':k,'type':'secret_text','text':v} for k,v in (bindings or {}).items() if v]}
+    if bindings is None:meta['keep_bindings']=['secret_text']
     boundary=secrets.token_hex(20)
     def part(header,content):
         return ('--'+boundary+'\r\nContent-Disposition: form-data; '+header+'\r\n\r\n').encode()+content+b'\r\n'
     payload=part('name="metadata"\r\nContent-Type: application/json',compact(meta).encode())
-    for name in ('worker.mjs','xpay.mjs'):
+    for name in ('worker.mjs','xpay.mjs','manage.mjs'):
         payload+=part('name="'+name+'"; filename="'+name+'"\r\nContent-Type: application/javascript+module',(HERE/name).read_bytes())
     payload+=('--'+boundary+'--\r\n').encode()
     cf.api('PUT','/workers/scripts/'+NAME,payload,'multipart/form-data; boundary='+boundary)
-    cf.api('POST','/workers/scripts/'+NAME+'/subdomain',{'enabled':True,'previews_enabled':False})
+    if bindings is not None:cf.api('POST','/workers/scripts/'+NAME+'/subdomain',{'enabled':True,'previews_enabled':False})
 
 def admin_credentials(env):
     """Use fixed errors only. Never include inputs, lengths, hashes or fragments."""

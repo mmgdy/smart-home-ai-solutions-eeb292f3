@@ -82,7 +82,7 @@ class Cloud:
         if self.db:
             result=self.query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '\\_cf%' ESCAPE '\\'")
             names={r['name'] for r in result}
-            check('azka_owner' in names and names<={'azka_owner','inventory','excluded','storefront','commerce_stock','commerce_orders','order_archive','bundle_archive'},'Refusing an unrecognised D1 database')
+            check('azka_owner' in names and names<={'azka_owner','inventory','excluded','storefront','commerce_stock','commerce_orders','order_archive','bundle_archive','admin_versions'},'Refusing an unrecognised D1 database')
             check(self.query('SELECT tag FROM azka_owner')==[{'tag':TAG}],'D1 ownership check failed')
         return bool(mine)
     def create(self):

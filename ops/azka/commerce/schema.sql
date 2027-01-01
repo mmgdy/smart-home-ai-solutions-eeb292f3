@@ -18,3 +18,7 @@ CREATE TRIGGER IF NOT EXISTS commerce_reserve AFTER INSERT ON commerce_orders BE
   ) WHERE slug IN (SELECT json_extract(value,'$.slug') FROM json_each(new.lines));
   SELECT CASE WHEN changes()<>json_array_length(new.lines) THEN RAISE(ABORT,'inventory') END;
 END;
+CREATE TABLE IF NOT EXISTS admin_versions (
+  kind TEXT NOT NULL, ref TEXT NOT NULL, rev INTEGER NOT NULL, body TEXT NOT NULL,
+  changed INTEGER NOT NULL DEFAULT (unixepoch()), PRIMARY KEY(kind,ref,rev)
+);

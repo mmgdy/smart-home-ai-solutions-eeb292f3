@@ -1,3 +1,4 @@
+import {manage,publicBundles,verifyBundle} from './manage.mjs';
 import { XPAY_API_BASE, verifyXPayWebhookSignature, timingSafeEqualHex, normalizeEgyptianPhone } from './xpay.mjs';
 
 const site='https://www.azkasmart.com';
@@ -61,8 +62,10 @@ async function create(env,req,b) {
   let order=await env.DB.prepare('SELECT * FROM commerce_orders WHERE id=?').bind(id).first();
   if(!order) {
     const {lines,subtotal}=await quote(env,b.cart);
+    const bundleId=await verifyBundle(env.DB,b.bundleId,b.cart);
+    const freeWithBundle=!!bundleId && b.address.governorate==='Cairo';
     const shipping=subtotal>5000000?0:20000;
-    const install=b.install?Math.max(1500,Math.round(subtotal/500))*100:0;
+    const install=b.install && !freeWithBundle?Math.max(1500,Math.round(subtotal/500))*100:0;
     const base=subtotal+shipping+install;
     const fee=b.method==='xpay'?Math.round(base*Number(config.xpay_card_fee_percent||0)/100+Number(config.xpay_card_fee_fixed||0)*100):0;
     requireThat(Number.isSafeInteger(base+fee) && fee>=0 && b.total===base+fee,409);
@@ -76,7 +79,7 @@ async function create(env,req,b) {
       firstName:text(a.firstName,2,50),lastName:text(a.lastName,2,50),phone:text(a.phone,10,20),
       address:text(a.address,5,200),city:text(a.city,2,100),governorate:text(a.governorate,2,100),notes:text(a.notes||'',0,500),
       paymentMethod:b.method,shippingCost:shipping/100,cardFee:fee/100,
-      installation:{requested:!!b.install,fee:install/100},privateReceipt:!!image,instapayReference:b.method==='instapay'?text(b.reference,image?0:1,160):''}};
+      installation:{bundleId,freeWithBundle,requested:!!b.install,fee:install/100},privateReceipt:!!image,instapayReference:b.method==='instapay'?text(b.reference,image?0:1,160):''}};
     const client=await digest(env.SALT+req.headers.get('CF-Connecting-IP'));
     // One atomic INSERT and its trigger reserve all stock. Replays never decrement twice.
     await env.DB.prepare('INSERT INTO commerce_orders(id,fingerprint,proof,placed,client,total,method,state,details,lines,receipt) VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING')
@@ -112,12 +115,7 @@ async function admin(env,req,path,url) {
     requireThat(row?.receipt,404);
     return {image:row.receipt};
   }
-  requireThat(path==='/admin/orders',404);
-  const offset=Number(url.searchParams.get('offset')||0);
-  requireThat(Number.isSafeInteger(offset)&&offset>=0);
-  const rows=await env.DB.prepare('SELECT id,placed,total,state,details,lines FROM commerce_orders ORDER BY placed DESC,id LIMIT 50 OFFSET ?').bind(offset).all();
-  return {success:true,data:rows.results.map(r=>({id:r.id,status:r.state,created_at:new Date(r.placed*1000).toISOString(),
-    total:r.total/100,...JSON.parse(r.details),order_items:JSON.parse(r.lines)}))};
+  return manage(env.DB,req,path,url);
 }
 export default {
   async fetch(req,env) {
@@ -134,18 +132,25 @@ export default {
         const s=settings(env);
         return send({backend:'azka-d1-v1',active:env.ARMED==='yes' && env.ACTIVE==='yes',admin:!!env.ADMIN_HASH,xpay:s.xpay_enabled==='true',instapay:s.instapay_enabled==='true'});
       }
-      if(req.method==='GET' && path.startsWith('/admin/'))return send(await admin(env,req,path,url));
+      if((req.method==='GET'||(req.method==='POST' && path==='/admin/edit' && headers['Access-Control-Allow-Origin'])) && path.startsWith('/admin/'))return send(await admin(env,req,path,url));
       if(req.method==='POST' && path==='/status'){
         const b=await req.json();
         const row=await env.DB.prepare('SELECT id,state,total,proof,session FROM commerce_orders WHERE id=?').bind(b.id).first();
         requireThat(row && ((validId(b.proof) && timingSafeEqualHex(row.proof,await digest(b.proof))) ||
           (row.session && row.session===b.sessionId)),404);
-        return send({id:row.id,status:row.state,total:row.total/100,isPaid:row.state==='paid'});
+        const change=await env.DB.prepare("SELECT body FROM admin_versions WHERE kind='order' AND ref=? ORDER BY rev DESC LIMIT 1").bind(row.id).first();
+        const update=JSON.parse(change?.body||'{}');
+        const paid=row.state==='paid'||update.paymentStatus==='paid';
+        return send({id:row.id,status:update.status||(paid?'paid':row.state),total:row.total/100,isPaid:paid});
       }
       requireThat(env.ARMED==='yes' && env.ACTIVE==='yes',503);
+      if(req.method==='GET' && path==='/bundles')return send({bundles:await publicBundles(env.DB)});
       if(req.method==='GET' && path==='/quote') {
-        await quote(env,JSON.parse(url.searchParams.get('cart')));
-        return send({backend:'azka-d1-v1',payment:settings(env)});
+        const cart=JSON.parse(url.searchParams.get('cart'));
+        const {subtotal}=await quote(env,cart);
+        const bundleId=await verifyBundle(env.DB,url.searchParams.get('bundle'),cart);
+        return send({backend:'azka-d1-v1',payment:settings(env),bundleId,subtotal,
+          shipping:subtotal>5000000?0:20000,cairoInstallation:bundleId?0:Math.max(1500,Math.round(subtotal/500))*100});
       }
       requireThat(req.method==='POST' && path==='/order',404);
       requireThat(headers['Access-Control-Allow-Origin'] && req.headers.get('Content-Type')==='application/json' &&
