@@ -1,3 +1,4 @@
+import { CommerceExport, CommerceReview } from '@/components/admin/CommerceTools';
 import AdminInvoice from './AdminInvoice';
 import { CommerceCatalog } from '@/components/admin/CommerceCatalog';
 import { useState } from 'react';
@@ -90,12 +91,18 @@ export default function Admin() {
           <h1 className="text-4xl font-display font-bold">Admin Dashboard</h1>
           <Button variant="outline" onClick={()=>setRecoveryAuth('')}>Sign out</Button>
         </div>
-        <Tabs defaultValue="orders" className="max-w-6xl">
+        <Tabs value={activeTab} onValueChange={tab=>setSearchParams({recovery:'1',tab})} className="max-w-6xl">
           <TabsList className="flex flex-wrap h-auto">
             <TabsTrigger value="orders"><Package className="w-4 h-4 mr-1"/>Orders</TabsTrigger>
             <TabsTrigger value="products"><Package className="w-4 h-4 mr-1"/>Products</TabsTrigger>
             <TabsTrigger value="bundles"><Package className="w-4 h-4 mr-1"/>Bundles</TabsTrigger>
+            <TabsTrigger value="audit"><ShieldCheck className="w-4 h-4 mr-1"/>Audit</TabsTrigger>
+            <TabsTrigger value="payment"><CreditCard className="w-4 h-4 mr-1"/>Payment</TabsTrigger>
+            <TabsTrigger value="export"><Download className="w-4 h-4 mr-1"/>Export</TabsTrigger>
           </TabsList>
+          <TabsContent value="audit" className="mt-6"><CommerceReview auth={recoveryAuth} section="audit"/></TabsContent>
+          <TabsContent value="payment" className="mt-6"><CommerceReview auth={recoveryAuth} section="payment"/></TabsContent>
+          <TabsContent value="export" className="mt-6"><CommerceExport auth={recoveryAuth}/></TabsContent>
           <TabsContent value="orders" className="mt-6"><div className="bg-card border border-border rounded-xl p-6">
             <OrdersManagement adminToken="" recoveryAuth={recoveryAuth} />
           </div></TabsContent>

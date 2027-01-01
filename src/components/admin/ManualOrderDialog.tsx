@@ -178,6 +178,8 @@ export function ManualOrderDialog({
     setPickerQuery('');
   }, [open, editingOrder, editingItems]);
 
+  const pickerCache=useRef<ReturnType<typeof adminProducts>|null>(null);
+  useEffect(()=>{pickerCache.current=null},[open,recoveryAuth]);
   // Search products table by name / SKU whenever picker is open
   useEffect(() => {
     if (!open || !activePickerRowKey) return;
@@ -188,7 +190,10 @@ export function ManualOrderDialog({
       try {
         const q = pickerQuery.trim().replace(/[%_,()]/g, ' ').trim();
         if(recoveryAuth){
-          const products=await adminProducts(recoveryAuth);
+          const products=await (pickerCache.current??=adminProducts(recoveryAuth).catch(error=>{
+            pickerCache.current=null;
+            throw error;
+          }));
           if(!cancelled)setCatalogueResults(products.filter(p=>(p.name+' '+p.slug).toLowerCase().includes(q.toLowerCase())).slice(0,20));
           return;
         }

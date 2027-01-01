@@ -120,7 +120,7 @@ export function AdminLogin({ onLogin, recovery }: AdminLoginProps) {
                   type={showPassword ? 'text' : 'password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter password"
+                  placeholder={recovery?'Enter recovery key':'Enter password'}
                   className="pl-10 pr-10"
                   autoComplete={recovery ? 'off' : 'current-password'}
                 />
@@ -145,6 +145,7 @@ export function AdminLogin({ onLogin, recovery }: AdminLoginProps) {
               )}
             </Button>
           </form>
+          {!recovery && <a href="/admin?recovery=1" className="block text-center text-sm text-primary hover:underline mt-5">Recovery login</a>}
 
         </div>
       </div>
