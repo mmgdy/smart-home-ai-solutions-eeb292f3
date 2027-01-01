@@ -83,3 +83,4 @@ export async function adminProducts(auth:string,all=false) {
   }
 }
 export const bundleList=()=>request('/bundles');
+export const commerceHealth=()=>request('/health');

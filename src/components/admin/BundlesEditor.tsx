@@ -19,6 +19,8 @@ import {
   type BundleItemConfig,
 } from "@/lib/bundles";
 
+const byRef=(products:Product[],it:BundleItemConfig)=>products.find(p=>p.id===it.productId)||products.find(p=>p.slug===it.slug);
+
 interface EditableBundle extends Omit<AdminBundle, "devicesEn" | "devicesAr" | "items"> {
   devicesEn: string;
   devicesAr: string;
@@ -57,7 +59,7 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
 
       try {
         const backup=recoveryAuth?await adminRead(recoveryAuth,'bundles'):null;
-        if(backup)setRevision(backup.rev);
+        if(recoveryAuth && (!Array.isArray(backup?.bundles)||!backup.bundles.length||!Number.isSafeInteger(backup.rev)))throw Error('No verified bundle list');
         const [{ data: bundleRow }, { data: hiddenRow }, products] = recoveryAuth ?
           [{data:{value:JSON.stringify(backup.bundles)}},{data:null},await adminProducts(recoveryAuth)] as const :
           await Promise.all([
@@ -93,7 +95,7 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
           const def = defaultBundles.find((db) => db.id === b.id);
           const rawItems = Array.isArray(b.items) ? b.items : def?.items ?? [];
           const normalizedItems: BundleItemConfig[] = rawItems.map((it) => {
-            const resolved = recoveryAuth ? products.find(p=>p.id===it.productId||p.slug===it.slug) : resolveProductForBundleItem(it, products, hiddenSet);
+            const resolved = recoveryAuth ? byRef(products,it) : resolveProductForBundleItem(it, products, hiddenSet);
             return {
               nameMatch: resolved?.name || it.nameMatch,
               qty: Math.max(1, Math.round(Number(it.qty) || 1)),
@@ -109,9 +111,14 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
           };
         });
 
+        if(recoveryAuth){
+          if(!products.length)throw Error('Checkout inventory unavailable');
+          setRevision(backup.rev);
+        }
         setBundles(editable);
       } catch (e: any) {
         toast({ title: "Failed to load bundles", description: e?.message || String(e), variant: "destructive" });
+        if(recoveryAuth){setRevision(-1);setBundles([]);return}
         setBundles(
           adminEditableBundles().map((b) => ({
             ...b,
@@ -129,8 +136,16 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
     [catalogProducts, hiddenIds],
   );
 
+
   const getComputedBundleTotals = (b: EditableBundle) => {
     const items = b.items || [];
+    if(recoveryAuth){
+      const rows=items.map(item=>byRef(catalogProducts,item));
+      const exact=items.length>0 && rows.every(Boolean);
+      const priceEgp=exact?items.reduce((sum,item,i)=>sum+Math.round(Number(rows[i]!.price)*100)*item.qty,0)/100:Number(b.priceEgp||0);
+      const originalPrice=Math.round(priceEgp*1.2);
+      return {priceEgp,originalPrice,installSaving:Math.max(0,originalPrice-priceEgp),breakdown:null};
+    }
     if (catalogProducts.length > 0) {
       const breakdown = getBundleCompositionBreakdown(b, catalogProducts, hiddenIds);
       if (items.length === 0) {
@@ -230,7 +245,7 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
       prev.map((b) => {
         if (b.id !== bundleId) return b;
         const lines = b.items.map((it) => {
-          const prod = resolveProductForBundleItem(it, catalogProducts, hiddenIds);
+          const prod = recoveryAuth?byRef(catalogProducts,it):resolveProductForBundleItem(it, catalogProducts, hiddenIds);
           return `${it.qty}x ${prod?.name || it.nameMatch}`;
         });
         return { ...b, devicesEn: lines.join("\n") };
@@ -239,13 +254,14 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
   };
 
   const save = async () => {
+    if(recoveryAuth&&revision<0)return;
     setSaving(true);
     try {
       const payloadToSave: EditableBundle[] = bundles.map((b) => {
         const normalizedItems: BundleItemConfig[] = (b.items || [])
           .filter((it) => Number(it.qty) > 0)
           .map((it) => {
-            const resolved = recoveryAuth ? catalogProducts.find(p=>p.id===it.productId||p.slug===it.slug) : resolveProductForBundleItem(it, catalogProducts, hiddenIds);
+            const resolved = recoveryAuth ? byRef(catalogProducts,it) : resolveProductForBundleItem(it, catalogProducts, hiddenIds);
             return {
               nameMatch: resolved?.name || it.nameMatch,
               qty: Math.max(1, Math.round(Number(it.qty) || 1)),
@@ -296,6 +312,7 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
     }
   };
 
+  if(recoveryAuth&&!loading&&revision<0)return <div role="alert" className="bg-card border rounded-xl p-4">Bundle list unavailable. Reopen this tab to retry. No changes were saved.</div>;
   if (loading) return <div className="flex justify-center py-12"><Loader2 className="animate-spin" /></div>;
 
   return (
@@ -343,6 +360,7 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
               <Button variant="ghost" size="sm" onClick={() => removeBundle(b.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
             </div>
 
+            {recoveryAuth&&b.items.some(item=>!byRef(catalogProducts,item))&&<p className="text-sm text-destructive">Checkout unavailable. The saved price is unverified. Review each component marked “Not found” before replacing it.</p>}
             <div className="grid md:grid-cols-2 gap-3">
               <div><Label>Name (EN)</Label><Input value={b.nameEn} onChange={(e) => update(b.id, "nameEn", e.target.value)} /></div>
               <div><Label>Name (AR)</Label><Input value={b.nameAr} onChange={(e) => update(b.id, "nameAr", e.target.value)} /></div>
@@ -398,9 +416,9 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
               ) : (
                 <div className="divide-y divide-border rounded-lg border border-border overflow-hidden">
                   {b.items.map((it, idx) => {
-                    const resolved = recoveryAuth ? catalogProducts.find(p=>p.id===it.productId||p.slug===it.slug) : resolveProductForBundleItem(it, catalogProducts, hiddenIds);
+                    const resolved = recoveryAuth ? byRef(catalogProducts,it) : resolveProductForBundleItem(it, catalogProducts, hiddenIds);
                     const isHidden = resolved ? hiddenIds.has(resolved.id) : false;
-                    const isOos = resolved ? (resolved.stock ?? 0) <= 0 : false;
+                    const isOos = resolved ? (resolved.stock ?? 0) < it.qty : false;
                     const unitPrice = resolved ? Number(resolved.price) : 0;
                     const lineTotal = unitPrice * (Number(it.qty) || 0);
 
@@ -424,7 +442,7 @@ export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; 
                             ) : isHidden || isOos ? (
                               <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
                                 <AlertTriangle className="h-2.5 w-2.5" />
-                                {isHidden ? "Hidden" : "Out of stock"} (Stock: {resolved.stock})
+                                {isHidden ? "Hidden" : "Insufficient stock"} (Stock: {resolved.stock})
                               </span>
                             ) : (
                               <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-medium">

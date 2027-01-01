@@ -210,7 +210,15 @@ def verify():
         else:report('- Recovery login form not observed.')
         page.goto(base+'/admin',wait_until='domcontentloaded')
         page.get_by_role('heading',name='Admin Login',exact=True).wait_for()
-        report('- Admin · login form rendered. Authenticated access remains unverified.')
+        # The independent frontend deployment can finish after the Worker checks.
+        for attempt in range(9):
+            try:
+                page.locator('a[href="/admin?recovery=1"]').first.wait_for(timeout=8000)
+                break
+            except Exception:
+                if attempt==8:raise
+                page.reload(wait_until='domcontentloaded')
+        report('- Admin · login form and recovery link rendered. See separate private authentication check.')
         report('\nNo form was submitted. No credentials, order, transfer or payment session were used.')
         context.close()
         browser.close()

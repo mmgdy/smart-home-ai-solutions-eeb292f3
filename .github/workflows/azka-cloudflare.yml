@@ -146,7 +146,7 @@ jobs:
       github.repository == 'mmgdy/smart-home-ai-solutions-eeb292f3' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.operation == 'verify') ||
-       (github.event_name == 'push' && github.event.before == 'c390eb22af9796f279ce4275a373b10211ed9014'))
+       (github.event_name == 'push' && github.event.before == '993c01d62fad9a8a3ae2adc054cce502294677dc'))
     environment: azka-recovery
     permissions: {}
     runs-on: ubuntu-latest
@@ -188,6 +188,7 @@ jobs:
                   sys.exit('Recovery admin verification failed, HTTP '+str(status))
               # Verify the original order list, including history, privately. Do not output records or counts.
               found=False
+              example=None
               for offset in range(0,10000,50):
                   connection=HTTPSConnection('azka-commerce-31dec26.azka-worker-cli.workers.dev',timeout=12)
                   try:
@@ -196,11 +197,30 @@ jobs:
                       if response.status!=200 or 'no-store' not in response.getheader('Cache-Control',''):
                           sys.exit('Order list unavailable HTTP '+str(response.status))
                       rows=json.loads(response.read(4000000))['data']
-                      found=found or any(row.get('historical') and isinstance(row.get('order_items'),list) for row in rows)
+                      if not found:
+                          example=next((row for row in rows if row.get('historical') and row.get('order_items')),None)
+                          found=bool(example)
                       if len(rows)<50:break
                   finally:
                       connection.close()
               if not found:sys.exit('Historical orders unconfirmed')
+              from urllib.parse import quote
+              def private(path):
+                  conn=HTTPSConnection('azka-commerce-31dec26.azka-worker-cli.workers.dev',timeout=12)
+                  try:
+                      conn.request('GET','/admin/'+path,headers={'Origin':origin,'Authorization':'Bearer '+email+'|'+key})
+                      res=conn.getresponse()
+                      if res.status!=200 or 'no-store' not in res.getheader('Cache-Control','') or res.getheader('Access-Control-Allow-Origin')!=origin:
+                          sys.exit('Private read unavailable')
+                      return json.loads(res.read(4000000))
+                  finally:
+                      conn.close()
+              invoice=private('order?id='+quote(example['id'],safe=''))['order']
+              if invoice['id']!=example['id'] or invoice['total']!=example['total'] or invoice['order_items']!=example['order_items']:
+                  sys.exit('Invoice data mismatch')
+              if not private('inventory?offset=0')['data'] or not private('catalog?offset=0')['data'] or not private('bundles')['bundles']:
+                  sys.exit('Private catalogue unavailable')
+              print('Verified historic invoice total and all its lines, private inventory, product picker and bundle editor reads.')
               result='Recovery admin verified. OPTIONS 204, guest GET 401, authenticated GET 200. Private order list and historical line items verified.'
               print(result)
               with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
