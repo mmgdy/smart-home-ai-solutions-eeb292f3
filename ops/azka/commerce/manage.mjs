@@ -102,6 +102,15 @@ export async function manage(db,req,path,url){
   if(req.method==='GET'){
     if(path==='/admin/bundles')return definitions(db);
     if(path==='/admin/order')return {order:await get(db,url.searchParams.get('id'))};
+    if(path==='/admin/inventory'){
+      const offset=Number(url.searchParams.get('offset')||0);
+      check(Number.isSafeInteger(offset)&&offset>=0);
+      const data=(await db.prepare(`SELECT i.id, i.route slug, i.name, i.category, i.brand, i.protocol,
+        CAST(i.price_egp AS REAL) price, i.hidden, s.quantity stock
+        FROM inventory i LEFT JOIN commerce_stock s ON i.id=s.product
+        ORDER BY i.id LIMIT 400 OFFSET ?`).bind(offset).all()).results;
+      return {data};
+    }
     if(path==='/admin/catalog'){
       const data=(await db.prepare('SELECT product AS id,slug,label AS name,minor/100.0 AS price,quantity AS stock FROM commerce_stock ORDER BY slug LIMIT 400 OFFSET ?')
         .bind(Number(url.searchParams.get('offset')||0)).all()).results;
@@ -119,12 +128,28 @@ export async function manage(db,req,path,url){
   }
   check(path==='/admin/edit'&&req.method==='POST'&&req.headers.get('Content-Type')==='application/json'&&Number(req.headers.get('Content-Length'))<=120000,405);
   const {action,id,rev,input}=await req.json();
+  if(action==='stock'){
+    check(typeof id==='string'&&Number.isSafeInteger(input)&&input>=0&&input<=1000000&&Number.isSafeInteger(rev)&&rev>=0);
+    // The compare-and-set shares a transaction with the audit row. A concurrent reservation wins.
+    const [,result]=await db.batch([
+      db.prepare("INSERT INTO admin_versions(kind,ref,rev,body) SELECT 'stock',product,1+coalesce((SELECT max(rev) FROM admin_versions WHERE kind='stock' AND ref=?),0),json_object('before',quantity,'after',?) FROM commerce_stock WHERE product=? AND quantity=?").bind(id,input,id,rev),
+      db.prepare('UPDATE commerce_stock SET quantity=? WHERE product=? AND quantity=? RETURNING quantity').bind(input,id,rev)
+    ]);
+    check(result.results.length===1,409);
+    return {success:true};
+  }
   if(action==='bundles'){
     const current=await definitions(db);
     check(current.rev===rev&&Array.isArray(input)&&input.length>0&&input.length<=40,409);
     check(new Set(input.map(b=>b.id)).size===input.length);
     for(const b of input)check(/^[a-zA-Z0-9_-]{1,100}$/.test(b.id)&&typeof b.nameEn==='string'&&b.nameEn.trim()&&Array.isArray(b.items)&&b.items.length<=40);
-    check((await mapped(db,input)).every(g=>g.resolved),409);
+    for(const group of await mapped(db,input)){
+      if(group.resolved)continue;
+      // A blocked bundle may remain on file while other complete kits are edited.
+      const old=current.bundles.find(b=>b.id===group.b.id);
+      const refs=b=>JSON.stringify((b.items||[]).map(i=>[i.productId||'',i.slug||'',Number(i.qty)]));
+      check(old && refs(old)===refs(group.b),409);
+    }
     await append(db,'bundles','list',rev,input);
     return {success:true,rev:rev+1};
   }

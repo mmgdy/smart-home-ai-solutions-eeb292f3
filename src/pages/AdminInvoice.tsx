@@ -23,11 +23,12 @@ import {
 } from '@/lib/manualOrders';
 import { downloadOrderInvoicePdf, formatInvoiceDate } from '@/lib/invoicePdf';
 
-export default function AdminInvoice() {
-  const { orderId } = useParams<{ orderId: string }>();
+export default function AdminInvoice({recoveryAuth,invoiceId}:{recoveryAuth?:string;invoiceId?:string}) {
+  const { orderId:routeId } = useParams<{ orderId: string }>();
+  const orderId=invoiceId||routeId;
   const { isLoading: authLoading, isAuthenticated, token, login } = useAdminAuth();
   const recovery=new URLSearchParams(window.location.search).get('recovery')==='1';
-  const [auth,setAuth]=useState('');
+  const [auth,setAuth]=useState(recoveryAuth||'');
   const { toast } = useToast();
 
   const [order, setOrder] = useState<AdminOrderRecord | null>(null);

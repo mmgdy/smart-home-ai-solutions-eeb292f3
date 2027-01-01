@@ -8,7 +8,11 @@ const db=new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));
 db.exec("INSERT INTO commerce_stock VALUES('one','a','Sample',115000,4),('two','b','Other',5000000,1)");
 db.exec("CREATE TABLE order_archive(id TEXT PRIMARY KEY,body TEXT);CREATE TABLE bundle_archive(id TEXT PRIMARY KEY,body TEXT)");
-const auth=randomUUID(),env={DB:{prepare(sql){
+const auth=randomUUID(),env={DB:{async batch(queries){
+  db.exec('BEGIN');
+  try {const ret=queries.map(q=>q.all());db.exec('COMMIT');return ret;}
+  catch(err){db.exec('ROLLBACK');throw err}
+},prepare(sql){
   const query=db.prepare(sql);
   return {bind(...args){return {first:()=>query.get(...args),all:()=>({results:query.all(...args)}),run:()=>query.run(...args)}},first:()=>query.get()};
 }},ADMIN_HASH:createHash('sha256').update(auth).digest('hex'),SALT:randomUUID(),ACTIVE:'no',ARMED:'yes',
@@ -107,3 +111,18 @@ const kitInput={...b,key:randomUUID(),bundleId:'studio',address:{...b.address,go
 assert.equal((await order({...kitInput,address:{...b.address,governorate:'Giza'}})).status,409);
 assert.equal((await order(kitInput)).status,200);
 console.log('Bundle qualification, private history, invoices, revisions and manual order simulation passed.');
+
+const stock=db.prepare("SELECT quantity FROM commerce_stock WHERE product='a'").get().quantity;
+assert.equal((await edit({action:'stock',id:'a',rev:stock+1,input:5})).status,409);
+assert.equal((await edit({action:'stock',id:'a',rev:stock,input:5})).status,200);
+assert.equal(db.prepare("SELECT count(*) n FROM admin_versions WHERE kind='stock'").get().n,1);
+assert.equal(db.prepare("SELECT quantity FROM commerce_stock WHERE product='a'").get().quantity,5);
+console.log('Inventory concurrency and audit checks passed.');
+
+db.exec("CREATE TABLE inventory(id TEXT,route TEXT,name TEXT,category TEXT,brand TEXT,protocol TEXT,price_egp TEXT,hidden INTEGER);INSERT INTO inventory VALUES('a','one','Fixture','Category','','','1150',0),('c','other','Private','Category','','','10',1)");
+assert.equal((await request('/admin/inventory')).status,401);
+const inventory=(await (await request('/admin/inventory',null,headers)).json()).data;
+assert.equal(inventory.length,2);
+assert.equal(inventory[0].stock,5);
+assert.equal(inventory[1].stock,null);
+assert.equal((await edit({action:'stock',id:'c',rev:0,input:1})).status,409);

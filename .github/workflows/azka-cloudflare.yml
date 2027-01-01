@@ -235,7 +235,7 @@ jobs:
     needs: tests
     if: >-
       github.repository == 'mmgdy/smart-home-ai-solutions-eeb292f3' && github.ref == 'refs/heads/main' &&
-      github.event_name == 'push' && github.event.before == '49b1bdf4f1ae4cd39c508b2da1a693e27bae9faa'
+      github.event_name == 'push' && github.event.before == '127c2b09c95498f6650fdfce1bdb17560467d54e'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: azka-recovery

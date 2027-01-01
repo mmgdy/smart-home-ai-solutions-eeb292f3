@@ -43,12 +43,21 @@ def main():
         time.sleep(t)
         try:
             if read('/admin/ready',auth)=={'version':2,'history':True,'bundles':True} and read('/health')==health:
+                inventory=[]
+                for offset in range(0,4000,400):
+                    rows=read('/admin/inventory?offset='+str(offset),auth)['data']
+                    inventory.extend(rows)
+                    if len(rows)<400:break
+                check(len(inventory)==len({r['id'] for r in inventory})==3521 and sum(r['hidden'] for r in inventory)==532,
+                      'Private inventory parity failed')
+                print('Verified private inventory and visibility parity across 3521 records.')
                 print('Verified authenticated history and bundle availability. Payment and admin settings retained.')
                 data=read('/bundles')['bundles']
                 print('Verified public bundles',len(data),'available',sum(bool(b['available']) for b in data))
                 for b in data:
-                    if b['id'] in ('studio','2bed','3bed','villa-security','energy','villa-full','airbnb') and b['available']:
-                        print('Verified bundle',b['id'],int(b['priceEgp']))
+                    name=b.get('nameEn','').lower()
+                    label=next((k for k in ('studio','2bed','3bed','villa-security','energy','villa-full','airbnb') if k==b['id'] or k in name),'other')
+                    print('Verified bundle',label,int(b['priceEgp']) if b['available'] else 'unavailable')
                 return
         except (Stop,OSError):pass
     raise Stop('Post-deploy health incomplete. Inspect the previous Worker version.')

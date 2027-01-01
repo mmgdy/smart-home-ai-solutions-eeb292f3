@@ -74,10 +74,10 @@ export function adminEdit(auth:string,action:string,order:{id:string;rev?:number
   return request('/admin/edit',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},
     body:JSON.stringify({action,id:order?.id,rev:order?.rev??0,input})});
 }
-export async function adminProducts(auth:string) {
+export async function adminProducts(auth:string,all=false) {
   const products=[];
   for(;;){
-    const page=await adminRead(auth,'catalog?offset='+products.length);
+    const page=await adminRead(auth,(all?'inventory':'catalog')+'?offset='+products.length);
     products.push(...page.data);
     if(page.data.length<400)return products;
   }
