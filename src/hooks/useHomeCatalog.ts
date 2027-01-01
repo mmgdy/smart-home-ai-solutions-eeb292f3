@@ -1,3 +1,4 @@
+import { commerceBundles } from '@/lib/commerceBundles';
 import { useEffect, useState } from 'react';
 import { usePublicCatalog } from '@/hooks/usePublicCatalog';
 import { supabase } from '@/integrations/supabase/client';
@@ -22,12 +23,18 @@ export function useHomeCatalog() {
   const [bundles, setBundles] = useState<SyncedBundle[]>(() =>
     normalizeBundles(defaultBundles),
   );
+  const [bundleProducts,setBundleProducts] = useState<Product[]>([]);
   const [bundlesSettled, setBundlesSettled] = useState(false);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
+        const commerce=await commerceBundles().catch(()=>null);
+        if(commerce){
+          if(active){setBundleProducts(commerce.products);setBundles(commerce.bundles);}
+          return;
+        }
         const [{ data: bundleRow, error: bundleError }, { data: hiddenRow, error: visibilityError }] = await Promise.all([
           supabase
             .from('site_info')
@@ -106,6 +113,7 @@ export function useHomeCatalog() {
 
   return {
     products,
+    bundleProducts,
     isLoadingProducts: productsLoading,
     productsError,
     refetchProducts,

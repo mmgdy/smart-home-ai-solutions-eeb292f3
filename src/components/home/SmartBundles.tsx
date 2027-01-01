@@ -126,7 +126,8 @@ export function getBundleDeviceChips(bundle: AdminBundle, isRTL: boolean) {
 export function SmartBundles() {
   const { isRTL, formatPrice } = useLanguage();
   const { reducedMotion } = useMotionPreferences();
-  const { products, bundles, bundlesSettled } = useHomeCatalog();
+  const { products:storeProducts, bundleProducts, bundles, bundlesSettled } = useHomeCatalog();
+  const products=bundleProducts.length?bundleProducts:storeProducts;
   const { iconRef: viewAllArrowRef, triggerProps: viewAllTrigger } = useAnimatedIconTrigger();
 
   const productLookup = useMemo(() => {

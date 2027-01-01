@@ -172,7 +172,7 @@ const Checkout = () => {
     refetchOnWindowFocus: false,
     retry: false,
     queryFn: async () => {
-      const recovery = await commerceSettings(items, Boolean(activeBundleId));
+      const recovery = await commerceSettings(items, activeBundleId);
       if (recovery) return recovery;
       const {data, error} = await supabase.from('site_info')
         .select('section,key,value')
@@ -391,8 +391,8 @@ const Checkout = () => {
   let recoverySession: any = null;
   const createOrder = async (status: string = 'pending', extraShippingData: Record<string, any> = {}) => {
     if (commerce) {
-      if (activeBundleId || appliedCoupon || pointsDiscount || paymentMethod === 'cod') throw Error('This cart cannot be verified.');
-      const payload = {cart: recoveryCart(items), address: formData, email: formData.email,
+      if (appliedCoupon || pointsDiscount || paymentMethod === 'cod') throw Error('This cart cannot be verified.');
+      const payload = {cart: recoveryCart(items), bundleId:activeBundleId, address: formData, email: formData.email,
         install: includeInstallation, total: Math.round(total * 100), language, method:paymentMethod,
         receipt: paymentMethod === 'instapay' && instapayReceiptFile ? await receiptImage(instapayReceiptFile) : '',
         reference: paymentMethod === 'instapay' ? instapayReference.trim() : ''};
@@ -402,7 +402,7 @@ const Checkout = () => {
       recoverySession = result.session;
       const order = {id:result.id, email:formData.email, total, status, created_at:new Date().toISOString(),
         shipping_address:{...formData, paymentMethod, paymentToken:attempt.proof, ...extraShippingData,
-          installation:{requested:includeInstallation,fee:installationFee},notificationDelivered:false},
+          installation:{requested:includeInstallation,fee:installationFee,bundleId:activeBundleId,freeWithBundle:bundleFreeInstallation},notificationDelivered:false},
         items:items.map(i=>({id:i.product.id, product_name:i.product.name, quantity:i.quantity,price:i.product.price}))};
       try { sessionStorage.setItem('last_order_receipt', JSON.stringify(order)); } catch { /* order already committed */ }
       return order;
@@ -1333,7 +1333,7 @@ const Checkout = () => {
                       className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center cursor-pointer shrink-0 -my-2"
                       aria-label={language === 'ar' ? 'تضمين التركيب الاحترافي' : 'Include certified installation'}
                     >
-                      <Switch id="include-installation-switch" checked={includeInstallation} onCheckedChange={setIncludeInstallation} />
+                      <Switch id="include-installation-switch" data-bundle-free={bundleFreeInstallation?'yes':'no'} checked={includeInstallation} onCheckedChange={setIncludeInstallation} />
                     </label>
                   </div>
                   <p className="text-sm text-muted-foreground mb-3 break-words">

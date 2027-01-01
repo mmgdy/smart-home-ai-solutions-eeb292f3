@@ -146,13 +146,13 @@ jobs:
       github.repository == 'mmgdy/smart-home-ai-solutions-eeb292f3' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.operation == 'verify') ||
-       (github.event_name == 'push' && github.event.before == '5748df89723973e17951763c6d1dcf814c73f322'))
+       (github.event_name == 'push' && github.event.before == 'c390eb22af9796f279ce4275a373b10211ed9014'))
     environment: azka-recovery
     permissions: {}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      # No checkout, third-party code, browser, redirects, order reads or artifacts.
+      # No checkout, third-party code, browser, redirects, record output or artifacts.
       - name: Verify the same authentication endpoint as the recovery form
         env:
           AZKA_ADMIN_EMAIL: ${{ secrets.AZKA_ADMIN_EMAIL }}
@@ -186,7 +186,22 @@ jobs:
               status,headers,body=request('GET',{'Authorization':'Bearer '+email+'|'+key})
               if status!=200 or json.loads(body)!={'success':True} or 'no-store' not in headers.get('Cache-Control',''):
                   sys.exit('Recovery admin verification failed, HTTP '+str(status))
-              result='Recovery admin verified. OPTIONS 204, guest GET 401, authenticated GET 200. No orders accessed.'
+              # Verify the original order list, including history, privately. Do not output records or counts.
+              found=False
+              for offset in range(0,10000,50):
+                  connection=HTTPSConnection('azka-commerce-31dec26.azka-worker-cli.workers.dev',timeout=12)
+                  try:
+                      connection.request('GET','/admin/orders?offset='+str(offset),headers={'Origin':origin,'Authorization':'Bearer '+email+'|'+key})
+                      response=connection.getresponse()
+                      if response.status!=200 or 'no-store' not in response.getheader('Cache-Control',''):
+                          sys.exit('Order list unavailable HTTP '+str(response.status))
+                      rows=json.loads(response.read(4000000))['data']
+                      found=found or any(row.get('historical') and isinstance(row.get('order_items'),list) for row in rows)
+                      if len(rows)<50:break
+                  finally:
+                      connection.close()
+              if not found:sys.exit('Historical orders unconfirmed')
+              result='Recovery admin verified. OPTIONS 204, guest GET 401, authenticated GET 200. Private order list and historical line items verified.'
               print(result)
               with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
                   print(result,file=f)

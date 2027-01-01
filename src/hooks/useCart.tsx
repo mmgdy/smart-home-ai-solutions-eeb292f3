@@ -26,6 +26,7 @@ export const useCart = create<CartStore>()(
 
           if (existingItem) {
             return {
+              activeBundleId:null,
               items: state.items.map(item =>
                 item.product.id === product.id
                   ? { ...item, quantity: item.quantity + quantity }
@@ -35,6 +36,7 @@ export const useCart = create<CartStore>()(
           }
 
           return {
+            activeBundleId:null,
             items: [...state.items, { product, quantity }],
           };
         });
@@ -49,7 +51,7 @@ export const useCart = create<CartStore>()(
           const nextItems = state.items.filter(item => item.product.id !== productId);
           return {
             items: nextItems,
-            activeBundleId: nextItems.length === 0 ? null : state.activeBundleId,
+            activeBundleId:null,
           };
         });
       },
@@ -61,6 +63,7 @@ export const useCart = create<CartStore>()(
         }
 
         set((state) => ({
+          activeBundleId:null,
           items: state.items.map(item =>
             item.product.id === productId
               ? { ...item, quantity }

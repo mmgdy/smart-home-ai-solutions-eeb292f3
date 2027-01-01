@@ -26,6 +26,8 @@ export interface ManualOrderInput {
 }
 
 export interface AdminOrderRecord {
+  rev?: number;
+  order_items?: AdminOrderItemRecord[];
   id: string;
   email: string;
   total: number;

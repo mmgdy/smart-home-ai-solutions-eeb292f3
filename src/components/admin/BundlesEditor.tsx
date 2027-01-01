@@ -1,3 +1,4 @@
+import {adminRead,adminProducts,adminEdit} from '@/lib/commerceRecovery';
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Save, Plus, Trash2, Package, Search, RefreshCw, AlertTriangle } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,8 @@ interface EditableBundle extends Omit<AdminBundle, "devicesEn" | "devicesAr" | "
 
 const STORAGE_KEY = { section: "bundles", key: "list" };
 
-export function BundlesEditor({ adminToken }: { adminToken: string }) {
+export function BundlesEditor({ adminToken,recoveryAuth }: { adminToken:string; recoveryAuth?:string }) {
+  const [revision,setRevision]=useState(-1);
   const { toast } = useToast();
   const [bundles, setBundles] = useState<EditableBundle[]>([]);
   const [catalogProducts, setCatalogProducts] = useState<Product[]>([]);
@@ -54,7 +56,11 @@ export function BundlesEditor({ adminToken }: { adminToken: string }) {
       };
 
       try {
-        const [{ data: bundleRow }, { data: hiddenRow }, products] = await Promise.all([
+        const backup=recoveryAuth?await adminRead(recoveryAuth,'bundles'):null;
+        if(backup)setRevision(backup.rev);
+        const [{ data: bundleRow }, { data: hiddenRow }, products] = recoveryAuth ?
+          [{data:{value:JSON.stringify(backup.bundles)}},{data:null},await adminProducts(recoveryAuth)] as const :
+          await Promise.all([
           supabase.from("site_info").select("value").eq("section", STORAGE_KEY.section).eq("key", STORAGE_KEY.key).maybeSingle(),
           supabase.from("site_info").select("value").eq("section", "products").eq("key", "hidden_ids").maybeSingle(),
           fetchAllProducts(),
@@ -87,7 +93,7 @@ export function BundlesEditor({ adminToken }: { adminToken: string }) {
           const def = defaultBundles.find((db) => db.id === b.id);
           const rawItems = Array.isArray(b.items) ? b.items : def?.items ?? [];
           const normalizedItems: BundleItemConfig[] = rawItems.map((it) => {
-            const resolved = resolveProductForBundleItem(it, products, hiddenSet);
+            const resolved = recoveryAuth ? products.find(p=>p.id===it.productId||p.slug===it.slug) : resolveProductForBundleItem(it, products, hiddenSet);
             return {
               nameMatch: resolved?.name || it.nameMatch,
               qty: Math.max(1, Math.round(Number(it.qty) || 1)),
@@ -239,7 +245,7 @@ export function BundlesEditor({ adminToken }: { adminToken: string }) {
         const normalizedItems: BundleItemConfig[] = (b.items || [])
           .filter((it) => Number(it.qty) > 0)
           .map((it) => {
-            const resolved = resolveProductForBundleItem(it, catalogProducts, hiddenIds);
+            const resolved = recoveryAuth ? catalogProducts.find(p=>p.id===it.productId||p.slug===it.slug) : resolveProductForBundleItem(it, catalogProducts, hiddenIds);
             return {
               nameMatch: resolved?.name || it.nameMatch,
               qty: Math.max(1, Math.round(Number(it.qty) || 1)),
@@ -266,6 +272,13 @@ export function BundlesEditor({ adminToken }: { adminToken: string }) {
         );
       });
 
+      if(recoveryAuth){
+        const result=await adminEdit(recoveryAuth,'bundles',{id:'list',rev:revision},payloadToSave);
+        setRevision(result.rev);
+        setBundles(payloadToSave);
+        toast({title:'Bundles saved'});
+        return;
+      }
       const { data, error } = await supabase.functions.invoke("admin-write", {
         body: {
           action: "update-site-info",
@@ -385,7 +398,7 @@ export function BundlesEditor({ adminToken }: { adminToken: string }) {
               ) : (
                 <div className="divide-y divide-border rounded-lg border border-border overflow-hidden">
                   {b.items.map((it, idx) => {
-                    const resolved = resolveProductForBundleItem(it, catalogProducts, hiddenIds);
+                    const resolved = recoveryAuth ? catalogProducts.find(p=>p.id===it.productId||p.slug===it.slug) : resolveProductForBundleItem(it, catalogProducts, hiddenIds);
                     const isHidden = resolved ? hiddenIds.has(resolved.id) : false;
                     const isOos = resolved ? (resolved.stock ?? 0) <= 0 : false;
                     const unitPrice = resolved ? Number(resolved.price) : 0;
@@ -499,7 +512,7 @@ export function BundlesEditor({ adminToken }: { adminToken: string }) {
       })}
 
       <div className="sticky bottom-4 flex justify-end">
-        <Button onClick={save} disabled={saving} size="lg" className="shadow-lg">
+        <Button onClick={save} disabled={saving||Boolean(recoveryAuth&&revision<0)} size="lg" className="shadow-lg">
           {saving ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Save className="h-4 w-4 mr-2" />}
           Save bundles
         </Button>

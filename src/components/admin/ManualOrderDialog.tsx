@@ -1,3 +1,4 @@
+import {adminEdit,adminProducts} from '@/lib/commerceRecovery';
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useToast } from '@/hooks/use-toast';
@@ -63,6 +64,7 @@ interface ManualOrderDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   adminToken: string;
+  recoveryAuth?:string;
   editingOrder?: AdminOrderRecord | null;
   editingItems?: AdminOrderItemRecord[];
   onSaved: (order: AdminOrderRecord, items: AdminOrderItemRecord[]) => void;
@@ -83,6 +85,7 @@ export function ManualOrderDialog({
   open,
   onOpenChange,
   adminToken,
+  recoveryAuth,
   editingOrder,
   editingItems,
   onSaved,
@@ -184,6 +187,11 @@ export function ManualOrderDialog({
       setSearchingProducts(true);
       try {
         const q = pickerQuery.trim().replace(/[%_,()]/g, ' ').trim();
+        if(recoveryAuth){
+          const products=await adminProducts(recoveryAuth);
+          if(!cancelled)setCatalogueResults(products.filter(p=>(p.name+' '+p.slug).toLowerCase().includes(q.toLowerCase())).slice(0,20));
+          return;
+        }
         let query = supabase
           .from('products')
           .select('id, name, sku, brand, price')
@@ -331,7 +339,9 @@ export function ManualOrderDialog({
 
     setSaving(true);
     try {
-      const result = await saveManualOrder(adminToken, payload, editingOrder);
+      const result = recoveryAuth
+        ? await adminEdit(recoveryAuth,'manual',editingOrder??undefined,payload).then(({order})=>({order,items:order.order_items}))
+        : await saveManualOrder(adminToken, payload, editingOrder);
       toast({
         title: editingOrder ? 'Manual order updated' : 'Manual order created',
         description: `${getOrderDisplayNumber(result.order)} — ${formatEGP(result.order.total)}`,
@@ -668,7 +678,7 @@ export function ManualOrderDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {MANUAL_PAYMENT_METHODS.map((pm) => (
+                  {MANUAL_PAYMENT_METHODS.filter(pm=>!recoveryAuth||['instapay','xpay'].includes(pm.value)).map((pm) => (
                     <SelectItem key={pm.value} value={pm.value}>
                       {pm.label}
                     </SelectItem>

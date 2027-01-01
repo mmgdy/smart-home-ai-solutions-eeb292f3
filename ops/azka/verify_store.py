@@ -70,6 +70,50 @@ def exercise_methods(page,quote):
                 if not re.search('Place Order|إتمام الطلب',submit.inner_text(),re.I): raise RuntimeError('Unexpected action')
             report('- '+str(width)+'px · '+caption+' selected and corresponding submit button enabled. No submission.')
 
+def verify_bundles(page,base,quotes):
+    import json,time
+    from deploy import call
+    host='azka-commerce-31dec26.azka-worker-cli.workers.dev'
+    code,raw=call(host,'GET','/bundles')
+    if code!=200:raise RuntimeError('Bundle service unavailable')
+    available=[b for b in json.loads(raw)['bundles'] if b['available']]
+    if not available:raise RuntimeError('No eligible bundles')
+    # Wait for the separate storefront build. Never use an order endpoint.
+    for attempt in range(6):
+        page.goto(base+'/bundles',wait_until='domcontentloaded')
+        try:
+            page.locator('[data-bundle-order]').first.wait_for(timeout=7000)
+            break
+        except Exception:
+            if attempt==5:raise
+            time.sleep(8)
+    controls=page.locator('[data-bundle-order]').evaluate_all('(buttons)=>buttons.map(b=>b.dataset.bundleOrder)')
+    if set(controls)!={b['id'] for b in available}:raise RuntimeError('Availability mismatch')
+    report('- Bundles · '+str(len(controls))+' complete compositions available.')
+    for b in available:
+        label=b.get('nameEn','').lower()
+        name=next((safe for safe in ['studio','airbnb','villa-full','villa-security','2bed','3bed','energy'] if safe==b['id'] or safe in label), 'other')
+        quotes.clear()
+        button=page.locator('[data-bundle-order]').nth(controls.index(b['id']))
+        button.click(timeout=12000)
+        page.wait_for_url('**/cart',timeout=10000)
+        page.locator('a[href="/checkout"]').click()
+        page.wait_for_url('**/checkout')
+        page.locator('#xpay').wait_for(timeout=14000)
+        page.locator('#instapay').wait_for(timeout=5000)
+        quote=quotes[-1].json()
+        expected=round(b['priceEgp']*100)
+        if (quote.get('bundleId')!=b['id'] or quote['subtotal']!=expected or quote['cairoInstallation']!=0
+            or quote['shipping']!=(0 if expected>5000000 else 20000) or not page.locator('form button[type="submit"]').is_enabled()):
+            raise RuntimeError('Quote mismatch')
+        page.locator('[data-bundle-free="yes"]').wait_for(timeout=5000)
+        page.locator('#governorate').click()
+        page.get_by_role('option',name=re.compile('^Giza$|^الجيزة$')).click(timeout=6000)
+        page.locator('[data-bundle-free="no"]').wait_for(timeout=5000)
+        report('- Bundle verified · '+name+' · EGP '+str(b['priceEgp'])+' · shipping EGP '+str(quote['shipping']//100)+' · Cairo free, Giza paid · both methods available.')
+        page.goto(base+'/bundles',wait_until='domcontentloaded')
+        page.locator('[data-bundle-order]').first.wait_for(timeout=13000)
+
 def verify():
     base='https://www.azkasmart.com'
     product=base+'/products/sonoff-mini-extreme-wi-fi-smart-switch-matter-enabled-minir4m'
@@ -157,6 +201,8 @@ def verify():
         if (os.getenv('AZKA_EXPECT_ACTIVE')=='true' or state.get('active')) and (not quotes or retry.is_visible() or set(methods)!={'xpay','instapay'} or page.locator('form button[type="submit"]').is_disabled()):
             raise RuntimeError('Payment step incomplete')
         page.set_viewport_size({'width':1280,'height':800})
+        if state.get('active'):
+            verify_bundles(page,base,quotes)
         page.goto(base+'/admin?recovery=1',wait_until='domcontentloaded')
         page.get_by_role('heading',name='Admin Login',exact=True).wait_for()
         if page.get_by_text('Recovery key',exact=True).is_visible():

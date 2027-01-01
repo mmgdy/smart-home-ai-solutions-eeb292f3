@@ -1,3 +1,4 @@
+import { CommerceCatalog } from '@/components/admin/CommerceCatalog';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
@@ -80,10 +81,27 @@ export default function Admin() {
   const [recoveryAuth,setRecoveryAuth] = useState('');
   if (searchParams.get('recovery') === '1') {
     if (!recoveryAuth) return <AdminLogin recovery onLogin={setRecoveryAuth} />;
-    return <div className="container mx-auto py-8 space-y-6">
-      <Button variant="outline" onClick={()=>setRecoveryAuth('')}>Sign out</Button>
-      <OrdersManagement adminToken="" recoveryAuth={recoveryAuth} />
-    </div>;
+    return <Layout>
+      <Helmet><title>Admin - Product Management</title></Helmet>
+      <div className="container mx-auto px-4 py-12">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-8">
+          <h1 className="text-4xl font-display font-bold">Admin Dashboard</h1>
+          <Button variant="outline" onClick={()=>setRecoveryAuth('')}>Sign out</Button>
+        </div>
+        <Tabs defaultValue="orders" className="max-w-6xl">
+          <TabsList className="flex flex-wrap h-auto">
+            <TabsTrigger value="orders"><Package className="w-4 h-4 mr-1"/>Orders</TabsTrigger>
+            <TabsTrigger value="products"><Package className="w-4 h-4 mr-1"/>Products</TabsTrigger>
+            <TabsTrigger value="bundles"><Package className="w-4 h-4 mr-1"/>Bundles</TabsTrigger>
+          </TabsList>
+          <TabsContent value="orders" className="mt-6"><div className="bg-card border border-border rounded-xl p-6">
+            <OrdersManagement adminToken="" recoveryAuth={recoveryAuth} />
+          </div></TabsContent>
+          <TabsContent value="products" className="mt-6"><CommerceCatalog auth={recoveryAuth}/></TabsContent>
+          <TabsContent value="bundles" className="mt-6"><BundlesEditor adminToken="" recoveryAuth={recoveryAuth}/></TabsContent>
+        </Tabs>
+      </div>
+    </Layout>;
   }
 
   // Show loading state

@@ -1,4 +1,4 @@
-import { recoveryAdmin, downloadReceipt } from '@/lib/commerceRecovery';
+import { recoveryAdmin, downloadReceipt, adminEdit } from '@/lib/commerceRecovery';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -349,6 +349,17 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
   const updateOrderStatus = async (order: AdminOrderRecord, newStatus: string) => {
     const manual = isManualOrder(order);
     setUpdatingStatus(order.id);
+    if(recoveryAuth){
+      try {
+        const {order:updated}=await adminEdit(recoveryAuth,'status',order,newStatus);
+        setOrders(rows=>rows.map(row=>row.id===updated.id?updated:row));
+        setSelectedOrder(prev=>prev?.id===updated.id?updated:prev);
+        toast({title:'Status updated'});
+      } catch {
+        toast({variant:'destructive',title:'Status unchanged',description:'Refresh the order and confirm payment before fulfillment.'});
+      } finally { setUpdatingStatus(null); }
+      return;
+    }
     const { data, error } = await supabase.functions.invoke('admin-write', {
       headers: { Authorization: 'Bearer ' + adminToken },
       body: {
@@ -413,7 +424,9 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
   ) => {
     setUpdatingPaymentId(order.id);
     try {
-      const updated = await updateAdminOrderPaymentStatus(adminToken, order, newPaymentStatus);
+      const updated = recoveryAuth
+        ? (await adminEdit(recoveryAuth,'payment',order,newPaymentStatus)).order
+        : await updateAdminOrderPaymentStatus(adminToken, order, newPaymentStatus);
       setOrders((prev) => prev.map((o) => (o.id === order.id ? updated : o)));
       if (selectedOrder?.id === order.id) {
         setSelectedOrder(updated);
@@ -470,6 +483,16 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
     if (!orderToDelete) return;
     const target = orderToDelete;
     setDeletingId(target.id);
+    if(recoveryAuth){
+      try {
+        await adminEdit(recoveryAuth,'remove',target);
+        setOrders(rows=>rows.filter(row=>row.id!==target.id));
+        setSelectedOrder(null);
+        setOrderToDelete(null);
+      } catch {toast({variant:'destructive',title:'Refresh the order and try again'});}
+      finally {setDeletingId(null);}
+      return;
+    }
     const { data, error } = await supabase.functions.invoke('admin-write', {
       headers: { Authorization: 'Bearer ' + adminToken },
       body: { action: 'delete-order', id: target.id },
@@ -515,7 +538,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
       const items =
         selectedOrder?.id === order.id && orderItems.length > 0
           ? orderItems
-          : await fetchOrderItemsList(order.id);
+          : recoveryAuth ? order.order_items||[] : await fetchOrderItemsList(order.id);
       setEditingOrder(order);
       setEditingItems(items);
       setManualDialogOpen(true);
@@ -590,14 +613,14 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold flex items-center gap-2">
           <Package className="w-5 h-5 text-primary" />
-          {recoveryAuth ? 'Recovery orders · read only' : 'Orders'} ({orders.length})
+          Orders ({orders.length})
         </h2>
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={fetchOrders}>
             <RefreshCcw className="w-4 h-4 mr-2" />
             Refresh
           </Button>
-          <Button size="sm" disabled={!!recoveryAuth} onClick={openCreateManualOrder} className="gap-1.5">
+          <Button size="sm" onClick={openCreateManualOrder} className="gap-1.5">
             <Plus className="w-4 h-4" />
             New Manual Order
           </Button>
@@ -607,7 +630,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
       {orders.length === 0 ? (
         <div className="text-center py-12 border border-dashed border-border rounded-xl space-y-3">
           <p className="text-muted-foreground">No orders yet</p>
-          <Button variant="outline" size="sm" disabled={!!recoveryAuth} onClick={openCreateManualOrder} className="gap-1.5">
+          <Button variant="outline" size="sm" onClick={openCreateManualOrder} className="gap-1.5">
             <Plus className="w-4 h-4" />
             New Manual Order
           </Button>
@@ -764,7 +787,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                     <Select
                       value={order.status}
                       onValueChange={(value) => updateOrderStatus(order, value)}
-                      disabled={!!recoveryAuth || updatingStatus === order.id}
+                      disabled={updatingStatus === order.id}
                     >
                       <SelectTrigger className="w-[135px] h-9 text-xs" title="Order Status">
                         {updatingStatus === order.id ? (
@@ -775,7 +798,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                       </SelectTrigger>
                       <SelectContent>
                         {statusOptions.map((opt) => (
-                          <SelectItem key={opt.value} value={opt.value}>
+                          <SelectItem key={opt.value} value={opt.value} disabled={!!recoveryAuth && ['paid','pending_payment','payment_failed','payment_expired'].includes(opt.value)}>
                             {opt.label}
                           </SelectItem>
                         ))}
@@ -788,7 +811,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                       onValueChange={(val) =>
                         handleUpdatePaymentStatus(order, val as ManualPaymentStatus)
                       }
-                      disabled={!!recoveryAuth || updatingPaymentId === order.id}
+                      disabled={(!!recoveryAuth && !manual && order.shipping_address?.paymentMethod!=='instapay') || updatingPaymentId === order.id}
                     >
                       <SelectTrigger className="w-[125px] h-9 text-xs" title="Payment Status">
                         {updatingPaymentId === order.id ? (
@@ -807,7 +830,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                     </Select>
 
                     {/* Invoice Button (all orders) */}
-                    <Link to={`/admin/invoice/${order.id}`}>
+                    <Link to={`/admin/invoice/${order.id}${recoveryAuth?'?recovery=1':''}`}>
                       <Button variant="outline" size="sm" className="h-9 gap-1.5">
                         <FileText className="w-4 h-4 text-primary" />
                         Invoice
@@ -833,7 +856,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                           size="sm"
                           className="h-9 px-2.5"
                           onClick={() => openEditManualOrder(order)}
-                          disabled={!!recoveryAuth || loadingEditId === order.id}
+                          disabled={loadingEditId === order.id}
                           title="Edit manual order"
                         >
                           {loadingEditId === order.id ? (
@@ -848,7 +871,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                           size="sm"
                           className="h-9 px-2.5"
                           onClick={() => setOrderToDelete(order)}
-                          disabled={!!recoveryAuth || deletingId === order.id}
+                          disabled={deletingId === order.id}
                           title="Delete manual order"
                         >
                           {deletingId === order.id ? (
@@ -901,7 +924,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                       <Select
                         value={selectedOrder.status}
                         onValueChange={(val) => updateOrderStatus(selectedOrder, val)}
-                        disabled={!!recoveryAuth || updatingStatus === selectedOrder.id}
+                        disabled={updatingStatus === selectedOrder.id}
                       >
                         <SelectTrigger className="w-[145px] h-9">
                           {updatingStatus === selectedOrder.id ? (
@@ -912,7 +935,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                         </SelectTrigger>
                         <SelectContent>
                           {statusOptions.map((opt) => (
-                            <SelectItem key={opt.value} value={opt.value}>
+                            <SelectItem key={opt.value} value={opt.value} disabled={!!recoveryAuth && ['paid','pending_payment','payment_failed','payment_expired'].includes(opt.value)}>
                               {opt.label}
                             </SelectItem>
                           ))}
@@ -924,7 +947,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                         onValueChange={(val) =>
                           handleUpdatePaymentStatus(selectedOrder, val as ManualPaymentStatus)
                         }
-                        disabled={!!recoveryAuth || updatingPaymentId === selectedOrder.id}
+                        disabled={(!!recoveryAuth && !manual && selectedOrder.shipping_address?.paymentMethod!=='instapay') || updatingPaymentId === selectedOrder.id}
                       >
                         <SelectTrigger className="w-[135px] h-9">
                           {updatingPaymentId === selectedOrder.id ? (
@@ -1303,7 +1326,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t">
-                  <Link to={`/admin/invoice/${selectedOrder.id}`}>
+                  <Link to={`/admin/invoice/${selectedOrder.id}${recoveryAuth?'?recovery=1':''}`}>
                     <Button variant="outline" size="sm" className="gap-1.5">
                       <FileText className="w-4 h-4 text-primary" />
                       Open Printable Invoice
@@ -1333,7 +1356,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
                           setSelectedOrder(null);
                           setOrderToDelete(target);
                         }}
-                        disabled={!!recoveryAuth || deletingId === selectedOrder.id}
+                        disabled={deletingId === selectedOrder.id}
                       >
                         {deletingId === selectedOrder.id ? (
                           <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -1356,6 +1379,7 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
         open={manualDialogOpen}
         onOpenChange={setManualDialogOpen}
         adminToken={adminToken}
+        recoveryAuth={recoveryAuth}
         editingOrder={editingOrder}
         editingItems={editingItems}
         onSaved={handleManualOrderSaved}
@@ -1375,13 +1399,13 @@ export const OrdersManagement = ({ adminToken, recoveryAuth }: Props) => {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={!!recoveryAuth || !!deletingId}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={!!deletingId}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={(e) => {
                 e.preventDefault();
                 confirmDeleteManualOrder();
               }}
-              disabled={!!recoveryAuth || !!deletingId}
+              disabled={!!deletingId}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {deletingId && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}

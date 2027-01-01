@@ -12,13 +12,13 @@ async function request(path:string,init:RequestInit={}) {
 export const recoveryCart=(items:CartItem[])=>items.map(({product,quantity})=>({
   slug:product.slug,quantity,minor:Math.round(Number(product.price)*100)
 }));
-export async function commerceSettings(items:CartItem[],bundle:boolean) {
+export async function commerceSettings(items:CartItem[],bundle:string|null) {
   if(!production() || !items.length)return null;
   const state=await request('/health').catch(()=>null);
   if(state?.backend!=='azka-d1-v1'||!state.active)return null;
-  if(bundle)throw Error('Bundle contents unavailable');
-  const result=await request('/quote?cart='+encodeURIComponent(JSON.stringify(recoveryCart(items))));
-  if(result?.backend!=='azka-d1-v1'||!result.payment)throw Error('Quote unavailable');
+  const suffix=bundle?'&bundle='+encodeURIComponent(bundle):'';
+  const result=await request('/quote?cart='+encodeURIComponent(JSON.stringify(recoveryCart(items)))+suffix);
+  if(result?.backend!=='azka-d1-v1'||!result.payment||(bundle&&result.bundleId!==bundle))throw Error('Quote unavailable');
   const values=new Map<string,string>([['source','commerce']]);
   for(const [key,value] of Object.entries(result.payment)) values.set('payment.'+key,String(value));
   return values;
@@ -68,3 +68,18 @@ export async function downloadReceipt(auth:string,id:string) {
   link.download='receipt-'+id+'.jpg';
   link.click();
 }
+
+export const adminRead=(auth:string,path:string)=>request('/admin/'+path,{headers:{Authorization:'Bearer '+auth}});
+export function adminEdit(auth:string,action:string,order:{id:string;rev?:number}|undefined,input?:unknown) {
+  return request('/admin/edit',{method:'POST',headers:{Authorization:'Bearer '+auth,'Content-Type':'application/json'},
+    body:JSON.stringify({action,id:order?.id,rev:order?.rev??0,input})});
+}
+export async function adminProducts(auth:string) {
+  const products=[];
+  for(;;){
+    const page=await adminRead(auth,'catalog?offset='+products.length);
+    products.push(...page.data);
+    if(page.data.length<400)return products;
+  }
+}
+export const bundleList=()=>request('/bundles');
