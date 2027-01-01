@@ -84,9 +84,34 @@ def upload(cf,bindings):
     cf.api('PUT','/workers/scripts/'+NAME,payload,'multipart/form-data; boundary='+boundary)
     cf.api('POST','/workers/scripts/'+NAME+'/subdomain',{'enabled':True,'previews_enabled':False})
 
+def admin_credentials(env):
+    """Use fixed errors only. Never include inputs, lengths, hashes or fragments."""
+    email=env.get('AZKA_ADMIN_EMAIL','').strip().lower()
+    key=env.get('AZKA_ADMIN_KEY','').strip()
+    errors=[]
+    if not email:
+        errors.append('AZKA_ADMIN_EMAIL is missing or blank in azka-recovery.')
+    elif not re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email):
+        errors.append('AZKA_ADMIN_EMAIL must be one plain email address with a dotted domain and no spaces.')
+    if not key:
+        errors.append('AZKA_ADMIN_KEY is missing or blank in azka-recovery.')
+    elif not key.startswith('azka_'):
+        errors.append('AZKA_ADMIN_KEY must start with lowercase azka_ and have no leading quotes or labels.')
+    elif not re.fullmatch(r'[a-zA-Z0-9_-]*',key[5:]):
+        errors.append('AZKA_ADMIN_KEY contains unsupported characters. Use ASCII letters, digits, underscore or hyphen only.')
+    elif not 48<=len(key[5:])<=120:
+        errors.append('AZKA_ADMIN_KEY requires 48 to 120 characters after azka_.')
+    elif len(set(key))<15:
+        errors.append('AZKA_ADMIN_KEY needs at least 15 distinct characters across the entire key. Generate a fresh random key.')
+    if errors:
+        raise Stop(' '.join(errors))
+    return email,key
+
 def main():
     mode=os.getenv('AZKA_MODE')
     check(mode in ('stage-commerce','activate-commerce','pause-commerce','resume-commerce'),'Invalid operation')
+    if mode in ('stage-commerce','activate-commerce'):
+        email,key=admin_credentials(os.environ)
     cf=Cloud()
     check(cf.inspect() and cf.db,'The verified catalogue must be installed first')
     scripts=[s for s in cf.api('GET','/workers/scripts') if s['id']==NAME]
@@ -102,12 +127,8 @@ def main():
         verify()
         package=private_data()
         rows,payment=reconcile(source(),package)
-        email=os.getenv('AZKA_ADMIN_EMAIL','').strip().lower()
-        key=os.getenv('AZKA_ADMIN_KEY','').strip()
         card=os.getenv('XPAY_SECRET_KEY_LIVE','').strip()
         hook=os.getenv('XPAY_WEBHOOK_SECRET_LIVE','').strip()
-        check(re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email) and re.fullmatch(r'azka_[a-zA-Z0-9_-]{48,120}',key)
-              and len(set(key))>=15,'Set AZKA_ADMIN_EMAIL and a unique random AZKA_ADMIN_KEY')
         if active:
             check(scripts,'Stage the Worker and verify admin access first')
             check(payment['instapay_enabled']=='true' and re.fullmatch(r'[^\s@]+@instapay',payment['instapay_address'],re.I),'Verify enabled InstaPay destination')
