@@ -193,3 +193,25 @@ jobs:
           except Exception:
               sys.exit('Recovery login check incomplete. Details suppressed.')
           PYTHON
+  archive:
+    name: Import private order history and bundle configuration
+    needs: tests
+    if: >-
+      github.repository == 'mmgdy/smart-home-ai-solutions-eeb292f3' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' && github.event.before == '89f2b511cfb3b33543aada71e2e646dc219a57cb'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: azka-recovery
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          sparse-checkout: ops/azka
+      - name: Verify trusted revision
+        run: test "$(git ls-remote https://github.com/mmgdy/smart-home-ai-solutions-eeb292f3.git refs/heads/main | cut -f1)" = "$GITHUB_SHA"
+      - name: Match source totals, simulate, import once and verify privately
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_TOKEN }}
+          AZKA_CF_TOKEN: ${{ secrets.AZKA_CF_TOKEN }}
+          AZKA_CF_ACCOUNT_ID: ${{ secrets.AZKA_CF_ACCOUNT_ID }}
+        run: python3 -I -B ops/azka/commerce/archive.py

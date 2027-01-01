@@ -53,3 +53,13 @@ for mode in ('stage-commerce','activate-commerce'):
         else:raise AssertionError('missing inputs accepted')
         cloud.assert_not_called()
 print('Recovery credential validation and preflight ordering passed.')
+
+import archive
+sample=archive.project({'id':'fixture','shipping_address':{'paymentToken':'exclude','instapayReceiptUrl':'exclude','xpay':{'clientSecret':'exclude','paymentStatus':'paid'}},'items':[{'quantity':2}]})
+assert 'exclude' not in str(sample) and sample['shipping_address']['xpay']=={'paymentStatus':'paid'}
+archive.dryrun('order_archive',{'fixture':sample})
+archive.copy(db.query,'order_archive',{'fixture':sample})
+try:archive.copy(db.query,'order_archive',{'fixture':{'total':0}})
+except Stop:pass
+else:raise AssertionError('changed history accepted')
+print('Immutable history and private field filtering passed.')
