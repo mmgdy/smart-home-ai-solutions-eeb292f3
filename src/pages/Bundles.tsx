@@ -1,3 +1,4 @@
+import { commerceBundles } from '@/lib/commerceBundles';
 import { Helmet } from 'react-helmet-async';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Layout } from '@/components/layout/Layout';
@@ -52,6 +53,7 @@ const Bundles = () => {
   const { addItem, clearCart, setActiveBundle: setCartBundle } = useCart();
   const { toast } = useToast();
   const [bundles, setBundles] = useState(normalizeBundles(defaultBundles));
+  const [unavailable,setUnavailable]=useState(new Set<string>());
   const [bundlesSettled, setBundlesSettled] = useState(false);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [activeBundle, setActiveBundle] = useState<any>(null);
@@ -153,7 +155,10 @@ const Bundles = () => {
       toast({ title: isRTL ? 'لم يتم اختيار أي منتج متاح' : 'No available products selected', variant: 'destructive' });
       return;
     }
-    if (activeBundle?.id) {
+    const original=activeBundle?.items??[];
+    const unchanged=original.length>0 && original.every((i:any)=>selectedProducts[i.productId]===i.qty)
+      && original.reduce((sum:number,i:any)=>sum+i.qty,0)===added;
+    if (activeBundle?.id && unchanged) {
       setCartBundle(activeBundle.id);
     }
     toast({
@@ -168,7 +173,7 @@ const Bundles = () => {
     const { products, hiddenSet } = await ensureProductsLoaded();
     const breakdown = getBundleCompositionBreakdown(bundle, products, hiddenSet);
     const ids = Object.keys(breakdown.availableSelection);
-    if (!ids.length) {
+    if (!ids.length || !breakdown.allResolved || breakdown.unavailableEntries.length>0) {
       toast({
         title: isRTL ? 'تعذّر إضافة الباقة' : "Couldn't auto-add bundle",
         description: isRTL ? 'افتح "تخصيص" لاختيار المنتجات المتاحة' : 'Open "Customize" to review available products',
@@ -204,6 +209,13 @@ const Bundles = () => {
   useEffect(() => {
     (async () => {
       try {
+        const commerce=await commerceBundles().catch(()=>null);
+        if(commerce){
+          setAllProducts(commerce.products);
+          setBundles(commerce.bundles);
+          setUnavailable(new Set(commerce.bundles.filter(b=>!b.liveTotalVerified).map(b=>b.id)));
+          return;
+        }
         const { data: infoData, error: infoError } = await supabase
           .from('site_info')
           .select('value')
@@ -430,7 +442,7 @@ const Bundles = () => {
                         {/* Price & Free-Install Saving */}
                         <div data-testid={`bundle-price-${bundle.id}`}>
                           {bundlesSettled && !bundle.liveTotalVerified ? (
-                            <p className="text-sm font-medium" role="status">{offlineBundleLabel(bundle.id, isRTL, formatPrice)}</p>
+                            <p className="text-sm font-medium" role="status">{unavailable.has(bundle.id)?(isRTL?'بعض مكونات الباقة غير متاحة حالياً':'Some bundle items are currently unavailable'):offlineBundleLabel(bundle.id, isRTL, formatPrice)}</p>
                           ) : bundlesSettled ? (
                             <>
                               <div className="flex items-baseline gap-3 flex-wrap">
@@ -512,15 +524,15 @@ const Bundles = () => {
                       </div>
 
                       {!bundle.liveTotalVerified ? (
-                        <Button variant="outline" className="mt-2" disabled={!bundlesSettled} onClick={() => window.location.reload()}>
-                          {isRTL ? 'إعادة تحميل الأسعار' : 'Retry live prices'}
+                        <Button variant="outline" className="mt-2" disabled={!bundlesSettled || unavailable.has(bundle.id)} onClick={() => window.location.reload()}>
+                          {unavailable.has(bundle.id)?(isRTL?'غير متاحة حالياً':'Currently unavailable'):isRTL ? 'إعادة تحميل الأسعار' : 'Retry live prices'}
                         </Button>
                       ) : (
                       <div className="flex gap-2 pt-1">
                         {bundle.popular ? (
                           <ShimmerButton
                             className="flex-1 h-11 min-h-[44px] px-4 text-sm"
-                            onClick={() => handleOrderBundle(bundle)}
+                            data-bundle-order={bundle.id} onClick={() => handleOrderBundle(bundle)}
                           >
                             <ShoppingCartIcon size={15} strokeWidth={2} />
                             <span>{isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}</span>
@@ -528,7 +540,7 @@ const Bundles = () => {
                         ) : (
                           <Button
                             className="flex-1 rounded-full h-11 min-h-[44px] text-sm font-semibold bg-gradient-to-r from-teal-400 to-cyan-400 text-[#070D16] hover:from-teal-300 hover:to-cyan-300 border-0"
-                            onClick={() => handleOrderBundle(bundle)}
+                            data-bundle-order={bundle.id} onClick={() => handleOrderBundle(bundle)}
                           >
                             <ShoppingCartIcon size={15} strokeWidth={2} className="me-1.5" />
                             {isRTL ? 'اطلب الباقة الآن' : 'Order Bundle Now'}

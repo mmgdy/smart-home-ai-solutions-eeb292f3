@@ -1,3 +1,4 @@
+import {adminRead} from '@/lib/commerceRecovery';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
@@ -25,6 +26,8 @@ import { downloadOrderInvoicePdf, formatInvoiceDate } from '@/lib/invoicePdf';
 export default function AdminInvoice() {
   const { orderId } = useParams<{ orderId: string }>();
   const { isLoading: authLoading, isAuthenticated, token, login } = useAdminAuth();
+  const recovery=new URLSearchParams(window.location.search).get('recovery')==='1';
+  const [auth,setAuth]=useState('');
   const { toast } = useToast();
 
   const [order, setOrder] = useState<AdminOrderRecord | null>(null);
@@ -34,12 +37,13 @@ export default function AdminInvoice() {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   useEffect(() => {
-    if (!isAuthenticated || !token || !orderId) return;
+    if (!orderId || (recovery ? !auth : !isAuthenticated || !token)) return;
     let cancelled = false;
     setLoading(true);
     setErrorMsg(null);
 
-    fetchAdminOrderWithItems(token, orderId)
+    (recovery ? adminRead(auth,'order?id='+encodeURIComponent(orderId)).then(({order})=>({order,items:order.order_items}))
+      : fetchAdminOrderWithItems(token!, orderId))
       .then((res) => {
         if (cancelled) return;
         setOrder(res.order);
@@ -56,9 +60,10 @@ export default function AdminInvoice() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, token, orderId]);
+  }, [isAuthenticated, token, orderId, recovery, auth]);
 
-  if (authLoading) {
+  if (recovery && !auth) return <AdminLogin recovery onLogin={setAuth} />;
+  if (!recovery && authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -66,7 +71,7 @@ export default function AdminInvoice() {
     );
   }
 
-  if (!isAuthenticated || !token) {
+  if (!recovery && (!isAuthenticated || !token)) {
     return <AdminLogin onLogin={login} />;
   }
 
@@ -84,7 +89,7 @@ export default function AdminInvoice() {
         <AlertCircle className="w-12 h-12 text-destructive" />
         <h1 className="text-xl font-semibold">Invoice Not Found</h1>
         <p className="text-sm text-muted-foreground">{errorMsg || 'Unable to locate this order.'}</p>
-        <Link to="/admin">
+        <Link to={recovery?'/admin?recovery=1':'/admin'}>
           <Button variant="outline" className="gap-2">
             <ArrowLeft className="w-4 h-4" />
             Back to Orders
@@ -159,7 +164,7 @@ export default function AdminInvoice() {
       >
         {/* Top Action Bar (hidden when printing) */}
         <div className="max-w-3xl mx-auto mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
-          <Link to="/admin">
+          <Link to={recovery?'/admin?recovery=1':'/admin'}>
             <Button variant="outline" size="sm" className="gap-2">
               <ArrowLeft className="w-4 h-4" />
               Back to Orders
